@@ -9,7 +9,15 @@ import { formatCurrency } from "@/lib/utils/format"
 import type { SortField, SortDirection } from "@/lib/types/solo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,6 +59,7 @@ export default function SoloSessionPage() {
   const [tab, setTab] = useState<Tab>("orders")
 
   // form
+  const [addOrderOpen, setAddOrderOpen] = useState(false)
   const [itemName, setItemName] = useState("")
   const [unitPrice, setUnitPrice] = useState("")
   const [quantity, setQuantity] = useState("1")
@@ -114,6 +123,7 @@ export default function SoloSessionPage() {
     setItemName("")
     setUnitPrice("")
     setQuantity("1")
+    setAddOrderOpen(false)
   }
 
   const processedOrders = useMemo(() => {
@@ -178,7 +188,7 @@ export default function SoloSessionPage() {
   }
 
   return (
-    <main className="min-h-screen bg-background pb-[200px]">
+    <main className="min-h-screen bg-background pb-36">
       <div className="mx-auto w-full max-w-md px-4 pt-5">
         {/* header */}
         <div className="flex items-center gap-2">
@@ -329,7 +339,7 @@ export default function SoloSessionPage() {
                   {searchQuery ? "検索結果がありません" : "まだ注文がありません"}
                 </div>
                 <div className="mt-1 text-[12px] text-[var(--wm-ink-3)]">
-                  下のフォームから追加してください
+                  右下の「+ 注文を追加」から登録できます
                 </div>
               </div>
             ) : (
@@ -491,49 +501,73 @@ export default function SoloSessionPage() {
         )}
       </div>
 
-      {/* floating add bar */}
-      <div
-        className="fixed inset-x-0 bottom-0 z-30 px-4 pt-3 wm-safe-bottom"
-        style={{
-          background: "linear-gradient(to top, var(--wm-bg) 70%, rgba(250,250,247,0))",
-        }}
-      >
-        <div className="mx-auto w-full max-w-md">
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center gap-2 rounded-[14px] border border-[var(--wm-line)] bg-card p-2 shadow-md"
-          >
-            <Input
-              placeholder="商品名"
-              value={itemName}
-              onChange={(e) => setItemName(e.target.value)}
-              className="flex-1 border-0 bg-transparent px-2 text-[14px] focus-visible:ring-0"
-            />
-            <Input
-              placeholder="¥"
-              type="number"
-              inputMode="numeric"
-              min="1"
-              required
-              value={unitPrice}
-              onChange={(e) => setUnitPrice(e.target.value)}
-              className="wm-num w-20 border-0 bg-[var(--wm-surface)] px-2 text-right text-[14px] focus-visible:ring-0"
-            />
-            <Input
-              placeholder="数"
-              type="number"
-              min="1"
-              inputMode="numeric"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="wm-num w-12 border-0 bg-[var(--wm-surface)] px-2 text-center text-[14px] focus-visible:ring-0"
-            />
-            <Button type="submit" size="icon" className="h-10 w-10 rounded-[10px]">
-              <Plus className="h-4 w-4" />
+      {/* フローティング「+ 注文を追加」CTA (注文タブのみ表示) */}
+      {tab === "orders" && (
+        <button
+          type="button"
+          onClick={() => setAddOrderOpen(true)}
+          aria-label="注文を追加"
+          className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-50 inline-flex items-center gap-1.5 rounded-full bg-[var(--wm-accent)] px-5 py-3.5 text-[14px] font-semibold text-white transition hover:bg-[var(--wm-accent-pressed)] active:scale-95 md:bottom-6"
+          style={{ boxShadow: "0 8px 22px rgba(200, 85, 61, 0.32)" }}
+        >
+          <Plus className="h-4 w-4" />
+          注文を追加
+        </button>
+      )}
+
+      {/* 注文追加 Dialog */}
+      <Dialog open={addOrderOpen} onOpenChange={setAddOrderOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>注文を追加</DialogTitle>
+            <DialogDescription>商品名・金額・数量を入力</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div>
+              <Label className="text-sm">商品名（任意）</Label>
+              <Input
+                placeholder="例: ビール"
+                value={itemName}
+                onChange={(e) => setItemName(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-sm">金額 *</Label>
+                <Input
+                  type="number"
+                  placeholder="500"
+                  required
+                  min="1"
+                  inputMode="numeric"
+                  value={unitPrice}
+                  onChange={(e) => setUnitPrice(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label className="text-sm">数量</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                />
+              </div>
+            </div>
+            {unitPrice && (
+              <p className="wm-num text-xs text-muted-foreground">
+                小計: {formatCurrency((Number.parseInt(unitPrice, 10) || 0) * (Number.parseInt(quantity, 10) || 1))}
+              </p>
+            )}
+            <Button type="submit" className="w-full">
+              <Plus className="mr-1 h-4 w-4" />
+              追加
             </Button>
           </form>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
         <AlertDialogContent>

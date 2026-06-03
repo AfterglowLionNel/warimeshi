@@ -517,7 +517,7 @@ export default function SoloSessionPage() {
 
       {/* 注文追加 Dialog */}
       <Dialog open={addOrderOpen} onOpenChange={setAddOrderOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>注文を追加</DialogTitle>
             <DialogDescription>商品名・金額・数量を入力</DialogDescription>
@@ -529,7 +529,6 @@ export default function SoloSessionPage() {
                 placeholder="例: ビール"
                 value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
-                autoFocus
               />
             </div>
             <div className="grid grid-cols-2 gap-3">

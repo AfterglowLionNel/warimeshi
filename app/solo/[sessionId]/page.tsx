@@ -66,6 +66,7 @@ export default function SoloSessionPage() {
   const [editingOrder, setEditingOrder] = useState<SoloOrder | null>(null)
   const orderReturnFocus = useRef<HTMLButtonElement | null>(null)
   const addOrderButton = useRef<HTMLButtonElement>(null)
+  const orderEditButtons = useRef(new Map<string, HTMLButtonElement>())
   const [itemName, setItemName] = useState("")
   const [unitPrice, setUnitPrice] = useState("")
   const [quantity, setQuantity] = useState("1")
@@ -94,12 +95,16 @@ export default function SoloSessionPage() {
   // clear confirm
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
 
+  const orderPrice = Number(unitPrice)
+  const orderQuantity = Number(quantity)
+  const orderNumbersValid = /^\d+$/.test(unitPrice.trim()) && /^\d+$/.test(quantity.trim()) && Number.isInteger(orderPrice) && orderPrice >= 0 && orderPrice <= 10_000_000 && Number.isInteger(orderQuantity) && orderQuantity >= 1 && orderQuantity <= 10000 && orderPrice * orderQuantity <= 100_000_000
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (submitBusy.current) return
-    const price = Number(unitPrice)
-    const qty = Number(quantity)
-    if (!/^\d+$/.test(unitPrice.trim()) || !/^\d+$/.test(quantity.trim()) || !Number.isInteger(price) || price < 0 || price > 10_000_000 || !Number.isInteger(qty) || qty < 1 || qty > 10000 || price * qty > 100_000_000) {
+    const price = orderPrice
+    const qty = orderQuantity
+    if (!orderNumbersValid) {
       setOrderError("単価は0〜1,000万円、数量は1〜10,000の整数、1品の合計は1億円以内で入力してください。")
       return
     }
@@ -166,10 +171,10 @@ export default function SoloSessionPage() {
     return { ...t, count: session.orders.length }
   }, [session])
 
-  const splitValid = Number.isInteger(Number(splitCount)) && Number(splitCount) >= 1 && Number(splitCount) <= 99
-  const splitN = splitValid ? Number(splitCount) : 1
-  const splitAmount = Math.floor(totals.amount / splitN)
-  const splitRemainder = totals.amount % splitN
+  const splitValid = /^\d+$/.test(splitCount.trim()) && Number.isInteger(Number(splitCount)) && Number(splitCount) >= 1 && Number(splitCount) <= 99
+  const splitN = splitValid ? Number(splitCount) : null
+  const splitAmount = splitN === null ? null : Math.floor(totals.amount / splitN)
+  const splitRemainder = splitN === null ? 0 : totals.amount % splitN
 
   const dateLabel = useMemo(() => {
     if (!session) return ""
@@ -240,7 +245,7 @@ export default function SoloSessionPage() {
           <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計金額</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="text-[13px] opacity-70">¥</span>
-            <span className="wm-num text-[38px] font-bold leading-none tracking-tight">
+            <span className="wm-num min-w-0 break-words text-[clamp(1.5rem,9vw,2.375rem)] font-bold leading-none tracking-tight">
               {totals.amount.toLocaleString()}
             </span>
           </div>
@@ -253,12 +258,14 @@ export default function SoloSessionPage() {
             </span>
             <span className="ml-auto inline-flex items-center gap-1">
               <Calculator className="h-3 w-3" />
-              {splitN}人で割り勘
+              {splitN === null ? "人数を確認" : `${splitN}人で割り勘`}
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between rounded-[10px] bg-white/[0.06] p-3">
-            <span className="text-[12px] opacity-70">1人あたり</span>
-            <span className="wm-num text-[22px] font-bold">¥{splitAmount.toLocaleString()}{splitRemainder > 0 && <span className="block text-sm font-normal">うち{splitRemainder}人は +1円</span>}</span>
+            {splitAmount === null ? <span className="text-sm">人数を1〜99の整数で入力してください。</span> : <>
+              <span className="text-[12px] opacity-70">1人あたり</span>
+              <span className="wm-num text-[22px] font-bold">¥{splitAmount.toLocaleString()}{splitRemainder > 0 && <span className="block text-sm font-normal">うち{splitRemainder}人は +1円</span>}</span>
+            </>}
           </div>
         </div>
 
@@ -342,7 +349,7 @@ export default function SoloSessionPage() {
                   {searchQuery ? "検索結果がありません" : "まだ注文がありません"}
                 </div>
                 <div className="mt-1 text-[12px] text-[var(--wm-ink-3)]">
-                  {searchQuery ? "商品名や金額を変えて検索してください" : "右下の「+ 注文を追加」から登録できます"}
+                  {searchQuery ? "商品名の一部で検索するか、検索を解除してください" : "右下の「+ 注文を追加」から登録できます"}
                 </div>
                 {searchQuery && <Button type="button" variant="outline" className="mt-3" onClick={() => { setSearchQuery(""); setCurrentPage(1) }}>検索を解除</Button>}
               </div>
@@ -351,11 +358,15 @@ export default function SoloSessionPage() {
                 {paginatedOrders.map((order, i) => (
                   <div
                     key={order.id}
-                    className={`flex items-center gap-3 px-4 py-3 ${i ? "border-t border-[var(--wm-line)]" : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 min-[480px]:grid-cols-[minmax(0,1fr)_auto_auto] ${i ? "border-t border-[var(--wm-line)]" : ""}`}
                   >
                     <button
                       type="button"
-                      className="min-w-0 flex-1 rounded-lg py-1 text-left hover:bg-[var(--wm-surface)]"
+                      ref={(element) => {
+                        if (element) orderEditButtons.current.set(order.id, element)
+                        else orderEditButtons.current.delete(order.id)
+                      }}
+                      className="col-start-1 row-start-1 min-w-0 rounded-lg py-1 text-left hover:bg-[var(--wm-surface)]"
                       aria-label={`${order.itemName || "名称未入力の注文"}を編集`}
                       aria-describedby={`solo-order-details-${order.id}`}
                       onClick={(event) => {
@@ -378,12 +389,22 @@ export default function SoloSessionPage() {
                         ¥{order.unitPrice.toLocaleString()} × {order.quantity}
                       </div>
                     </button>
-                    <span className="wm-num min-w-[64px] text-right text-[14px] font-semibold">
+                    <span className="wm-num col-start-1 row-start-2 min-w-0 break-words text-[14px] font-semibold min-[480px]:col-start-2 min-[480px]:row-start-1 min-[480px]:text-right">
                       {formatCurrency(order.lineTotal)}
                     </span>
                     <button
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition hover:bg-[var(--wm-surface)] hover:text-destructive"
-                      onClick={() => deleteOrder(order.id)}
+                      className="col-start-2 row-start-1 row-span-2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition hover:bg-[var(--wm-surface)] hover:text-destructive min-[480px]:col-start-3 min-[480px]:row-span-1"
+                      onClick={async (event) => {
+                        const trigger = event.currentTarget
+                        const nextId = paginatedOrders[i + 1]?.id ?? paginatedOrders[i - 1]?.id
+                        if (!await deleteOrder(order.id)) return
+                        requestAnimationFrame(() => {
+                          if (document.activeElement !== document.body && document.activeElement !== trigger) return
+                          const next = nextId ? orderEditButtons.current.get(nextId) : undefined
+                          const target = next ?? orderEditButtons.current.values().next().value ?? addOrderButton.current
+                          target?.focus()
+                        })
+                      }}
                       aria-label={`${order.itemName || "名称未入力の注文"}を削除`}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -429,10 +450,9 @@ export default function SoloSessionPage() {
             <div className="mt-2 flex items-center gap-3">
               <Input
                 id="splitCount"
-                max="99"
                 aria-invalid={!splitValid}
-                type="number"
-                min="1"
+                aria-describedby={!splitValid ? "solo-split-error" : undefined}
+                type="text"
                 inputMode="numeric"
                 className="wm-num h-11 w-28 text-center text-lg font-semibold"
                 value={splitCount}
@@ -440,14 +460,14 @@ export default function SoloSessionPage() {
               />
               <span className="text-[var(--wm-ink-2)]">人で割る</span>
             </div>
-            {splitValid ? <div className="mt-4 rounded-[12px] bg-[var(--wm-accent-soft)] p-4">
+            {splitAmount !== null ? <div className="mt-4 rounded-[12px] bg-[var(--wm-accent-soft)] p-4">
               <div className="text-[11px] font-semibold text-[var(--wm-accent-pressed)]">
                 1人あたり
               </div>
               <div className="wm-num mt-1 text-[28px] font-bold text-[var(--wm-accent-pressed)]">
                 {formatCurrency(splitAmount)}{splitRemainder > 0 && <span className="block text-sm font-normal">うち{splitRemainder}人は +1円</span>}
               </div>
-            </div> : <p role="alert" className="mt-3 text-sm text-destructive">人数は1〜99の整数で入力してください。</p>}
+            </div> : <p id="solo-split-error" role="alert" className="mt-3 text-sm text-destructive">人数は1〜99の整数で入力してください。</p>}
             <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
               <div className="rounded-[10px] bg-[var(--wm-surface)] p-3">
                 <div className="text-[11px] text-[var(--wm-ink-3)]">合計</div>
@@ -593,9 +613,9 @@ export default function SoloSessionPage() {
                 />
               </div>
             </div>
-            {/^\d+$/.test(unitPrice.trim()) && /^\d+$/.test(quantity.trim()) && Number.isSafeInteger(Number(unitPrice) * Number(quantity)) && (
+            {orderNumbersValid && (
               <p className="wm-num text-xs text-muted-foreground">
-                小計: {formatCurrency((Number(unitPrice) || 0) * (Number(quantity)))}
+                小計: {formatCurrency(orderPrice * orderQuantity)}
               </p>
             )}
             <Button disabled={isSubmitting} type="submit" className="w-full">

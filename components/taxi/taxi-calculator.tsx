@@ -345,23 +345,12 @@ export function TaxiCalculator({
               : "border border-[var(--wm-accent)]/40 bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)] hover:bg-[var(--wm-accent-soft)]/80"
           }`}
         >
-          <span className="inline-flex flex-col items-center gap-0.5 min-[480px]:flex-row min-[480px]:gap-1.5">
-            <span className="whitespace-nowrap">区間別</span>
-            <span
-              className={`inline-flex items-center whitespace-nowrap rounded-full px-1.5 py-[1px] text-[9.5px] font-extrabold tracking-wider ${
-                mode === "segments"
-                  ? "bg-white/25 text-white"
-                  : "bg-[var(--wm-accent)] text-white"
-              }`}
-            >
-              おすすめ
-            </span>
-          </span>
+          <span className="whitespace-nowrap">区間別</span>
         </button>
       </div>
       {mode !== "segments" && (
         <p className="-mt-1 px-1 text-[11px] leading-relaxed text-[var(--wm-ink-3)]">
-          途中で降りる人がいる飲み会帰りなら <strong className="text-[var(--wm-accent-pressed)]">区間別</strong> が公平でおすすめ。メーター金額をそのまま入れて距離で按分できます。
+          途中で降りる人がいる場合は、<strong className="text-[var(--wm-accent-pressed)]">区間別</strong>で計算できます。メーターの総額を入力すると、区間の距離と乗っていた人数に応じて料金を分けます。
         </p>
       )}
 

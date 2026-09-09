@@ -33,7 +33,7 @@ export default function TaxiPage() {
         </div>
 
         <p className="mt-4 rounded-[12px] bg-[var(--wm-surface)] p-3 text-[12px] leading-relaxed text-[var(--wm-ink-2)]">
-          飲み会帰りのタクシー・運転代行を公平に割り勘。途中下車も乗車距離で自動按分します。
+          タクシーや運転代行の料金を分けられます。途中で降りる人がいる場合は、乗った区間に合わせて計算できます。
         </p>
 
         <div className="mt-4">

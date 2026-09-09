@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import { QrCode, Link2, Camera, X, Loader2 } from "lucide-react"
 import { useQrScanner } from "@/lib/hooks/use-qr-scanner"
+import styles from "./landing.module.css"
 
 export function JoinSection() {
   const [isOpen, setIsOpen] = useState(false)
@@ -81,12 +82,13 @@ export function JoinSection() {
   }
 
   return (
-    <div className="container mx-auto px-4 pb-8">
-      <div className="max-w-md mx-auto">
+    <div className={styles.join}>
+      <div className={styles.joinInner}>
+        <p>招待を受け取ったら、ここから参加できます。</p>
         <Dialog open={isOpen} onOpenChange={handleDialogChange}>
           <DialogTrigger asChild>
-            <button className="w-full flex items-center justify-center gap-2 py-3 px-4 text-sm text-muted-foreground hover:text-foreground border border-dashed border-muted-foreground/30 hover:border-muted-foreground/50 rounded-xl transition-colors">
-              <QrCode className="h-4 w-4" />
+            <button className={styles.joinButton}>
+              <QrCode aria-hidden="true" className="h-5 w-5" />
               <span>招待リンク・QRコードで参加</span>
             </button>
           </DialogTrigger>

@@ -2,12 +2,12 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Home, User, Users, Car, Menu } from "lucide-react"
+import { Calculator, User, Users, Car, Menu } from "lucide-react"
 
 type TabKey = "home" | "solo" | "group" | "taxi" | "menu"
 
-const tabs: { key: TabKey; label: string; href: string; icon: typeof Home; matches: (p: string) => boolean }[] = [
-  { key: "home", label: "ホーム", href: "/", icon: Home, matches: (p) => p === "/" },
+const tabs: { key: TabKey; label: string; href: string; icon: typeof Calculator; matches: (p: string) => boolean }[] = [
+  { key: "home", label: "計算", href: "/calc", icon: Calculator, matches: (p) => p === "/calc" },
   { key: "solo", label: "ソロ", href: "/solo", icon: User, matches: (p) => p.startsWith("/solo") },
   { key: "group", label: "グループ", href: "/group", icon: Users, matches: (p) => p.startsWith("/group") },
   { key: "taxi", label: "タクシー", href: "/taxi", icon: Car, matches: (p) => p.startsWith("/taxi") },
@@ -36,7 +36,8 @@ export function BottomTabBar() {
             <li key={tab.key} className="flex-1">
               <Link
                 href={tab.href}
-                className="flex flex-col items-center gap-0.5 py-1.5 text-[10px] font-semibold tracking-[.04em] transition-colors"
+                aria-current={active ? "page" : undefined}
+                className="flex flex-col items-center gap-0.5 py-1.5 text-[12px] font-semibold tracking-[.04em] transition-colors"
                 style={{ color: active ? "var(--wm-accent)" : "var(--wm-ink-3)" }}
               >
                 <tab.icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />

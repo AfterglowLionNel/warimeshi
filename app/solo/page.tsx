@@ -1,5 +1,8 @@
 "use client"
 
+import { useState, useEffect, useCallback } from "react"
+import { getAllSoloSessions } from "@/lib/hooks/use-solo-session"
+import { formatCurrency } from "@/lib/utils/format"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -7,9 +10,23 @@ import { ArrowLeft, Plus, History } from "lucide-react"
 
 export default function SoloEntryPage() {
   const router = useRouter()
+  const [recent, setRecent] = useState<ReturnType<typeof getAllSoloSessions>>([])
+  const [historyError, setHistoryError] = useState(false)
+  const [historyLoaded, setHistoryLoaded] = useState(false)
+  const loadHistory = useCallback(() => {
+    try { setRecent(getAllSoloSessions().slice(0, 3)); setHistoryError(false) }
+    catch { setHistoryError(true) }
+    finally { setHistoryLoaded(true) }
+  }, [])
+  useEffect(() => {
+    loadHistory()
+    window.addEventListener("storage", loadHistory)
+    window.addEventListener("focus", loadHistory)
+    return () => { window.removeEventListener("storage", loadHistory); window.removeEventListener("focus", loadHistory) }
+  }, [loadHistory])
 
   const handleNewSession = () => {
-    const sessionId = `solo-${Date.now()}`
+    const sessionId = crypto.randomUUID()
     router.push(`/solo/${sessionId}`)
   }
 
@@ -29,18 +46,18 @@ export default function SoloEntryPage() {
           <h1 className="mt-1 text-[22px] font-bold tracking-tight">個人用の注文管理</h1>
         </div>
 
-        {/* 黒地の合計カード (空状態) */}
-        <div className="mt-5 rounded-2xl p-5" style={{ background: "var(--wm-ink)", color: "#fff" }}>
-          <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計</div>
-          <div className="wm-num mt-1 text-[32px] font-bold leading-none">¥0</div>
-          <div className="mt-2 text-[12px] opacity-60">新しい記録を始めましょう</div>
-        </div>
+        <p className="mt-4 text-sm leading-7 text-muted-foreground">注文を追加するたび、このブラウザーに保存します。前の会計は、最近の記録や履歴から再開できます。</p>
 
         {/* メイン CTA */}
         <Button onClick={handleNewSession} className="mt-5 h-12 w-full text-[15px]">
           <Plus className="mr-1 h-4 w-4" />
-          新規セッションを作成
+          新しい会計を作成
         </Button>
+
+        <section className="mt-7" aria-labelledby="recent-solo-heading">
+          <h2 id="recent-solo-heading" className="text-base font-bold">最近の会計</h2>
+          {!historyLoaded ? <p className="mt-3 text-sm text-muted-foreground">記録を確認しています…</p> : historyError ? <div role="alert" className="mt-3 space-y-2 text-sm"><p>端末の記録を読み込めません。ブラウザーの保存設定を確認してください。</p><Button variant="outline" onClick={loadHistory}>再試行</Button></div> : recent.length ? <ul className="mt-3 divide-y border-y">{recent.map(({ id, session }) => <li key={id}><Link href={`/solo/${id}`} className="flex items-center justify-between gap-4 py-4"><span className="min-w-0 break-words"><span className="block font-semibold">{session.name}</span><span className="mt-1 block text-sm text-muted-foreground">{session.orders.length}品 · 再開する</span></span><span className="wm-num shrink-0 font-semibold">{formatCurrency(session.orders.reduce((sum, order) => sum + order.lineTotal, 0))}</span></Link></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">保存した会計はまだありません。</p>}
+        </section>
 
         {/* 履歴へ */}
         <Link
@@ -55,7 +72,7 @@ export default function SoloEntryPage() {
           </span>
           <div className="flex-1">
             <div className="text-[15px] font-semibold">履歴を見る</div>
-            <div className="mt-0.5 text-[12px] text-[var(--wm-ink-3)]">過去のセッションを確認</div>
+            <div className="mt-0.5 text-[12px] text-[var(--wm-ink-3)]">保存した会計を再開・削除</div>
           </div>
           <span className="text-[var(--wm-ink-3)]">›</span>
         </Link>

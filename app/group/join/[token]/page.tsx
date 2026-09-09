@@ -51,16 +51,12 @@ export default async function JoinTablePage({
   // Convert table to expected format
   const tableForComponent = {
     id: table.id,
-    owner_user_id: table.ownerUserId,
     name: table.name,
     event_date: table.eventDate.toISOString().split("T")[0],
     invite_token: table.inviteToken,
     is_archived: table.isArchived,
-    archived_at: table.archivedAt?.toISOString() ?? null,
     is_locked: table.isLocked,
     auto_lock_at: table.autoLockAt?.toISOString() ?? null,
-    created_at: table.createdAt.toISOString(),
-    updated_at: table.updatedAt.toISOString(),
   };
 
   return (

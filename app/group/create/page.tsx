@@ -11,43 +11,28 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ArrowLeft, Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
-import { getGuestToken, hasGuestSession, setGuestSession } from "@/lib/guest/guest-session";
+import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session";
+
+import { fetchClientUser } from "@/lib/auth/client-user";
 
 export default function CreateTablePage() {
   const [tableName, setTableName] = useState("");
-  const [eventDate, setEventDate] = useState(new Date().toISOString().split("T")[0]);
+  const [eventDate, setEventDate] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [usePassword, setUsePassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const router = useRouter();
 
   useEffect(() => {
+    const today = new Date();
+    setEventDate(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`);
     const loadDefaultName = async () => {
-      const guestToken = getGuestToken();
-
-      if (guestToken) {
-        const res = await fetch(`/api/auth/guest?token=${encodeURIComponent(guestToken)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setDisplayName((prev) => prev || data.nickname || "");
-        }
-        return;
-      }
-
-      const res = await fetch("/api/users/profile");
-      if (!res.ok) return;
-      const json = (await res.json()) as {
-        nickname?: string | null;
-        email?: string | null;
-        userMetadata?: { nickname?: string | null; name?: string | null } | null;
-      };
-      const fallback =
-        json.userMetadata?.nickname || json.userMetadata?.name || (json.email ? json.email.split("@")[0] : "") || "";
-      const suggested = json.nickname || fallback;
-      setDisplayName((prev) => prev || suggested || "");
+      const identity = await fetchClientUser();
+      if (identity) setDisplayName(prev => prev || identity.nickname || identity.email?.split("@")[0] || "");
     };
 
-    void loadDefaultName();
+    void loadDefaultName().catch(() => { toast.error("表示名を取得できません。入力して続けられます。"); });
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -58,30 +43,16 @@ export default function CreateTablePage() {
     }
 
     setIsLoading(true);
+    setSaveError(null);
 
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let guestToken = getGuestToken();
 
-      if (!guestToken && !hasGuestSession()) {
-        const checkSession = await fetch("/api/users/profile");
-        if (!checkSession.ok) {
-          const guestRes = await fetch("/api/auth/guest", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ displayName: displayName.trim() }),
-          });
-
-          if (!guestRes.ok) {
-            toast.error("セッションの作成に失敗しました");
-            setIsLoading(false);
-            return;
-          }
-
-          const guestData = await guestRes.json();
-          setGuestSession(guestData.guestToken, guestData.userId);
-          guestToken = guestData.guestToken;
-        }
+      const identity = await fetchClientUser();
+      if (!identity) {
+        const guest = await getOrCreateGuestSession(displayName.trim());
+        guestToken = guest.token;
       }
 
       if (guestToken) {
@@ -89,6 +60,7 @@ export default function CreateTablePage() {
       }
 
       const res = await fetch("/api/tables", {
+        signal: AbortSignal.timeout(15000),
         method: "POST",
         headers,
         body: JSON.stringify({ tableName, eventDate, displayName, usePassword }),
@@ -107,9 +79,8 @@ export default function CreateTablePage() {
 
       toast.success("テーブルを作成しました");
       router.push(`/group/table/${inviteToken}`);
-    } catch (error) {
-      console.error("Error creating table:", error);
-      toast.error("テーブルの作成に失敗しました");
+    } catch {
+      setSaveError("会計を作成できませんでした。入力は保持しています。通信を確認して再試行してください。");
     } finally {
       setIsLoading(false);
     }
@@ -117,6 +88,7 @@ export default function CreateTablePage() {
 
   return (
     <main className="min-h-screen flex flex-col">
+      {saveError && <p role="alert" className="mx-auto max-w-md p-4 text-sm text-destructive">{saveError}</p>}
       {/* Header */}
       <header className="border-b bg-card">
         <div className="container mx-auto px-4 py-4">

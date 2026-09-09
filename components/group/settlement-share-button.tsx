@@ -1,7 +1,7 @@
 "use client"
 
+import Image from "next/image"
 import { useRef, useState } from "react"
-import html2canvas from "html2canvas"
 import { Button } from "@/components/ui/button"
 import { Share2, Copy, Check, Download } from "lucide-react"
 import { toast } from "sonner"
@@ -78,8 +78,9 @@ export function SettlementShareButton({
     textarea.style.left = "-9999px"
     document.body.appendChild(textarea)
     textarea.select()
-    document.execCommand("copy")
-    document.body.removeChild(textarea)
+    try {
+      if (!document.execCommand("copy")) throw new Error("コピーできませんでした")
+    } finally { textarea.remove() }
   }
 
   const handleShare = async () => {
@@ -119,6 +120,8 @@ export function SettlementShareButton({
     setIsImageSharing(true)
 
     try {
+      const { default: html2canvas } = await import("html2canvas")
+      await document.fonts.ready
       const canvas = await html2canvas(imageRef.current, {
         scale: 2,
         backgroundColor: "#FAFAF7",
@@ -142,7 +145,8 @@ export function SettlementShareButton({
         return
       }
 
-      await copyText().catch(() => undefined)
+      let copied = false
+      try { await copyText(); copied = true } catch { /* The image download remains available. */ }
 
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
@@ -152,7 +156,7 @@ export function SettlementShareButton({
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      toast.success("画像を保存しました。テキストもコピー済みです")
+      toast.success(copied ? "画像のダウンロードを開始しました。内訳もコピーしました。" : "画像のダウンロードを開始しました。内訳はコピーできませんでした。")
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
       console.error("Failed to share settlement image", error)
@@ -165,19 +169,20 @@ export function SettlementShareButton({
   return (
     <>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleShare} title="LINEへテキスト共有">
+        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleShare} aria-label="割り勘の内訳を共有" title="内訳を共有">
           <Share2 className="h-3 w-3" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleCopy} title="内訳つきでコピー">
+        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleCopy} aria-label="割り勘の内訳をコピー" title="内訳つきでコピー">
           {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7"
+          className="h-11 w-11"
           onClick={handleImageShare}
           disabled={isImageSharing}
           title="画像で共有"
+          aria-label="割り勘の内訳を画像で共有"
         >
           <Download className="h-3 w-3" />
         </Button>
@@ -198,7 +203,7 @@ export function SettlementShareButton({
             <div style={{ background: "#1A1A1A", color: "#FFFFFF", padding: 24 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <img
+                  <Image unoptimized
                     src="/icon-light-32x32.png"
                     alt=""
                     width={32}

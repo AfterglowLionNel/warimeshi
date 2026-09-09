@@ -23,7 +23,7 @@ export function InviteShareButton({ inviteUrl, tableName }: InviteShareButtonPro
     }
 
     try {
-      if (navigator.share && navigator.canShare(shareData)) {
+      if (navigator.share && (!navigator.canShare || navigator.canShare(shareData))) {
         await navigator.share(shareData)
       } else {
         // Fallback: copy to clipboard
@@ -48,7 +48,7 @@ export function InviteShareButton({ inviteUrl, tableName }: InviteShareButtonPro
   }
 
   return (
-    <Button variant="outline" size="icon" onClick={handleShare} disabled={isSharing}>
+    <Button aria-label="招待リンクを共有" variant="outline" size="icon" onClick={handleShare} disabled={isSharing}>
       <Share2 className="h-4 w-4" />
     </Button>
   )

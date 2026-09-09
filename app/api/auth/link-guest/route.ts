@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { users, tables, tableMembers, orders } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { users, tables, tableMembers, orders, orderRequests, payments, taxiRecords, taxiSegments } from "@/lib/db/schema";
+import { eq, and, inArray } from "drizzle-orm";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
+
+import { tableEvents } from "@/lib/events/table-events";
 
 const GUEST_COOKIE_NAME = "wm_guest_token";
 
@@ -120,49 +122,51 @@ export async function POST(request: Request) {
   }
 
   try {
-    // Migrate all data from guest user to authenticated user
-    // 1. Update tables owned by guest user
-    const updatedTables = await db
-      .update(tables)
-      .set({ ownerUserId: authenticatedUser.id, updatedAt: new Date() })
-      .where(eq(tables.ownerUserId, guestUser.id))
-      .returning({ id: tables.id });
-
-    // 2. Update table memberships
-    const updatedMemberships = await db
-      .update(tableMembers)
-      .set({ userId: authenticatedUser.id })
-      .where(eq(tableMembers.userId, guestUser.id))
-      .returning({ id: tableMembers.id });
-
-    // 3. Update addedByUserId references
-    await db
-      .update(tableMembers)
-      .set({ addedByUserId: authenticatedUser.id })
-      .where(eq(tableMembers.addedByUserId, guestUser.id));
-
-    // 4. Update orders created by guest user
-    const updatedOrders = await db
-      .update(orders)
-      .set({ createdByUserId: authenticatedUser.id, updatedAt: new Date() })
-      .where(eq(orders.createdByUserId, guestUser.id))
-      .returning({ id: orders.id });
-
-    // 5. Delete the guest user record
-    await db.delete(users).where(eq(users.id, guestUser.id));
-
-    const response = NextResponse.json({
-      success: true,
-      message: "Guest data successfully linked to your account",
-      migratedTables: updatedTables.length,
-      migratedMemberships: updatedMemberships.length,
-      migratedOrders: updatedOrders.length,
+    const result = await db.transaction(async tx => {
+      // Revalidate after locking: a concurrent link must not migrate twice.
+      const lockedUsers = await tx.select().from(users).where(inArray(users.id, [guestUser.id, authenticatedUser.id])).orderBy(users.id).for("update");
+      const guest = lockedUsers.find(user => user.id === guestUser.id);
+      if (!guest?.isGuestUser || guest.guestToken !== guestToken) throw new Error("LINK_ALREADY_CHANGED");
+      const memberships = await tx.select().from(tableMembers).where(eq(tableMembers.userId, guest.id));
+      const owned = await tx.select({ id: tables.id }).from(tables).where(eq(tables.ownerUserId, guest.id));
+      const tableIds = [...new Set([...memberships.map(m => m.tableId), ...owned.map(t => t.id)])].sort();
+      const lockedTables = tableIds.length ? await tx.select().from(tables).where(inArray(tables.id, tableIds)).orderBy(tables.id).for("update") : [];
+      const collisions = [];
+      for (const membership of memberships) {
+        const [existing] = await tx.select().from(tableMembers).where(and(eq(tableMembers.tableId, membership.tableId), eq(tableMembers.userId, authenticatedUser.id)));
+        if (existing) {
+          const [paid] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.tableId, membership.tableId), eq(payments.isPaid, true))).limit(1);
+          // A partial paid balance cannot be represented by the boolean schema.
+          // Reject the entire migration before changing any rows.
+          if (paid || lockedTables.find(t => t.id === membership.tableId)?.isArchived) throw new Error("LINK_SETTLED_CONFLICT");
+          collisions.push({ guest: membership, existing });
+        }
+      }
+      for (const pair of collisions) {
+        await tx.update(orders).set({ memberId: pair.existing.id }).where(eq(orders.memberId, pair.guest.id));
+        await tx.update(taxiSegments).set({ memberId: pair.existing.id }).where(eq(taxiSegments.memberId, pair.guest.id));
+        await tx.delete(payments).where(eq(payments.tableId, pair.guest.tableId));
+        await tx.update(tables).set({ settlementSettings: null }).where(eq(tables.id, pair.guest.tableId));
+        await tx.update(tableMembers).set({ isMaster: pair.existing.isMaster || pair.guest.isMaster, isGuest: false }).where(eq(tableMembers.id, pair.existing.id));
+        await tx.delete(tableMembers).where(eq(tableMembers.id, pair.guest.id));
+      }
+      const updatedTables = await tx.update(tables).set({ ownerUserId: authenticatedUser.id, updatedAt: new Date() }).where(eq(tables.ownerUserId, guest.id)).returning({ id: tables.id });
+      await tx.update(tableMembers).set({ userId: authenticatedUser.id, isGuest: false }).where(eq(tableMembers.userId, guest.id));
+      await tx.update(tableMembers).set({ addedByUserId: authenticatedUser.id }).where(eq(tableMembers.addedByUserId, guest.id));
+      const updatedOrders = await tx.update(orders).set({ createdByUserId: authenticatedUser.id }).where(eq(orders.createdByUserId, guest.id)).returning({ id: orders.id });
+      await tx.update(taxiRecords).set({ createdByUserId: authenticatedUser.id }).where(eq(taxiRecords.createdByUserId, guest.id));
+      await tx.update(orderRequests).set({ createdByUserId: authenticatedUser.id }).where(eq(orderRequests.createdByUserId, guest.id));
+      await tx.delete(users).where(eq(users.id, guest.id));
+      return { migratedTables: updatedTables.length, migratedMemberships: memberships.length, migratedOrders: updatedOrders.length, recalculationRequired: collisions.map(pair => pair.guest.tableId), tableIds };
     });
-    // 移管完了後は所有権 Cookie を削除し、再利用 (リプレイ) を防ぐ。
+    for (const tableId of result.tableIds) tableEvents.emitTableEvent(tableId, "member:joined", {});
+    const response = NextResponse.json({ success: true, migratedTables: result.migratedTables, migratedMemberships: result.migratedMemberships, migratedOrders: result.migratedOrders, recalculationRequired: result.recalculationRequired });
     response.cookies.delete(GUEST_COOKIE_NAME);
     return response;
   } catch (error) {
-    console.error("Link guest error:", error);
+    if (error instanceof Error && error.message === "LINK_SETTLED_CONFLICT") return NextResponse.json({ error: "同じ会計に両方のアカウントが参加しており、支払い済みまたはアーカイブの記録があります。データは変更していません。幹事と会計の訂正を確認してから再試行してください。" }, { status: 409 });
+    if (error instanceof Error && error.message === "LINK_ALREADY_CHANGED") return NextResponse.json({ error: "ゲストの状態が変更されています。再読み込みしてください。" }, { status: 409 });
+    console.error("Guest account migration failed");
     return NextResponse.json({ error: "Failed to link guest account" }, { status: 500 });
   }
 }

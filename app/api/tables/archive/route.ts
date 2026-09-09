@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
+import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
-import { users, tables } from "@/lib/db/schema";
+import { tables } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { resolveUserIdFromGuestToken } from "@/lib/auth/permissions";
+import { tableEvents } from "@/lib/events/table-events";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 
 const postSchema = z.object({
@@ -12,49 +12,8 @@ const postSchema = z.object({
   archive: z.boolean(),
 });
 
-async function resolveUserId(request: Request): Promise<string | null> {
-  const session = await auth();
+const resolveUserId = requestUserId;
 
-  if (session?.user?.id) {
-    let [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1);
-
-    if (!dbUser && session.user.email) {
-      [dbUser] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, session.user.email))
-        .limit(1);
-    }
-
-    if (dbUser) {
-      return dbUser.id;
-    }
-  }
-
-  const guestToken = request.headers.get("X-Guest-Token");
-  if (guestToken) {
-    const guestUserId = await resolveUserIdFromGuestToken(guestToken);
-    if (guestUserId) {
-      return guestUserId;
-    }
-  }
-
-  return null;
-}
-
-async function isTableOwner(userId: string, tableId: string): Promise<boolean> {
-  const [table] = await db
-    .select({ ownerUserId: tables.ownerUserId })
-    .from(tables)
-    .where(eq(tables.id, tableId))
-    .limit(1);
-
-  return table?.ownerUserId === userId;
-}
 
 export async function POST(request: Request) {
   const originFail = requireSameOrigin(request);
@@ -75,25 +34,17 @@ export async function POST(request: Request) {
 
   const { tableId, archive } = parsed.data;
 
-  // Check ownership
-  const isOwner = await isTableOwner(userId, tableId);
-  if (!isOwner) {
-    return NextResponse.json({ error: "テーブルをアーカイブする権限がありません" }, { status: 403 });
-  }
-
   try {
-    await db
-      .update(tables)
-      .set({
-        isArchived: archive,
-        archivedAt: archive ? new Date() : null,
-        updatedAt: new Date(),
-      })
-      .where(eq(tables.id, tableId));
-
-    return NextResponse.json({ success: true });
+    const response = await db.transaction(async tx => {
+      const [table] = await tx.select().from(tables).where(eq(tables.id, tableId)).for("update");
+      if (!table || table.ownerUserId !== userId) return NextResponse.json({ error: "会計をアーカイブする権限がありません" }, { status: 403 });
+      await tx.update(tables).set({ isArchived: archive, archivedAt: archive ? table.archivedAt || new Date() : null, updatedAt: new Date() }).where(eq(tables.id, tableId));
+      return NextResponse.json({ success: true });
+    });
+    if (response.ok) tableEvents.emitTableEvent(tableId, "table:updated", {});
+    return response;
   } catch (error) {
-    console.error("Archive error:", error);
+    console.error("Archive error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to update archive status" }, { status: 400 });
   }
 }

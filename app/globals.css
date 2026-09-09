@@ -12,7 +12,7 @@
   --card-foreground: #1A1A1A;
   --popover: #FFFFFF;
   --popover-foreground: #1A1A1A;
-  --primary: #C8553D;
+  --primary: #A93E2A;
   --primary-foreground: #FFFFFF;
   --secondary: #F2F1EC;
   --secondary-foreground: #1A1A1A;
@@ -48,10 +48,10 @@
   --wm-line-strong: #D9D6CE;
   --wm-ink: #1A1A1A;
   --wm-ink-2: #52524E;
-  --wm-ink-3: #9A9892;
-  --wm-ink-4: #C2BFB7;
-  --wm-accent: #C8553D;
-  --wm-accent-pressed: #A93E2A;
+  --wm-ink-3: #68655F;
+  --wm-ink-4: #6F6B63;
+  --wm-accent: #A93E2A;
+  --wm-accent-pressed: #873121;
   --wm-accent-soft: #F6E4DE;
   --wm-success: #3F6B4E;
   --wm-success-soft: #E1ECDF;
@@ -417,3 +417,21 @@
     animation: none;
   }
 }
+
+/* Reading and input baseline. */
+html { scroll-padding-block: 5rem; }
+button, [role="button"], input:not([type="hidden"]), select { min-height: 44px; }
+button, [role="button"] { min-width: 24px; }
+input, select, textarea { font-size: 16px; }
+:where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--wm-accent-pressed); outline-offset: 3px;
+}
+:where(p, h1, h2, h3, label) { overflow-wrap: anywhere; }
+.wm-tabs { flex-wrap: wrap; }
+.wm-skip-link { position: fixed; z-index: 100; left: 1rem; top: -6rem; padding: .8rem 1rem; background: white; color: #1a1a1a; border: 2px solid #A93E2A; }
+.wm-skip-link:focus { top: 1rem; }
+.wm-receipt { border: 1px solid var(--wm-line-strong); border-radius: 3px 3px 16px 16px; box-shadow: 0 12px 32px rgb(26 26 26 / .06); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+@media (forced-colors: active) { button, input, select, textarea, .wm-card, .wm-receipt { border: 1px solid CanvasText; } }

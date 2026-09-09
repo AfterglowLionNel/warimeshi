@@ -74,7 +74,8 @@ describe("origin-check", () => {
       expect(isSameOriginRequest(req)).toBe(false);
     });
 
-    it("x-forwarded-proto / x-forwarded-host で自身のオリジンを判定する", () => {
+    it("設定済み公開Originをproxy経由でも許可する", () => {
+      process.env.AUTH_URL = "https://warimeshi.com";
       // 内部接続は http://localhost:3001 だが、外から見ると https://warimeshi.com
       const req = makeRequest("http://localhost:3001/api/orders", {
         "x-forwarded-proto": "https",
@@ -101,6 +102,14 @@ describe("origin-check", () => {
       });
       expect(isSameOriginRequest(req)).toBe(false);
     });
+  });
+
+  it("偽造したforwarded hostを許可リストへ加えない", () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.AUTH_URL = "https://warimeshi.com";
+    expect(isSameOriginRequest(makeRequest("https://warimeshi.com/api/orders", {
+      origin: "https://evil.com", "x-forwarded-host": "evil.com", "x-forwarded-proto": "https",
+    }))).toBe(false);
   });
 
   describe("requireSameOrigin", () => {

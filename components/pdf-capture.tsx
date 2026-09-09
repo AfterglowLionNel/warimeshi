@@ -1,8 +1,6 @@
 "use client"
 
 import { useRef, useState, type ReactNode } from "react"
-import html2canvas from "html2canvas"
-import jsPDF from "jspdf"
 import { Download } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -34,6 +32,7 @@ export function PdfCapture({
 }: PdfCaptureProps) {
   const targetRef = useRef<HTMLDivElement | null>(null)
   const [isExporting, setIsExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   const copyComputedStyles = (source: HTMLElement, target: HTMLElement) => {
     const computed = window.getComputedStyle(source)
@@ -62,8 +61,11 @@ export function PdfCapture({
     targetRef.current.setAttribute("data-pdf-capture-id", targetId)
     document.documentElement.classList.add("pdf-capture-safe")
     setIsExporting(true)
+    setExportError(null)
 
     try {
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")])
+      await document.fonts.ready
       const element = targetRef.current
       const canvas = await html2canvas(element, {
         scale: 2,
@@ -94,7 +96,7 @@ export function PdfCapture({
         pageCanvas.height = Math.min(Math.floor(pageHeightPx), canvas.height - renderedHeight)
 
         const ctx = pageCanvas.getContext("2d")
-        if (!ctx) break
+        if (!ctx) throw new Error("PDFの画像を作成できません")
 
         ctx.drawImage(
           canvas,
@@ -121,6 +123,7 @@ export function PdfCapture({
       pdf.save(fileName)
     } catch (error) {
       console.error("PDF 出力時にエラーが発生しました:", error)
+      setExportError("PDFを作成できませんでした。通信と端末の空き容量を確認して再試行してください。")
     } finally {
       targetRef.current?.removeAttribute("data-pdf-capture-id")
       document.documentElement.classList.remove("pdf-capture-safe")
@@ -140,6 +143,7 @@ export function PdfCapture({
       <div ref={targetRef} className={contentClassName}>
         {children}
       </div>
+      {exportError && <p role="alert" className="text-sm text-destructive">{exportError}</p>}
     </div>
   )
 }

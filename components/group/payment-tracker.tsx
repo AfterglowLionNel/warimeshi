@@ -8,6 +8,7 @@ import { Loader2, CreditCard } from "lucide-react"
 import { toast } from "sonner"
 import { getGuestToken } from "@/lib/guest/guest-session"
 import { SettlementShareButton } from "./settlement-share-button"
+import { settlementSettingsKey } from "@/lib/utils/settlement-settings"
 import type { Order, TableMember } from "@/lib/types/group"
 
 interface PaymentData {
@@ -31,6 +32,8 @@ interface PaymentTrackerProps {
   members?: TableMember[]
   orders?: Order[]
   adjustmentSummary?: string | null
+  draftSettings?: Parameters<typeof settlementSettingsKey>[0]
+  readOnly?: boolean
 }
 
 export function PaymentTracker({
@@ -43,6 +46,8 @@ export function PaymentTracker({
   members = [],
   orders = [],
   adjustmentSummary = null,
+  draftSettings,
+  readOnly = false,
 }: PaymentTrackerProps) {
   const [payments, setPayments] = useState<PaymentData[]>([])
   const [memberAmounts, setMemberAmounts] = useState<Record<string, number>>({})
@@ -51,6 +56,10 @@ export function PaymentTracker({
   const [payerName, setPayerName] = useState<string | null>(null)
   const [memberCount, setMemberCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [savedSettingsKey, setSavedSettingsKey] = useState("")
+  const [updatingPayment, setUpdatingPayment] = useState<string | null>(null)
+  const [needsRecalculation, setNeedsRecalculation] = useState(false)
 
   const getApiHeaders = (): Record<string, string> => {
     const headers: Record<string, string> = {}
@@ -63,9 +72,13 @@ export function PaymentTracker({
 
   const fetchPayments = useCallback(async () => {
     try {
-      const res = await fetch(`/api/payments?tableId=${tableId}`, { headers: getApiHeaders() })
+      const res = await fetch(`/api/payments?tableId=${tableId}`, { headers: getApiHeaders(), signal: AbortSignal.timeout(15000) })
+      if (!res.ok) throw new Error("支払い情報を読み込めませんでした")
       if (res.ok) {
         const json = await res.json()
+        setLoadError(null)
+        setSavedSettingsKey(settlementSettingsKey(json.settings || {}))
+        setNeedsRecalculation(!!json.needsRecalculation)
         setPayments(json.data || [])
         setMemberAmounts(json.memberAmounts || {})
         setTotalAmount(json.totalAmount || 0)
@@ -74,7 +87,7 @@ export function PaymentTracker({
         setMemberCount(json.memberCount || 0)
       }
     } catch {
-      // ignore
+      setLoadError("支払い情報を読み込めません。通信を確認して再試行してください。")
     } finally {
       setIsLoading(false)
     }
@@ -85,27 +98,27 @@ export function PaymentTracker({
   }, [fetchPayments, refreshTrigger])
 
   const togglePaid = async (paymentId: string, isPaid: boolean) => {
+    if (updatingPayment) return
+    setUpdatingPayment(paymentId)
     try {
       const res = await fetch(`/api/payments/${paymentId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", ...getApiHeaders() },
         body: JSON.stringify({ isPaid }),
+        signal: AbortSignal.timeout(15000),
       })
-
-      if (!res.ok) {
-        throw new Error("更新に失敗しました")
-      }
-
-      setPayments((prev) =>
-        prev.map((p) =>
-          p.id === paymentId ? { ...p, isPaid, paidAt: isPaid ? new Date().toISOString() : null } : p
-        )
-      )
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || "更新に失敗しました")
+      setPayments(prev => prev.map(p => p.id === paymentId ? { ...p, isPaid: json.data.isPaid, paidAt: json.data.paidAt } : p))
       toast.success(isPaid ? "支払い済み" : "未払いに戻しました")
-    } catch {
-      toast.error("更新に失敗しました")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "更新に失敗しました")
+      await fetchPayments()
+    } finally {
+      setUpdatingPayment(null)
     }
   }
+  const stale = needsRecalculation || !!draftSettings && settlementSettingsKey(draftSettings) !== savedSettingsKey
 
   if (isLoading) {
     return (
@@ -117,9 +130,8 @@ export function PaymentTracker({
     )
   }
 
-  if (!payerId || totalAmount <= 0) {
-    return null
-  }
+  if (loadError) return <div role="alert" className="space-y-2"><p>{loadError}</p><button className="underline min-h-11" onClick={fetchPayments}>再試行</button></div>
+  if (!payerId || totalAmount <= 0) return <p className="text-sm text-muted-foreground">会計を更新すると、一人ずつの負担額と支払い状況を確認できます。</p>
 
   // Share button entries
   const shareEntries = payments.map((p) => ({
@@ -179,7 +191,7 @@ export function PaymentTracker({
       <CardHeader className="pb-2">
         <CardTitle className="text-base flex items-center justify-between">
           <span>支払い</span>
-          <SettlementShareButton
+          {!stale && <SettlementShareButton
             tableName={tableName}
             eventDate={eventDate}
             perPerson={memberAmounts[currentMemberId] || 0}
@@ -189,10 +201,11 @@ export function PaymentTracker({
             adjustmentSummary={adjustmentSummary}
             memberSummaries={shareMemberSummaries}
             breakdowns={shareBreakdowns}
-          />
+          />}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
+        {stale && <p role="status" className="text-sm text-destructive">注文・メンバー・条件に変更があります。以下は前回の会計です。「この条件で会計を更新」で最新の負担額を確認してください。支払い済みの訂正はここで行えます。</p>}
         {allMemberEntries.map((entry) => (
           <div
             key={entry.id}
@@ -209,6 +222,8 @@ export function PaymentTracker({
               <CreditCard className="h-4 w-4 text-primary flex-shrink-0" />
             ) : entry.payment ? (
               <Checkbox
+                aria-label={`${entry.name}の支払い済み`}
+                disabled={readOnly || !!updatingPayment || (stale && !entry.payment.isPaid)}
                 checked={entry.payment?.isPaid || false}
                 onCheckedChange={(checked) => entry.payment && togglePaid(entry.payment.id, !!checked)}
               />

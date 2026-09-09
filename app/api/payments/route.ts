@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { requestUserId } from "@/lib/auth/request-user"
 import { db } from "@/lib/db"
-import { users, orders, tableMembers, payments, tables } from "@/lib/db/schema"
+import { orders, tableMembers, payments, tables } from "@/lib/db/schema"
 import { eq, and, isNull } from "drizzle-orm"
-import { resolveUserIdFromGuestToken } from "@/lib/auth/permissions"
 import { tableEvents } from "@/lib/events/table-events"
 import { requireSameOrigin } from "@/lib/security/origin-check"
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit"
-
-// Round up to nearest 10 yen
-const roundUp10 = (n: number) => Math.ceil(n / 10) * 10
+import { allocateYen, MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
+import { z } from "zod"
+import { settlementSnapshot } from "@/lib/utils/settlement-snapshot"
 
 const WEIGHT_MULTIPLIERS = {
   less: 0.5,
@@ -35,22 +34,6 @@ type FunAdjustment = {
 
 function normalizeExemptMemberId(value: unknown, memberIds: string[]) {
   return typeof value === "string" && memberIds.includes(value) ? value : null
-}
-
-function normalizeFunAdjustment(value: unknown): FunAdjustment {
-  if (!value || typeof value !== "object") return { type: "none" }
-
-  const raw = value as Record<string, unknown>
-  const type = typeof raw.type === "string" && FUN_ADJUSTMENT_TYPES.includes(raw.type as FunAdjustmentType)
-    ? raw.type as FunAdjustmentType
-    : "none"
-
-  const targetMemberId = typeof raw.targetMemberId === "string" ? raw.targetMemberId : undefined
-  const rawAmount = typeof raw.amount === "number" && Number.isFinite(raw.amount) ? Math.floor(raw.amount) : undefined
-  const amount = rawAmount !== undefined && rawAmount > 0 ? Math.min(rawAmount, 10000) : undefined
-
-  if (type === "none") return { type: "none" }
-  return { type, targetMemberId, amount }
 }
 
 function distributeAmount(memberAmounts: Record<string, number>, memberIds: string[], amount: number) {
@@ -139,25 +122,7 @@ function applyFunAdjustment(
   applyMemberDiscount(memberAmounts, eligibleMemberIds, funAdjustment.targetMemberId, funAdjustment.amount || 500)
 }
 
-async function resolveUserId(request: Request): Promise<string | null> {
-  const session = await auth()
-
-  if (session?.user?.id) {
-    const [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1)
-    if (dbUser) return dbUser.id
-  }
-
-  const guestToken = request.headers.get("X-Guest-Token")
-  if (guestToken) {
-    return await resolveUserIdFromGuestToken(guestToken)
-  }
-
-  return null
-}
+const resolveUserId = requestUserId;
 
 export async function POST(request: Request) {
   const originFail = requireSameOrigin(request)
@@ -177,162 +142,167 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const body = await request.json().catch(() => null)
-  const tableId = body?.tableId as string | undefined
-  const payerId = body?.payerId as string | undefined
-  const splitMode = (body?.splitMode as string) || "equal"
-  const memberWeights = (body?.memberWeights as Record<string, string>) || {}
-  const funAdjustment = normalizeFunAdjustment(body?.funAdjustment)
+  const parsed = z.object({
+    tableId: z.string().uuid(), payerId: z.string().uuid(),
+    splitMode: z.enum(["equal", "weighted"]).default("equal"),
+    memberWeights: z.record(z.string().uuid(), z.enum(["less", "normal", "more"])).default({}),
+    exemptMemberId: z.string().uuid().nullable().optional(),
+    funAdjustment: z.object({ type: z.enum(FUN_ADJUSTMENT_TYPES), targetMemberId: z.string().uuid().optional(), amount: z.number().int().min(1).max(10000).optional() }).default({ type: "none" }),
+  }).strict().safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: "分け方の入力が不正です。参加者と金額を確認してください。" }, { status: 400 })
+  const body = parsed.data
+  const { tableId, payerId, splitMode, memberWeights, funAdjustment } = body
 
-  if (!tableId) {
-    return NextResponse.json({ error: "tableId is required" }, { status: 400 })
-  }
-
-  if (!payerId) {
-    return NextResponse.json({ error: "会計する人を選択してください" }, { status: 400 })
-  }
-
-  // splitMode のホワイトリスト検証
-  const VALID_SPLIT_MODES = ["equal", "weighted"] as const
-  if (!VALID_SPLIT_MODES.includes(splitMode as typeof VALID_SPLIT_MODES[number])) {
-    return NextResponse.json({ error: "Invalid splitMode" }, { status: 400 })
-  }
-
-  // memberWeights の値検証
-  const VALID_WEIGHTS = ["less", "normal", "more"] as const
-  for (const [, weight] of Object.entries(memberWeights)) {
-    if (!VALID_WEIGHTS.includes(weight as typeof VALID_WEIGHTS[number])) {
-      return NextResponse.json({ error: "Invalid weight value" }, { status: 400 })
+  // Serialize settlement changes for this table; payment status is read under
+  // the same lock so concurrent calculations never delete/recreate each other.
+  const response = await db.transaction(async (tx) => {
+    const db = tx
+    const [lockedTable] = await db.select().from(tables).where(eq(tables.id, tableId!)).for("update")
+    if (!lockedTable) return NextResponse.json({ error: "テーブルが見つかりません" }, { status: 404 })
+    if (lockedTable.isArchived) {
+      return NextResponse.json({ error: "アーカイブ済みのテーブルは編集できません" }, { status: 403 })
     }
-  }
 
-  // Verify membership
-  const [member] = await db
-    .select({ id: tableMembers.id })
-    .from(tableMembers)
-    .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
-    .limit(1)
+    // Verify membership
+    const [member] = await db
+      .select({ id: tableMembers.id })
+      .from(tableMembers)
+      .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
+      .limit(1)
 
-  if (!member) {
-    return NextResponse.json({ error: "Not a member" }, { status: 403 })
-  }
+    if (!member) {
+      return NextResponse.json({ error: "Not a member" }, { status: 403 })
+    }
 
-  // アーカイブ済テーブルの会計を事後改ざんできないようにブロックする
-  const [tableState] = await db
-    .select({ isArchived: tables.isArchived })
-    .from(tables)
-    .where(eq(tables.id, tableId))
-    .limit(1)
+    // Get all members
+    const members = await db
+      .select({ id: tableMembers.id, displayName: tableMembers.displayName })
+      .from(tableMembers)
+      .where(eq(tableMembers.tableId, tableId))
+      .orderBy(tableMembers.joinedAt, tableMembers.id)
 
-  if (tableState?.isArchived) {
-    return NextResponse.json({ error: "アーカイブ済みのテーブルは編集できません" }, { status: 403 })
-  }
+    if (members.length < 2) {
+      return NextResponse.json({ error: "割り勘には2人以上のメンバーが必要です" }, { status: 400 })
+    }
 
-  // Get all members
-  const members = await db
-    .select({ id: tableMembers.id, displayName: tableMembers.displayName })
-    .from(tableMembers)
-    .where(eq(tableMembers.tableId, tableId))
+    // Get all active orders
+    const allOrders = await db
+      .select({ id: orders.id, memberId: orders.memberId, lineTotal: orders.lineTotal, updatedAt: orders.updatedAt })
+      .from(orders)
+      .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
-  if (members.length < 2) {
-    return NextResponse.json({ error: "割り勘には2人以上のメンバーが必要です" }, { status: 400 })
-  }
+    const totalAmount = allOrders.reduce((s, o) => s + o.lineTotal, 0)
+    if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_PAYMENT_AMOUNT || totalAmount < 0) {
+      return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 })
+    }
+    if (totalAmount === 0) {
+      return NextResponse.json({ error: "注文がありません" }, { status: 400 })
+    }
 
-  // Get all active orders
-  const allOrders = await db
-    .select({ id: orders.id, memberId: orders.memberId, lineTotal: orders.lineTotal })
-    .from(orders)
-    .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
+    // Verify payer is a member
+    const payer = members.find((m) => m.id === payerId)
+    if (!payer) {
+      return NextResponse.json({ error: "会計者がメンバーに存在しません" }, { status: 400 })
+    }
 
-  const totalAmount = allOrders.reduce((s, o) => s + o.lineTotal, 0)
-  if (totalAmount === 0) {
-    return NextResponse.json({ error: "注文がありません" }, { status: 400 })
-  }
+    const memberIds = members.map((m) => m.id)
+    if (Object.keys(memberWeights).some(id => !memberIds.includes(id)) || (body.exemptMemberId && !memberIds.includes(body.exemptMemberId)) || (funAdjustment.type !== "none" && (!funAdjustment.targetMemberId || !memberIds.includes(funAdjustment.targetMemberId) || funAdjustment.targetMemberId === body.exemptMemberId))) {
+      return NextResponse.json({ error: "分け方の対象者を選び直してください" }, { status: 400 })
+    }
+    const exemptMemberId = normalizeExemptMemberId(body?.exemptMemberId, memberIds)
+    const effectiveFunAdjustment =
+      funAdjustment.targetMemberId && funAdjustment.targetMemberId === exemptMemberId ? { type: "none" as const } : funAdjustment
 
-  // Verify payer is a member
-  const payer = members.find((m) => m.id === payerId)
-  if (!payer) {
-    return NextResponse.json({ error: "会計者がメンバーに存在しません" }, { status: 400 })
-  }
+    const settings = { payerId, splitMode, memberWeights, exemptMemberId, funAdjustment: effectiveFunAdjustment, totalAmount, snapshot: settlementSnapshot(members, allOrders), memberAmounts: {} as Record<string, number> }
 
-  const memberIds = members.map((m) => m.id)
-  const exemptMemberId = normalizeExemptMemberId(body?.exemptMemberId, memberIds)
-  const effectiveFunAdjustment =
-    funAdjustment.targetMemberId && funAdjustment.targetMemberId === exemptMemberId ? { type: "none" as const } : funAdjustment
+    const otherMembers = members.filter((m) => m.id !== payerId)
 
-  // Save settings to table (shared across all members)
-  const settings = { payerId, splitMode, memberWeights, exemptMemberId, funAdjustment: effectiveFunAdjustment }
-  await db.update(tables).set({ settlementSettings: settings }).where(eq(tables.id, tableId))
+    // Calculate amounts per member
+    const memberAmounts: Record<string, number> = {}
 
-  // Delete all existing payments for this table
-  await db.delete(payments).where(eq(payments.tableId, tableId))
+    if (splitMode === "weighted") {
+      // UIの表記どおり、多め=1.5 / 普通=1.0 / 少なめ=0.5 の比率で配分する。
+      const totalWeight = members.reduce((sum, member) => {
+        const key = (memberWeights[member.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS
+        return sum + (WEIGHT_MULTIPLIERS[key] ?? WEIGHT_MULTIPLIERS.normal)
+      }, 0)
 
-  const otherMembers = members.filter((m) => m.id !== payerId)
+      const weightedMembers = members.map((m, index) => {
+        const weightKey = (memberWeights[m.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS
+        const multiplier = WEIGHT_MULTIPLIERS[weightKey] ?? WEIGHT_MULTIPLIERS.normal
+        return {
+          id: m.id,
+          index,
+          rawAmount: (totalAmount * multiplier) / totalWeight,
+        }
+      })
 
-  // Calculate amounts per member
-  const memberAmounts: Record<string, number> = {}
-
-  if (splitMode === "weighted") {
-    // UIの表記どおり、多め=1.5 / 普通=1.0 / 少なめ=0.5 の比率で配分する。
-    const totalWeight = members.reduce((sum, member) => {
-      const key = (memberWeights[member.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS
-      return sum + (WEIGHT_MULTIPLIERS[key] ?? WEIGHT_MULTIPLIERS.normal)
-    }, 0)
-
-    const weightedMembers = members.map((m, index) => {
-      const weightKey = (memberWeights[m.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS
-      const multiplier = WEIGHT_MULTIPLIERS[weightKey] ?? WEIGHT_MULTIPLIERS.normal
-      return {
-        id: m.id,
-        index,
-        rawAmount: (totalAmount * multiplier) / totalWeight,
+      let assignedTotal = 0
+      for (const memberShare of weightedMembers) {
+        const amount = Math.floor(memberShare.rawAmount)
+        memberAmounts[memberShare.id] = amount
+        assignedTotal += amount
       }
-    })
 
-    let assignedTotal = 0
-    for (const memberShare of weightedMembers) {
-      const amount = Math.floor(memberShare.rawAmount)
-      memberAmounts[memberShare.id] = amount
-      assignedTotal += amount
+      let remainder = totalAmount - assignedTotal
+      const remainderOrder = [...weightedMembers].sort((a, b) => {
+        const fractionDiff = (b.rawAmount - Math.floor(b.rawAmount)) - (a.rawAmount - Math.floor(a.rawAmount))
+        return fractionDiff || a.index - b.index
+      })
+
+      for (const memberShare of remainderOrder) {
+        if (remainder <= 0) break
+        memberAmounts[memberShare.id] += 1
+        remainder -= 1
+      }
+    } else {
+      const amounts = allocateYen(totalAmount, members.map(() => 1))
+      members.forEach((m, index) => { memberAmounts[m.id] = amounts[index] })
     }
 
-    let remainder = totalAmount - assignedTotal
-    const remainderOrder = [...weightedMembers].sort((a, b) => {
-      const fractionDiff = (b.rawAmount - Math.floor(b.rawAmount)) - (a.rawAmount - Math.floor(a.rawAmount))
-      return fractionDiff || a.index - b.index
-    })
+    applyMemberExemption(memberAmounts, memberIds, exemptMemberId)
+    applyFunAdjustment(memberAmounts, memberIds, effectiveFunAdjustment, exemptMemberId)
 
-    for (const memberShare of remainderOrder) {
-      if (remainder <= 0) break
-      memberAmounts[memberShare.id] += 1
-      remainder -= 1
+    if (Object.values(memberAmounts).some(amount => !Number.isSafeInteger(amount) || amount < 0) || Object.values(memberAmounts).reduce((sum, amount) => sum + amount, 0) !== totalAmount) {
+      return NextResponse.json({ error: "配分の合計を確認できませんでした。保存はしていません。" }, { status: 409 })
     }
-  } else {
-    // Equal split: round up to 10 yen, payer pays remainder
-    const perPerson = roundUp10(totalAmount / members.length)
-    for (const m of otherMembers) {
-      memberAmounts[m.id] = perPerson
+    settings.memberAmounts = memberAmounts
+
+    const paymentValues = otherMembers
+      .filter((m) => (memberAmounts[m.id] || 0) > 0)
+      .map((m) => ({
+        tableId,
+        fromMemberId: m.id,
+        toMemberId: payerId,
+        amount: memberAmounts[m.id],
+        splitMode,
+      }))
+
+    const existing = await db.select().from(payments).where(eq(payments.tableId, tableId)).for("update")
+    const byMember = new Map(existing.map(p => [p.fromMemberId, p]))
+    const nextByMember = new Map(paymentValues.map(p => [p.fromMemberId, p]))
+    if (existing.some(p => p.isPaid && (
+      nextByMember.get(p.fromMemberId)?.amount !== p.amount ||
+      nextByMember.get(p.fromMemberId)?.toMemberId !== p.toMemberId
+    ))) {
+      return NextResponse.json({ error: "支払い済みの金額や立替者が変わります。変更内容を確認し、該当する支払いを未払いに戻してから会計を更新してください。" }, { status: 409 })
     }
-    memberAmounts[payerId] = totalAmount - (perPerson * otherMembers.length)
-  }
+    // Preserve record IDs and paid timestamps for unchanged obligations.
+    for (const old of existing) {
+      if (!nextByMember.has(old.fromMemberId)) await db.delete(payments).where(eq(payments.id, old.id))
+    }
+    const inserted: (typeof payments.$inferSelect)[] = []
+    for (const value of paymentValues) {
+      const old = byMember.get(value.fromMemberId)
+      const [saved] = old
+        ? await db.update(payments).set(value).where(eq(payments.id, old.id)).returning()
+        : await db.insert(payments).values(value).returning()
+      inserted.push(saved)
+    }
+    await db.update(tables).set({ settlementSettings: settings }).where(eq(tables.id, tableId))
 
-  applyMemberExemption(memberAmounts, memberIds, exemptMemberId)
-  applyFunAdjustment(memberAmounts, memberIds, effectiveFunAdjustment, exemptMemberId)
-
-  const paymentValues = otherMembers
-    .filter((m) => (memberAmounts[m.id] || 0) > 0)
-    .map((m) => ({
-      tableId,
-      fromMemberId: m.id,
-      toMemberId: payerId,
-      amount: memberAmounts[m.id],
-      splitMode,
-    }))
-
-  if (paymentValues.length === 0) {
-    tableEvents.emitTableEvent(tableId, "payment:updated", {})
     return NextResponse.json({
-      data: [],
+      data: inserted,
       memberAmounts,
       totalAmount,
       memberCount: members.length,
@@ -341,25 +311,9 @@ export async function POST(request: Request) {
       splitMode,
       settings,
     })
-  }
-
-  const inserted = await db
-    .insert(payments)
-    .values(paymentValues)
-    .returning()
-
-  tableEvents.emitTableEvent(tableId, "payment:updated", {})
-
-  return NextResponse.json({
-    data: inserted,
-    memberAmounts,
-    totalAmount,
-    memberCount: members.length,
-    payerId,
-    payerName: payer.displayName,
-    splitMode,
-    settings,
   })
+  if (response.ok) tableEvents.emitTableEvent(tableId!, "payment:updated", {})
+  return response
 }
 
 export async function GET(request: Request) {
@@ -371,7 +325,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const tableId = searchParams.get("tableId")
 
-  if (!tableId) {
+  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "tableId is required" }, { status: 400 })
   }
 
@@ -388,10 +342,14 @@ export async function GET(request: Request) {
 
   // Get table settings
   const [tableRow] = await db
-    .select({ settlementSettings: tables.settlementSettings })
+    .select({ settlementSettings: tables.settlementSettings, isArchived: tables.isArchived, ownerUserId: tables.ownerUserId })
     .from(tables)
     .where(eq(tables.id, tableId))
     .limit(1)
+
+  if (tableRow?.isArchived && tableRow.ownerUserId !== userId) {
+    return NextResponse.json({ error: "このテーブルはアーカイブされています" }, { status: 403 })
+  }
 
   const settings = (tableRow?.settlementSettings as {
     payerId?: string
@@ -399,6 +357,9 @@ export async function GET(request: Request) {
     memberWeights?: Record<string, string>
     exemptMemberId?: string | null
     funAdjustment?: FunAdjustment
+    totalAmount?: number
+    snapshot?: string
+    memberAmounts?: Record<string, number>
   }) || {}
 
   const paymentsData = await db
@@ -426,11 +387,12 @@ export async function GET(request: Request) {
 
   // Get order totals
   const allOrders = await db
-    .select({ memberId: orders.memberId, lineTotal: orders.lineTotal })
+    .select({ id: orders.id, memberId: orders.memberId, lineTotal: orders.lineTotal, updatedAt: orders.updatedAt })
     .from(orders)
     .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
-  const totalAmount = allOrders.reduce((s, o) => s + o.lineTotal, 0)
+  const currentOrderTotal = allOrders.reduce((s, o) => s + o.lineTotal, 0)
+  const totalAmount = settings.totalAmount ?? currentOrderTotal
 
   // Determine payer
   const payerMemberId = paymentsData.length > 0 ? paymentsData[0].toMemberId : (settings.payerId || null)
@@ -442,13 +404,13 @@ export async function GET(request: Request) {
     : (settings.splitMode || "equal")
 
   // Reconstruct memberAmounts from payment records
-  const memberAmounts: Record<string, number> = {}
+  const memberAmounts: Record<string, number> = { ...settings.memberAmounts }
   for (const p of paymentsData) {
     memberAmounts[p.fromMemberId] = p.amount
   }
   if (payerMemberId) {
     const othersTotal = paymentsData.reduce((s, p) => s + p.amount, 0)
-    memberAmounts[payerMemberId] = totalAmount - othersTotal
+    memberAmounts[payerMemberId] = settings.memberAmounts?.[payerMemberId] ?? Math.max(0, totalAmount - othersTotal)
   }
 
   const enriched = paymentsData.map((p) => ({
@@ -459,6 +421,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     data: enriched,
+    needsRecalculation: !!payerMemberId && settings.snapshot !== settlementSnapshot(memberNames, allOrders),
     memberAmounts,
     totalAmount,
     memberCount: memberNames.length,

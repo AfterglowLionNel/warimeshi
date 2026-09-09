@@ -9,6 +9,7 @@ import type { Order, TableMember, User } from "@/lib/types/group";
 import { ArrowLeft, Loader2, Archive } from "lucide-react";
 import { TableDetailClient } from "./table-detail-client";
 import { getGuestToken } from "@/lib/guest/guest-session";
+import { fetchClientUser } from "@/lib/auth/client-user";
 
 interface TableData {
   id: string;
@@ -77,8 +78,8 @@ function mapUserFromApi(user: ApiUser): User {
     email: user.email,
     nickname: user.nickname,
     is_admin: user.isAdmin ?? false,
-    created_at: user.createdAt ?? new Date().toISOString(),
-    updated_at: user.updatedAt ?? new Date().toISOString(),
+    created_at: user.createdAt ?? "",
+    updated_at: user.updatedAt ?? "",
   };
 }
 
@@ -117,6 +118,7 @@ function mapOrderFromApi(order: ApiOrder): Order & { member?: TableMember } {
 
 export function TableDetailPageClient({ table, token, ownerName = "作成者", error }: TableDetailPageClientProps) {
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const [membership, setMembership] = useState<TableMember | null>(null);
@@ -126,6 +128,8 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   const router = useRouter();
 
   const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
     if (!table) {
       setIsLoading(false);
       return;
@@ -139,71 +143,24 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
     }
 
     try {
-      // First check authentication
-      let currentUserId: string | null = null;
-      let isGuestUser = false;
-      let currentUser: User | null = null;
-
-      if (guestToken) {
-        const guestRes = await fetch(`/api/auth/guest?token=${encodeURIComponent(guestToken)}`);
-        if (guestRes.ok) {
-          const guestData = (await guestRes.json()) as { userId: string; nickname?: string | null };
-          currentUserId = guestData.userId;
-          isGuestUser = true;
-          currentUser = {
-            id: guestData.userId,
-            firebase_uid: guestData.userId,
-            email: null,
-            nickname: guestData.nickname || "ゲスト",
-            is_admin: false,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-        }
-      }
-
-      if (!currentUserId) {
-        const profileRes = await fetch("/api/users/profile");
-        if (profileRes.ok) {
-          const profileData = (await profileRes.json()) as {
-            id: string;
-            email: string | null;
-            nickname: string | null;
-            isAdmin?: boolean;
-            createdAt?: string;
-            updatedAt?: string;
-          };
-          currentUserId = profileData.id;
-          isGuestUser = false;
-          currentUser = {
-            id: profileData.id,
-            firebase_uid: profileData.id,
-            email: profileData.email,
-            nickname: profileData.nickname,
-            is_admin: profileData.isAdmin || false,
-            created_at: profileData.createdAt || new Date().toISOString(),
-            updated_at: profileData.updatedAt || new Date().toISOString(),
-          };
-        }
-      }
-
-      if (!currentUserId) {
-        router.push(`/group/join/${token}`);
+      const identity = await fetchClientUser();
+      if (!identity) {
+        router.replace(`/group/join/${token}`);
         return;
       }
-
-      setUserId(currentUserId);
-      setIsGuest(isGuestUser);
-      setDbUser(currentUser);
+      const currentUserId = identity.id;
+      setUserId(identity.id);
+      setIsGuest(identity.isGuest);
+      setDbUser(mapUserFromApi(identity));
 
       // Fetch members
-      const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers });
+      const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) });
       if (!membersRes.ok) {
         if (membersRes.status === 403) {
           router.push(`/group/join/${token}`);
           return;
         }
-        throw new Error("Failed to fetch members");
+        throw new Error("参加者を読み込めません。通信を確認して再試行してください。");
       }
 
       const membersData = (await membersRes.json()) as { data?: ApiMember[] };
@@ -230,14 +187,15 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
       });
 
       // Fetch orders
-      const ordersRes = await fetch(`/api/orders?tableId=${table.id}`, { headers });
+      const ordersRes = await fetch(`/api/orders?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) });
+      if (!ordersRes.ok) throw new Error("注文を読み込めません。通信を確認して再試行してください。");
       if (ordersRes.ok) {
         const ordersData = (await ordersRes.json()) as { data?: ApiOrder[] };
         const ordersFormatted = (ordersData.data ?? []).map(mapOrderFromApi);
         setOrders(ordersFormatted);
       }
     } catch (err) {
-      console.error("Error fetching table data:", err);
+      setLoadError(err instanceof Error ? err.message : "会計を読み込めません。通信を確認して再試行してください。");
     } finally {
       setIsLoading(false);
     }
@@ -276,7 +234,7 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
     );
   }
 
-  if (table.is_archived && table.owner_user_id !== userId) {
+  if (!isLoading && !loadError && table.is_archived && table.owner_user_id !== userId) {
     return (
       <main className="min-h-screen flex flex-col">
         <header className="border-b bg-card">
@@ -312,10 +270,12 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   if (isLoading) {
     return (
       <main className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <p role="status" className="flex items-center gap-2"><Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-primary" />会計を読み込み中…</p>
       </main>
     );
   }
+
+  if (loadError) return <main className="mx-auto max-w-lg space-y-4 px-4 py-12"><h1 className="text-xl font-bold">会計を読み込めませんでした</h1><p role="alert">{loadError}</p><Button onClick={fetchData}>再試行</Button><p><Link href="/group">グループ一覧へ戻る</Link></p></main>;
 
   if (!membership || !dbUser) {
     return null;

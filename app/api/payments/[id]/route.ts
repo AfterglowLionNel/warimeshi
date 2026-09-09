@@ -1,90 +1,46 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { users, payments, tableMembers } from "@/lib/db/schema"
-import { eq, and } from "drizzle-orm"
-import { resolveUserIdFromGuestToken } from "@/lib/auth/permissions"
+import { orders, payments, tableMembers, tables } from "@/lib/db/schema"
+import { eq, and, isNull } from "drizzle-orm"
+import { requestUserId } from "@/lib/auth/request-user"
 import { tableEvents } from "@/lib/events/table-events"
 import { requireSameOrigin } from "@/lib/security/origin-check"
+import { settlementSnapshot } from "@/lib/utils/settlement-snapshot"
 
-const patchSchema = z.object({
-  isPaid: z.boolean(),
-})
-
-async function resolveUserId(request: Request): Promise<string | null> {
-  const session = await auth()
-
-  if (session?.user?.id) {
-    const [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1)
-    if (dbUser) return dbUser.id
-  }
-
-  const guestToken = request.headers.get("X-Guest-Token")
-  if (guestToken) {
-    return await resolveUserIdFromGuestToken(guestToken)
-  }
-
-  return null
-}
-
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const originFail = requireSameOrigin(request)
   if (originFail) return originFail
-
-  const userId = await resolveUserId(request)
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const userId = await requestUserId(request)
+  if (!userId) return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
+  const { id } = await params
+  const parsed = z.object({ isPaid: z.boolean() }).strict().safeParse(await request.json().catch(() => null))
+  if (!z.string().uuid().safeParse(id).success || !parsed.success) {
+    return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
   }
-
-  const { id: paymentId } = await params
-  const body = await request.json().catch(() => null)
-  const parsed = patchSchema.safeParse(body)
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
-  }
-
-  const { isPaid } = parsed.data
-
-  // Get payment
-  const [payment] = await db
-    .select()
-    .from(payments)
-    .where(eq(payments.id, paymentId))
-    .limit(1)
-
-  if (!payment) {
-    return NextResponse.json({ error: "Payment not found" }, { status: 404 })
-  }
-
-  // Verify user is a member of this table
-  const [member] = await db
-    .select({ id: tableMembers.id })
-    .from(tableMembers)
-    .where(and(eq(tableMembers.tableId, payment.tableId), eq(tableMembers.userId, userId)))
-    .limit(1)
-
-  if (!member) {
-    return NextResponse.json({ error: "Not a member" }, { status: 403 })
-  }
-
-  await db
-    .update(payments)
-    .set({
-      isPaid,
-      paidAt: isPaid ? new Date() : null,
-    })
-    .where(eq(payments.id, paymentId))
-
-  tableEvents.emitTableEvent(payment.tableId, "payment:updated", { paymentId, isPaid })
-
-  return NextResponse.json({ success: true })
+  const [initial] = await db.select({ tableId: payments.tableId }).from(payments).where(eq(payments.id, id))
+  if (!initial) return NextResponse.json({ error: "支払いが見つかりません" }, { status: 404 })
+  const response = await db.transaction(async (tx) => {
+    const [table] = await tx.select().from(tables).where(eq(tables.id, initial.tableId)).for("update")
+    if (!table || table.isArchived) return NextResponse.json({ error: "この会計は編集できません" }, { status: 403 })
+    const [member] = await tx.select().from(tableMembers).where(and(eq(tableMembers.tableId, table.id), eq(tableMembers.userId, userId)))
+    if (!member) return NextResponse.json({ error: "参加者だけが変更できます" }, { status: 403 })
+    const [payment] = await tx.select().from(payments).where(eq(payments.id, id)).for("update")
+    if (!payment) return NextResponse.json({ error: "会計が変更されました。再読み込みしてください" }, { status: 409 })
+    if (parsed.data.isPaid && !payment.isPaid) {
+      const members = await tx.select({ id: tableMembers.id, displayName: tableMembers.displayName }).from(tableMembers).where(eq(tableMembers.tableId, table.id))
+      const activeOrders = await tx.select({ id: orders.id, memberId: orders.memberId, lineTotal: orders.lineTotal, updatedAt: orders.updatedAt }).from(orders).where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt)))
+      const settings = table.settlementSettings as { snapshot?: string } | null
+      if (settings?.snapshot !== settlementSnapshot(members, activeOrders)) {
+        return NextResponse.json({ error: "注文やメンバーが変わっています。会計を更新してから支払いを記録してください" }, { status: 409 })
+      }
+    }
+    const [saved] = await tx.update(payments).set({
+      isPaid: parsed.data.isPaid,
+      paidAt: parsed.data.isPaid ? payment.paidAt || new Date() : null,
+    }).where(eq(payments.id, id)).returning()
+    return NextResponse.json({ success: true, data: saved })
+  })
+  if (response.ok) tableEvents.emitTableEvent(initial.tableId, "payment:updated", { paymentId: id, isPaid: parsed.data.isPaid })
+  return response
 }

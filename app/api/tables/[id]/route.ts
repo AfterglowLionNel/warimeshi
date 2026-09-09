@@ -1,45 +1,15 @@
+import { z } from "zod";
+import { tableWrite } from "@/lib/db/table-write";
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
-import { users, tables } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
-import { resolveUserIdFromGuestToken, isUserTableMember } from "@/lib/auth/permissions";
+import { tables } from "@/lib/db/schema";
+import { eq, and } from "drizzle-orm";
+import { isUserTableMember } from "@/lib/auth/permissions";
 import { generateInviteToken } from "@/lib/utils/invite-token";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 
-async function resolveUserId(request: Request): Promise<string | null> {
-  const session = await auth();
-
-  if (session?.user?.id) {
-    let [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1);
-
-    if (!dbUser && session.user.email) {
-      [dbUser] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, session.user.email))
-        .limit(1);
-    }
-
-    if (dbUser) {
-      return dbUser.id;
-    }
-  }
-
-  const guestToken = request.headers.get("X-Guest-Token");
-  if (guestToken) {
-    const guestUserId = await resolveUserIdFromGuestToken(guestToken);
-    if (guestUserId) {
-      return guestUserId;
-    }
-  }
-
-  return null;
-}
+const resolveUserId = requestUserId;
 
 async function isTableOwner(userId: string, tableId: string): Promise<boolean> {
   const [table] = await db
@@ -65,7 +35,7 @@ export async function DELETE(
   }
 
   const { id: tableId } = await params;
-  if (!tableId) {
+  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "Table id is required" }, { status: 400 });
   }
 
@@ -76,10 +46,11 @@ export async function DELETE(
   }
 
   try {
-    await db.delete(tables).where(eq(tables.id, tableId));
+    const removed = await db.delete(tables).where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId))).returning({ id: tables.id });
+    if (!removed.length) return NextResponse.json({ error: "会計が変更されています" }, { status: 409 });
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Table deletion error:", error);
+    console.error("Table deletion error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to delete table" }, { status: 400 });
   }
 }
@@ -98,75 +69,79 @@ export async function PATCH(
   }
 
   const { id: tableId } = await params;
-  if (!tableId) {
+  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "Table id is required" }, { status: 400 });
   }
 
-  // Check ownership
-  const isOwner = await isTableOwner(userId, tableId);
-  if (!isOwner) {
-    return NextResponse.json({ error: "この操作を行う権限がありません" }, { status: 403 });
-  }
+  return tableWrite(tableId, "table:updated", async (db) => {
+    // Check ownership
+    const [current] = await db.select().from(tables).where(eq(tables.id, tableId));
+    const isOwner = current?.ownerUserId === userId;
+    if (!isOwner) {
+      return NextResponse.json({ error: "この操作を行う権限がありません" }, { status: 403 });
+    }
 
-  const body = await request.json().catch(() => null);
-  if (!body) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-  }
+    const parsed = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.literal(true).optional() }).strict().refine(value => Object.keys(value).length > 0).safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    }
 
-  try {
-    const updates: Record<string, unknown> = {};
+    const body = parsed.data;
+    try {
+      const updates: Record<string, unknown> = {};
 
-    // Handle lock toggle
-    if (typeof body.isLocked === "boolean") {
-      updates.isLocked = body.isLocked;
-      // If unlocking, also reset autoLockAt to 12 hours from now
-      if (!body.isLocked) {
-        updates.autoLockAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+      // Handle lock toggle
+      if (typeof body.isLocked === "boolean") {
+        updates.isLocked = body.isLocked;
+        // If unlocking, also reset autoLockAt to 12 hours from now
+        if (!body.isLocked) {
+          updates.autoLockAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+        }
       }
+
+      // Handle manual autoLockAt update
+      if (body.autoLockAt !== undefined) {
+        updates.autoLockAt = body.autoLockAt ? new Date(body.autoLockAt) : null;
+      }
+
+      // Handle invite token regeneration (invalidates old token)
+      let newInviteToken: string | undefined;
+      if (body.regenerateInviteToken === true) {
+        newInviteToken = generateInviteToken();
+        updates.inviteToken = newInviteToken;
+        // Reset expiration to 7 days from now
+        updates.inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      }
+
+      updates.updatedAt = new Date();
+
+      await db.update(tables).set(updates).where(eq(tables.id, tableId));
+
+      // Fetch updated table to return
+      const [updatedTable] = await db
+        .select({
+          id: tables.id,
+          isLocked: tables.isLocked,
+          autoLockAt: tables.autoLockAt,
+          inviteToken: tables.inviteToken,
+          inviteTokenExpiresAt: tables.inviteTokenExpiresAt,
+        })
+        .from(tables)
+        .where(eq(tables.id, tableId))
+        .limit(1);
+
+      return NextResponse.json({
+        success: true,
+        isLocked: updatedTable.isLocked,
+        autoLockAt: updatedTable.autoLockAt?.toISOString() ?? null,
+        inviteToken: newInviteToken ? updatedTable.inviteToken : undefined,
+        inviteTokenExpiresAt: newInviteToken ? updatedTable.inviteTokenExpiresAt?.toISOString() : undefined,
+      });
+    } catch (error) {
+      console.error("Table update error:", { type: error instanceof Error ? error.name : "UnknownError" });
+      return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
     }
-
-    // Handle manual autoLockAt update
-    if (body.autoLockAt !== undefined) {
-      updates.autoLockAt = body.autoLockAt ? new Date(body.autoLockAt) : null;
-    }
-
-    // Handle invite token regeneration (invalidates old token)
-    let newInviteToken: string | undefined;
-    if (body.regenerateInviteToken === true) {
-      newInviteToken = generateInviteToken();
-      updates.inviteToken = newInviteToken;
-      // Reset expiration to 7 days from now
-      updates.inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    }
-
-    updates.updatedAt = new Date();
-
-    await db.update(tables).set(updates).where(eq(tables.id, tableId));
-
-    // Fetch updated table to return
-    const [updatedTable] = await db
-      .select({
-        id: tables.id,
-        isLocked: tables.isLocked,
-        autoLockAt: tables.autoLockAt,
-        inviteToken: tables.inviteToken,
-        inviteTokenExpiresAt: tables.inviteTokenExpiresAt,
-      })
-      .from(tables)
-      .where(eq(tables.id, tableId))
-      .limit(1);
-
-    return NextResponse.json({
-      success: true,
-      isLocked: updatedTable.isLocked,
-      autoLockAt: updatedTable.autoLockAt?.toISOString() ?? null,
-      inviteToken: newInviteToken ? updatedTable.inviteToken : undefined,
-      inviteTokenExpiresAt: newInviteToken ? updatedTable.inviteTokenExpiresAt?.toISOString() : undefined,
-    });
-  } catch (error) {
-    console.error("Table update error:", error);
-    return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
-  }
+  });
 }
 
 export async function GET(
@@ -180,7 +155,7 @@ export async function GET(
   }
 
   const { id: tableId } = await params;
-  if (!tableId) {
+  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "Table id is required" }, { status: 400 });
   }
 
@@ -212,6 +187,9 @@ export async function GET(
     // tableId しか知らない第三者に渡すべき情報ではない。
     const isOwner = table.ownerUserId === userId;
     const isMember = isOwner ? true : await isUserTableMember(userId, tableId);
+    if (!isMember || (table.isArchived && !isOwner)) {
+      return NextResponse.json({ error: "この会計を閲覧する権限がありません" }, { status: 403 });
+    }
 
     return NextResponse.json({
       id: table.id,
@@ -227,7 +205,7 @@ export async function GET(
       updated_at: table.updatedAt.toISOString(),
     });
   } catch (error) {
-    console.error("Table fetch error:", error);
+    console.error("Table fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to fetch table" }, { status: 400 });
   }
 }

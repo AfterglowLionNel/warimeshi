@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,21 +8,18 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { QrCode, Link2, Camera, X, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import jsQR from "jsqr"
+import { useQrScanner } from "@/lib/hooks/use-qr-scanner"
 
 export function JoinSection() {
   const [isOpen, setIsOpen] = useState(false)
   const [inviteInput, setInviteInput] = useState("")
-  const [isScanning, setIsScanning] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const streamRef = useRef<MediaStream | null>(null)
   const router = useRouter()
 
   const extractToken = (input: string): string | null => {
@@ -55,116 +52,19 @@ export function JoinSection() {
       return
     }
 
+    stopCamera()
     setIsProcessing(true)
     setIsOpen(false)
     router.push(`/group/join/${token}`)
   }
 
-  const stopCamera = () => {
-    scanningRef.current = false
-    if (animationRef.current) {
-      cancelAnimationFrame(animationRef.current)
-      animationRef.current = null
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop())
-      streamRef.current = null
-    }
-    setIsScanning(false)
-  }
-
-  const scanningRef = useRef(false)
-  const animationRef = useRef<number | null>(null)
-
-  const startCamera = async () => {
-    try {
-      // Try rear camera first, fallback to any camera
-      let stream: MediaStream
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } }
-        })
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true
-        })
-      }
-      streamRef.current = stream
-      scanningRef.current = true
-      setIsScanning(true)
-    } catch (err: unknown) {
-      console.error("Camera access error:", err)
-      const errorName = err instanceof Error ? err.name : ""
-      if (errorName === "NotAllowedError" || errorName === "PermissionDeniedError") {
-        toast.error("カメラへのアクセスを許可してください。ブラウザの設定からカメラの権限を確認してください。")
-      } else if (errorName === "NotFoundError") {
-        toast.error("カメラが見つかりません")
-      } else {
-        toast.error("カメラの起動に失敗しました")
-      }
-    }
-  }
-
-  const scanQRCode = useCallback(() => {
-    if (!scanningRef.current || !videoRef.current || !canvasRef.current) return
-
-    const video = videoRef.current
-    const canvas = canvasRef.current
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })
-
-    if (!ctx || video.readyState !== video.HAVE_ENOUGH_DATA) {
-      animationRef.current = requestAnimationFrame(scanQRCode)
-      return
-    }
-
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    ctx.drawImage(video, 0, 0)
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const code = jsQR(imageData.data, imageData.width, imageData.height, {
-      inversionAttempts: "dontInvert",
-    })
-
-    if (code && code.data) {
-      const token = extractToken(code.data)
-      if (token) {
-        stopCamera()
-        setIsOpen(false)
-        router.push(`/group/join/${token}`)
-        return
-      }
-    }
-
-    if (scanningRef.current) {
-      animationRef.current = requestAnimationFrame(scanQRCode)
-    }
-  }, [router])
-
-  useEffect(() => {
-    if (isScanning && streamRef.current && videoRef.current) {
-      const video = videoRef.current
-      video.srcObject = streamRef.current
-      video.play().then(() => {
-        scanQRCode()
-      }).catch((err) => {
-        console.error("Video play error:", err)
-        stopCamera()
-        toast.error("カメラの映像を表示できませんでした")
-      })
-    }
-    return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current)
-      }
-    }
-  }, [isScanning, scanQRCode])
-
-  useEffect(() => {
-    return () => {
-      stopCamera()
-    }
-  }, [])
+  const { videoRef, canvasRef, isScanning, cameraLoading, cameraError, startCamera, stopCamera } = useQrScanner(value => {
+    const token = extractToken(value)
+    if (!token) return false
+    setIsOpen(false)
+    router.push(`/group/join/${token}`)
+    return true
+  })
 
   const handleDialogChange = (open: boolean) => {
     setIsOpen(open)
@@ -187,11 +87,13 @@ export function JoinSection() {
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>テーブルに参加</DialogTitle>
+              <DialogDescription>招待リンク・コードを入力するか、カメラでQRコードを読み取ります。</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               {/* QR Scanner */}
-              {isScanning ? (
+              {cameraError && <p role="alert" className="text-sm text-destructive">{cameraError}</p>}
+              {(isScanning || cameraLoading) ? (
                 <div className="relative">
                       <video
                     ref={videoRef}
@@ -206,6 +108,7 @@ export function JoinSection() {
                     size="sm"
                     className="absolute top-2 right-2"
                     onClick={stopCamera}
+                    aria-label="カメラを停止"
                   >
                     <X className="h-4 w-4" />
                   </Button>
@@ -213,7 +116,7 @@ export function JoinSection() {
                     <div className="w-48 h-48 border-2 border-primary rounded-lg" />
                   </div>
                   <p className="text-xs text-center text-muted-foreground mt-2">
-                    QRコードを枠内に合わせてください
+                    {cameraLoading ? "カメラの許可を確認しています。中止するには停止ボタンを押してください。" : "QRコードを枠内に合わせてください"}
                   </p>
                 </div>
               ) : (
@@ -242,7 +145,7 @@ export function JoinSection() {
                   <Link2 className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm font-medium">招待リンク・コードを入力</span>
                 </div>
-                <Input
+                <Input aria-label="招待リンクまたはコード"
                   placeholder="https://... または招待コード"
                   value={inviteInput}
                   onChange={(e) => setInviteInput(e.target.value)}

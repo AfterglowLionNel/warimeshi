@@ -24,14 +24,15 @@ export default function SoloHistoryPage() {
   const [sessions, setSessions] = useState<Array<{ id: string; session: SoloSession }>>([])
   const [isLoading, setIsLoading] = useState(true)
 
+  const [storageError, setStorageError] = useState(false)
   useEffect(() => {
-    setSessions(getAllSoloSessions())
-    setIsLoading(false)
+    try { setSessions(getAllSoloSessions()) } catch { setStorageError(true) }
+    finally { setIsLoading(false) }
   }, [])
 
-  const handleDelete = (sessionId: string) => {
-    deleteSoloSession(sessionId)
-    setSessions(getAllSoloSessions())
+  const handleDelete = async (sessionId: string) => {
+    try { await deleteSoloSession(sessionId); setSessions(getAllSoloSessions()); setStorageError(false) }
+    catch { setStorageError(true) }
   }
 
   if (isLoading) {
@@ -56,11 +57,11 @@ export default function SoloHistoryPage() {
           </Link>
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-xl font-bold text-primary">セッション履歴</h1>
-              <p className="text-sm text-muted-foreground">{sessions.length}件のセッション</p>
+              <h1 className="text-xl font-bold text-primary">会計の履歴</h1>
+              <p className="text-sm text-muted-foreground">{sessions.length}件の会計</p>
             </div>
             <Button asChild size="sm">
-              <Link href="/solo/new">
+              <Link href="/solo">
                 <Plus className="h-4 w-4 mr-1" />
                 新規作成
               </Link>
@@ -70,12 +71,12 @@ export default function SoloHistoryPage() {
       </header>
 
       <div className="flex-1 container mx-auto px-4 py-4">
-        {sessions.length === 0 ? (
+        {storageError ? <p role="alert">保存した履歴を読み書きできません。ブラウザーの保存設定を確認して再読み込みしてください。データは消していません。</p> : sessions.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
-              <p className="text-muted-foreground mb-4">セッション履歴がありません</p>
+              <p className="text-muted-foreground mb-4">会計の履歴がありません</p>
               <Button asChild>
-                <Link href="/solo/new">新規セッションを作成</Link>
+                <Link href="/solo">新しい会計を作成</Link>
               </Button>
             </CardContent>
           </Card>
@@ -92,7 +93,7 @@ export default function SoloHistoryPage() {
                       <Link href={`/solo/${id}`} className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <div className="min-w-0">
-                            <h3 className="font-medium truncate">{session.name}</h3>
+                            <h2 className="break-words font-medium">{session.name}</h2>
                             <p className="text-xs text-muted-foreground">
                               {new Date(session.createdAt).toLocaleDateString("ja-JP")} 作成
                             </p>
@@ -109,14 +110,15 @@ export default function SoloHistoryPage() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              className="h-11 w-11 text-destructive hover:text-destructive"
+                              aria-label={`${session.name}を削除`}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>
                             <AlertDialogHeader>
-                              <AlertDialogTitle>このセッションを削除しますか？</AlertDialogTitle>
+                              <AlertDialogTitle>この会計を削除しますか？</AlertDialogTitle>
                               <AlertDialogDescription>
                                 「{session.name}」を削除します。この操作は取り消せません。
                               </AlertDialogDescription>
@@ -132,11 +134,9 @@ export default function SoloHistoryPage() {
                             </AlertDialogFooter>
                           </AlertDialogContent>
                         </AlertDialog>
-                        <Link href={`/solo/${id}`}>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <ChevronRight className="h-4 w-4" />
-                          </Button>
-                        </Link>
+                        <Button asChild variant="ghost" size="icon" className="h-11 w-11">
+                          <Link href={`/solo/${id}`} aria-label={`${session.name}を再開`}><ChevronRight className="h-4 w-4" /></Link>
+                        </Button>
                       </div>
                     </div>
                   </CardContent>

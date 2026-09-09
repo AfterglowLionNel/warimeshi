@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
 import { users, tables, tableMembers, orders } from "@/lib/db/schema";
-import { eq, inArray, desc, isNull, and, sql } from "drizzle-orm";
+import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm";
 import { generateInviteToken } from "@/lib/utils/invite-token";
-import { resolveUserIdFromGuestToken } from "@/lib/auth/permissions";
 import { encryptInvitePassword } from "@/lib/crypto/invite-password";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
@@ -14,44 +13,16 @@ const createTableSchema = z
   .object({
     tableName: z.string().trim().min(1).max(100),
     // ISO 8601 形式の日時文字列
-    eventDate: z.string().datetime({ offset: true }).or(z.string().min(8).max(40)),
+    eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => { const date = new Date(value); return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value); }, "実在する日付を入力してください"),
     displayName: z.string().trim().min(1).max(50),
     usePassword: z.boolean().optional().default(false),
   })
   .strict();
 
 async function resolveUserId(request: Request): Promise<{ userId: string | null; isGuest: boolean }> {
-  const session = await auth();
-
-  if (session?.user?.id) {
-    let [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1);
-
-    if (!dbUser && session.user.email) {
-      [dbUser] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, session.user.email))
-        .limit(1);
-    }
-
-    if (dbUser) {
-      return { userId: dbUser.id, isGuest: false };
-    }
-  }
-
-  const guestToken = request.headers.get("X-Guest-Token");
-  if (guestToken) {
-    const guestUserId = await resolveUserIdFromGuestToken(guestToken);
-    if (guestUserId) {
-      return { userId: guestUserId, isGuest: true };
-    }
-  }
-
-  return { userId: null, isGuest: false };
+  const userId = await requestUserId(request);
+  const [user] = userId ? await db.select({ isGuest: users.isGuestUser }).from(users).where(eq(users.id, userId)) : [];
+  return { userId, isGuest: !!user?.isGuest };
 }
 
 function generateInvitePassword(length = 4): string {
@@ -136,6 +107,7 @@ export async function POST(request: Request) {
   const storedPassword = plainPassword ? encryptInvitePassword(plainPassword) : null;
 
   try {
+    return await db.transaction(async (db) => {
     const [newTable] = await db
       .insert(tables)
       .values({
@@ -162,8 +134,9 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true, inviteToken, invitePassword: plainPassword });
+    });
   } catch (error) {
-    console.error("Table creation error:", error);
+    console.error("Table creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to create table" }, { status: 400 });
   }
 }
@@ -193,7 +166,7 @@ export async function GET(request: Request) {
     const tablesData = await db
       .select()
       .from(tables)
-      .where(inArray(tables.id, tableIds))
+      .where(and(inArray(tables.id, tableIds), or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))))
       .orderBy(desc(tables.eventDate));
 
     const memberCounts = await Promise.all(
@@ -235,7 +208,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ tables: tablesWithDetails });
   } catch (error) {
-    console.error("Tables fetch error:", error);
+    console.error("Tables fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to fetch tables" }, { status: 500 });
   }
 }

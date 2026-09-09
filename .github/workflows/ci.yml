@@ -23,7 +23,7 @@ env:
 
 jobs:
   check:
-    name: Lint / Typecheck / Test
+    name: Lint / Typecheck / Test / Build / Knowledge
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,3 +50,25 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Production build
+        run: pnpm build
+
+      - name: Dependency audit
+        run: pnpm audit
+
+      - name: Require knowledge source configuration
+        env:
+          KNOWLEDGE_REPO: ${{ vars.DESIGN_MOTION_KNOWLEDGE_REPO }}
+          KNOWLEDGE_REF: ${{ vars.DESIGN_MOTION_KNOWLEDGE_REF }}
+        run: node -e 'if (!process.env.KNOWLEDGE_REPO || !process.env.KNOWLEDGE_REF) throw new Error("Configure DESIGN_MOTION_KNOWLEDGE_REPO and DESIGN_MOTION_KNOWLEDGE_REF; knowledge validation cannot be skipped")'
+
+      - name: Checkout reviewed knowledge source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.DESIGN_MOTION_KNOWLEDGE_REPO }}
+          ref: ${{ vars.DESIGN_MOTION_KNOWLEDGE_REF }}
+          path: .design-motion-knowledge
+
+      - name: Knowledge and audit integrity
+        run: pnpm knowledge:check

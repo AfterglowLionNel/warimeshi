@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import crypto from "crypto";
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
 import { requireSameOrigin } from "@/lib/security/origin-check";
+import { cookies } from "next/headers";
 
 const GUEST_TOKEN_EXPIRY_DAYS = 30;
 const GUEST_COOKIE_NAME = "wm_guest_token";
@@ -18,13 +19,27 @@ export async function POST(request: Request) {
   const originFail = requireSameOrigin(request);
   if (originFail) return originFail;
 
-  // ゲスト作成は IP あたり 1 時間 5 回まで (大量生成 / DoS 防止)
-  const limit = await rateLimit(clientKey(request, "guest-create"), { windowSec: 3600, max: 5 });
+  // Reuse the session proven by this browser's HttpOnly cookie. This also
+  // recovers access when localStorage is unavailable; no header can set this cookie.
+  const existingToken = (await cookies()).get(GUEST_COOKIE_NAME)?.value;
+  if (existingToken) {
+    const [existing] = await db.select().from(users).where(eq(users.guestToken, existingToken)).limit(1);
+    if (existing?.isGuestUser && (!existing.guestTokenExpiresAt || existing.guestTokenExpiresAt > new Date())) {
+      return NextResponse.json({ guestToken: existingToken, userId: existing.id });
+    }
+  }
+
+  // Shared Wi-Fi must support a real group; retain both hourly and burst caps.
+  const limit = await rateLimit(clientKey(request, "guest-create"), { windowSec: 3600, max: 120 });
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "ゲスト作成の試行回数が上限に達しました。しばらく経ってからお試しください。" },
       { status: 429, headers: rateLimitHeaders(limit) },
     );
+  }
+  const burst = await rateLimit(clientKey(request, "guest-create-burst"), { windowSec: 60, max: 40 });
+  if (!burst.allowed) {
+    return NextResponse.json({ error: "ゲストの作成が集中しています。1分ほど待って再試行してください。" }, { status: 429, headers: rateLimitHeaders(burst) });
   }
 
   const body = await request.json().catch(() => null);
@@ -74,18 +89,17 @@ export async function POST(request: Request) {
     }
 
     return response;
-  } catch (error) {
-    console.error("Guest user creation error:", error);
+  } catch {
+    console.error("Guest user creation failed");
     return NextResponse.json({ error: "Failed to create guest session" }, { status: 500 });
   }
 }
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const guestToken = searchParams.get("token");
+  const guestToken = request.headers.get("X-Guest-Token") || (await cookies()).get(GUEST_COOKIE_NAME)?.value;
 
   if (!guestToken) {
-    return NextResponse.json({ error: "Token is required" }, { status: 400 });
+    return NextResponse.json({ error: "Token is required" }, { status: 401 });
   }
 
   try {
@@ -101,11 +115,11 @@ export async function GET(request: Request) {
       .limit(1);
 
     if (!guestUser) {
-      return NextResponse.json({ error: "Invalid guest token" }, { status: 404 });
+      return NextResponse.json({ error: "Invalid guest token" }, { status: 401 });
     }
 
     if (!guestUser.isGuestUser) {
-      return NextResponse.json({ error: "Token is not for a guest user" }, { status: 400 });
+      return NextResponse.json({ error: "Token is not for a guest user" }, { status: 401 });
     }
 
     if (guestUser.guestTokenExpiresAt && new Date(guestUser.guestTokenExpiresAt) < new Date()) {
@@ -117,8 +131,16 @@ export async function GET(request: Request) {
       nickname: guestUser.nickname,
       valid: true,
     });
-  } catch (error) {
-    console.error("Guest token validation error:", error);
+  } catch {
+    console.error("Guest token validation failed");
     return NextResponse.json({ error: "Failed to validate guest token" }, { status: 500 });
   }
+}
+
+export async function DELETE(request: Request) {
+  const fail = requireSameOrigin(request);
+  if (fail) return fail;
+  const response = NextResponse.json({ success: true });
+  response.cookies.delete(GUEST_COOKIE_NAME);
+  return response;
 }

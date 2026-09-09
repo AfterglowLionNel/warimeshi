@@ -1,37 +1,27 @@
+import { calculateTaxi, taxiCalculationSchema } from "@/lib/utils/taxi-calculation";
+import { tableWrite } from "@/lib/db/table-write";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
+import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
-import { users, taxiRecords } from "@/lib/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { tables, taxiRecords, tableMembers } from "@/lib/db/schema";
+import { eq, desc, and } from "drizzle-orm";
 import { isUserTableMember } from "@/lib/auth/permissions";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 
-const fareSettingsSchema = z.object({
-  baseKm: z.number().nonnegative(),
-  basePrice: z.number().nonnegative(),
-  perKmPrice: z.number().nonnegative(),
-  extraFromKm: z.number().nonnegative().optional(),
-  extraPerKm: z.number().nonnegative().optional(),
-  pickupFee: z.number().nonnegative(),
-});
-
-const postSchema = z.object({
+const postSchema = taxiCalculationSchema.extend({
   tableId: z.string().uuid(),
+  baseRevision: z.string().uuid().nullable(),
   vehicleType: z.enum(["taxi", "daiko"]),
-  mode: z.enum(["total", "same", "segments"]),
-  settings: fareSettingsSchema,
-  input: z.record(z.string(), z.unknown()),
-  result: z.record(z.string(), z.unknown()),
 });
 
 export async function POST(request: Request) {
   const originFail = requireSameOrigin(request);
   if (originFail) return originFail;
 
-  const session = await auth();
+  const userId = await requestUserId(request);
 
-  if (!session?.user?.id) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -43,71 +33,68 @@ export async function POST(request: Request) {
   }
 
   const data = parsed.data;
+  const result = calculateTaxi(data);
+  if (!result) return NextResponse.json({ error: "金額・距離・人数・料金設定を確認してください" }, { status: 400 });
 
-  let [dbUser] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1);
+  return tableWrite(data.tableId, "payment:updated", async (db) => {
+    // Check if user is member
+    const [isMember] = await db.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId))).limit(1);
+    if (!isMember) {
+      return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 });
+    }
 
-  if (!dbUser && session.user.email) {
-    [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, session.user.email))
-      .limit(1);
-  }
+    const [table] = await db.select({ isArchived: tables.isArchived }).from(tables).where(eq(tables.id, data.tableId)).limit(1);
+    if (table?.isArchived) return NextResponse.json({ error: "アーカイブ済みのテーブルは編集できません" }, { status: 403 });
 
-  if (!dbUser) {
-    return NextResponse.json({ error: "ユーザー情報の取得に失敗しました" }, { status: 400 });
-  }
+    if (data.baseRevision !== undefined) {
+      const [latest] = await db.select({ id: taxiRecords.id }).from(taxiRecords).where(eq(taxiRecords.tableId, data.tableId)).orderBy(desc(taxiRecords.createdAt)).limit(1);
+      if ((latest?.id ?? null) !== data.baseRevision) return NextResponse.json({ error: "別の参加者が計算を更新しています。入力は保持しています。保存済みの内容を確認してから再試行してください。" }, { status: 409 });
+    }
+    try {
+      const [inserted] = await db
+        .insert(taxiRecords)
+        .values({
+          tableId: data.tableId,
+          createdByUserId: userId,
+          vehicleType: data.vehicleType,
+          mode: data.mode,
+          settings: data.settings,
+          input: data.input,
+          result,
+        })
+        .returning();
 
-  // Check if user is member
-  const isMember = await isUserTableMember(session.user.id, data.tableId, session.user.email);
-  if (!isMember) {
-    return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 });
-  }
+      return NextResponse.json({ success: true, data: inserted });
+    } catch {
+      console.error("Taxi record creation failed");
+      return NextResponse.json({ error: "Failed to create taxi record" }, { status: 400 });
+    }
+  })
 
-  try {
-    const [inserted] = await db
-      .insert(taxiRecords)
-      .values({
-        tableId: data.tableId,
-        createdByUserId: dbUser.id,
-        vehicleType: data.vehicleType,
-        mode: data.mode,
-        settings: data.settings,
-        input: data.input,
-        result: data.result,
-      })
-      .returning();
-
-    return NextResponse.json({ success: true, data: inserted });
-  } catch (error) {
-    console.error("Taxi record creation error:", error);
-    return NextResponse.json({ error: "Failed to create taxi record" }, { status: 400 });
-  }
 }
 
 export async function GET(request: Request) {
-  const session = await auth();
+  const userId = await requestUserId(request);
 
-  if (!session?.user?.id) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { searchParams } = new URL(request.url);
   const tableId = searchParams.get("tableId");
 
-  if (!tableId) {
+  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "tableId is required" }, { status: 400 });
   }
 
   // Check if user is member
-  const isMember = await isUserTableMember(session.user.id, tableId, session.user.email);
+  const isMember = await isUserTableMember(userId, tableId);
   if (!isMember) {
     return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 });
   }
+
+  const [table] = await db.select({ isArchived: tables.isArchived, ownerUserId: tables.ownerUserId }).from(tables).where(eq(tables.id, tableId)).limit(1);
+  if (table?.isArchived && table.ownerUserId !== userId) return NextResponse.json({ error: "このテーブルはアーカイブされています" }, { status: 403 });
 
   try {
     const [data] = await db
@@ -118,8 +105,8 @@ export async function GET(request: Request) {
       .limit(1);
 
     return NextResponse.json({ data: data ?? null });
-  } catch (error) {
-    console.error("Taxi records fetch error:", error);
+  } catch {
+    console.error("Taxi records fetch failed");
     return NextResponse.json({ error: "Failed to fetch taxi records" }, { status: 400 });
   }
 }

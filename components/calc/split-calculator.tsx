@@ -199,8 +199,8 @@ export function SplitCalculator() {
     onResult: handleRouletteResult,
   })
 
-  const total = Number.parseInt(amount, 10)
-  const validTotal = Number.isFinite(total) && total > 0
+  const total = Number(amount)
+  const validTotal = Number.isSafeInteger(total) && total > 0 && total <= 100_000_000
 
   const result = useMemo(() => {
     if (!validTotal) return null
@@ -333,7 +333,7 @@ export function SplitCalculator() {
     const lines: string[] = []
     lines.push(`合計 ¥${total.toLocaleString()} を ${personCount} 人で割り勘`)
     if (funSummary) lines.push(`★ ${funSummary}`)
-    if (hasCustom || funAdjustment.type !== "none") {
+    if (hasCustom || splitMode === "weighted" || funAdjustment.type !== "none" || new Set(breakdown.map(b => b.amount)).size > 1) {
       breakdown.forEach((b) => {
         lines.push(`${b.displayName}: ¥${b.amount.toLocaleString()}${b.isTarget ? " ★" : ""}`)
       })
@@ -402,7 +402,7 @@ export function SplitCalculator() {
           <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">合計金額</Label>
           <div className="relative mt-1.5">
             <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
-            <Input
+            <Input aria-label="合計金額（円）"
               type="number"
               inputMode="numeric"
               min="0"
@@ -451,7 +451,7 @@ export function SplitCalculator() {
                     >
                       {i + 1}
                     </span>
-                    <Input
+                    <Input aria-label="名前"
                       className="h-9 flex-1 text-[13.5px]"
                       placeholder={`${i + 1}人目 (例: たかし)`}
                       value={p.name}
@@ -574,7 +574,7 @@ export function SplitCalculator() {
 
             {/* ルーレット演出 */}
             {spinningAdjustmentType && rouletteMembers.length > 0 && (
-              <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-live="polite">
+              <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-label="抽選中">
                 <div className="relative z-10 flex items-center justify-between gap-2 text-sm">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                     <Sparkles className="h-4 w-4 text-[#F2C14E]" />
@@ -622,7 +622,7 @@ export function SplitCalculator() {
 
             {/* ルーレット結果 */}
             {!spinningAdjustmentType && funSummary && targetPerson && (
-              <div className="wm-roulette-result relative flex flex-col gap-2 overflow-hidden rounded-lg bg-background px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <div role="status" className="wm-roulette-result relative flex flex-col gap-2 overflow-hidden rounded-lg bg-background px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 {rouletteConfettiBurst && (
                   <div className="wm-roulette-confetti" aria-hidden="true">
                     {Array.from({ length: 22 }).map((_, index) => (

@@ -10,6 +10,7 @@ import {
   numeric,
   time,
   primaryKey,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
@@ -107,7 +108,7 @@ export const tableMembers = pgTable("table_members", {
   isGuest: boolean("is_guest").default(false).notNull(),
   addedByUserId: uuid("added_by_user_id").references(() => users.id, { onDelete: "set null" }),
   joinedAt: timestamp("joined_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (member) => [uniqueIndex("table_members_table_user_unique").on(member.tableId, member.userId)]);
 
 export const orders = pgTable("orders", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -129,6 +130,16 @@ export const orders = pgTable("orders", {
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 });
 
+// Retain the operation even when an order is deleted, so a delayed retry cannot recreate it.
+export const orderRequests = pgTable("order_requests", {
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  requestId: uuid("request_id").notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  payloadHash: text("payload_hash").notNull(),
+  orderIds: jsonb("order_ids").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, (request) => [primaryKey({ columns: [request.tableId, request.requestId] })]);
+
 export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(),
   tableId: uuid("table_id")
@@ -145,7 +156,7 @@ export const payments = pgTable("payments", {
   paidAt: timestamp("paid_at", { mode: "date", withTimezone: true }),
   splitMode: text("split_mode").notNull(),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (payment) => [uniqueIndex("payments_table_from_unique").on(payment.tableId, payment.fromMemberId)]);
 
 export const taxiRecords = pgTable("taxi_records", {
   id: uuid("id").defaultRandom().primaryKey(),

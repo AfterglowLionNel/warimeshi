@@ -3,7 +3,9 @@ import type { Metadata, Viewport } from "next"
 import { headers } from "next/headers"
 import Script from "next/script"
 import { Zen_Kaku_Gothic_New, Inter } from "next/font/google"
-import { Analytics } from "@vercel/analytics/next"
+import { AnalyticsConsent } from "@/components/layout/analytics-consent"
+import { SiteFooter } from "@/components/layout/site-footer"
+import { SITE_URL } from "@/lib/site"
 import { Toaster } from "@/components/ui/sonner"
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar"
 import "./globals.css"
@@ -13,6 +15,7 @@ const zenKakuGothicNew = Zen_Kaku_Gothic_New({
   weight: ["400", "500", "700"],
   variable: "--font-zen-kaku",
   display: "swap",
+  preload: false,
 })
 
 const inter = Inter({
@@ -31,14 +34,11 @@ export const metadata: Metadata = {
   keywords: ["割り勘", "割り勘アプリ", "飲み会", "幹事", "注文管理", "タクシー料金", "代行料金", "計算", "無料"],
   authors: [{ name: "warimeshi" }],
   creator: "warimeshi",
-  metadataBase: new URL("https://warimeshi.com"),
-  alternates: {
-    canonical: "/",
-  },
+  metadataBase: new URL(SITE_URL),
   openGraph: {
     type: "website",
     locale: "ja_JP",
-    url: "https://warimeshi.com",
+    url: SITE_URL,
     siteName: "warimeshi",
     title: "warimeshi - 割り勘計算アプリ",
     description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
@@ -82,9 +82,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: "#C8553D",
+  themeColor: "#A93E2A",
 }
 
 export default async function RootLayout({
@@ -102,17 +100,17 @@ export default async function RootLayout({
     "@graph": [
       {
         "@type": "WebSite",
-        "@id": "https://warimeshi.com/#website",
-        url: "https://warimeshi.com",
+        "@id": `${SITE_URL}/#website`,
+        url: SITE_URL,
         name: "warimeshi",
         description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
         inLanguage: "ja",
       },
       {
         "@type": "WebApplication",
-        "@id": "https://warimeshi.com/#app",
+        "@id": `${SITE_URL}/#app`,
         name: "warimeshi",
-        url: "https://warimeshi.com",
+        url: SITE_URL,
         applicationCategory: "UtilityApplication",
         operatingSystem: "All",
         offers: {
@@ -129,19 +127,21 @@ export default async function RootLayout({
     <html lang="ja" className={`${zenKakuGothicNew.variable} ${inter.variable}`}>
       <body className="font-sans antialiased">
         <script
+          suppressHydrationWarning
           nonce={nonce}
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
-        <div className="pb-[68px] md:pb-0">{children}</div>
+        <a href="#main-content" className="wm-skip-link">本文へ移動</a>
+        <div id="main-content" tabIndex={-1} className="pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0">{children}<SiteFooter />{enableAnalytics ? <AnalyticsConsent /> : null}</div>
         <BottomTabBar />
         <Toaster position="top-center" richColors />
-        {enableAnalytics ? <Analytics /> : null}
         {isDev ? (
           // dev モード: 既存の Service Worker と Cache を消す。
           // next/script の beforeInteractive は CSP nonce のハイドレーション不整合を起こすので、
           // プレーンな <script> を使う。
           <script
+            suppressHydrationWarning
             nonce={nonce}
             dangerouslySetInnerHTML={{
               __html: `(function(){
@@ -151,7 +151,7 @@ export default async function RootLayout({
                   Promise.all(regs.map(function(r){return r.unregister()})).then(function(){
                     if('caches' in window){
                       caches.keys().then(function(keys){
-                        Promise.all(keys.map(function(k){return caches.delete(k)})).then(function(){
+                        Promise.all(keys.filter(function(k){return k.indexOf('warimeshi-')===0}).map(function(k){return caches.delete(k)})).then(function(){
                           if(hadAny || keys.length){
                             if(!sessionStorage.getItem('__sw_cleared__')){
                               sessionStorage.setItem('__sw_cleared__','1');

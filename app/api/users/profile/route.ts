@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { requireSameOrigin } from "@/lib/security/origin-check";
+import { resolveDbUserId } from "@/lib/auth/permissions";
 
 const patchSchema = z.object({
   nickname: z.string().trim().max(50),
@@ -30,6 +31,8 @@ export async function PATCH(request: Request) {
   const nickname = parsed.data.nickname;
 
   try {
+    const id = await resolveDbUserId(session.user.id, session.user.email);
+    if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     // Try to update by session ID first
     const result = await db
       .update(users)
@@ -37,24 +40,15 @@ export async function PATCH(request: Request) {
         nickname: nickname || null,
         updatedAt: new Date(),
       })
-      .where(eq(users.id, session.user.id))
+      .where(eq(users.id, id))
       .returning({ id: users.id });
 
-    // If no rows updated and we have email, try by email
-    if (result.length === 0 && session.user.email) {
-      await db
-        .update(users)
-        .set({
-          nickname: nickname || null,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.email, session.user.email));
-    }
+    if (result.length === 0) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Profile update error:", error);
-    return NextResponse.json({ error: "Failed to update profile" }, { status: 400 });
+  } catch {
+    console.error("Profile update failed");
+    return NextResponse.json({ error: "プロフィールを更新できません。再試行してください。" }, { status: 503 });
   }
 }
 
@@ -65,25 +59,16 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let [dbUser] = await db
-    .select({ id: users.id, nickname: users.nickname, email: users.email, image: users.image })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1);
-
-  // Fallback to email search if user not found by ID
-  if (!dbUser && session.user.email) {
-    [dbUser] = await db
+  try {
+    const id = await resolveDbUserId(session.user.id, session.user.email);
+    if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const [dbUser] = await db
       .select({ id: users.id, nickname: users.nickname, email: users.email, image: users.image })
-      .from(users)
-      .where(eq(users.email, session.user.email))
-      .limit(1);
+      .from(users).where(eq(users.id, id)).limit(1);
+    if (!dbUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(dbUser);
+  } catch {
+    console.error("Profile lookup failed");
+    return NextResponse.json({ error: "ログイン状態を確認できません。再試行してください。" }, { status: 503 });
   }
-
-  return NextResponse.json({
-    id: dbUser?.id ?? session.user.id,
-    email: session.user.email ?? dbUser?.email,
-    nickname: dbUser?.nickname ?? null,
-    image: session.user.image ?? dbUser?.image ?? null,
-  });
 }

@@ -294,6 +294,11 @@ export async function DELETE(request: Request) {
     }
     const isOwner = table?.ownerUserId === userId;
 
+    // Adding a proxy guest does not grant permanent access after leaving.
+    if (!isOwner && !await isUserTableMemberWithGuest(userId, member.tableId, false, db)) {
+      return NextResponse.json({ error: "この会計の参加者ではありません" }, { status: 403 });
+    }
+
     // For guest members: only the person who added them or the table owner can delete
     if (member.isGuest) {
       const canDelete = isOwner || member.addedByUserId === userId || member.userId === userId;

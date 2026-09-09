@@ -13,7 +13,7 @@
 .calculator h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; line-height: 1.5; }
 .calculator h2 svg { flex-shrink: 0; color: var(--wm-accent); }
 .fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, .48fr); gap: 18px; margin-top: 26px; }
-.fields label { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 500; }
+.fields label { display: block; margin-bottom: 8px; font-size: 16px; font-weight: 500; }
 .inputUnit { display: flex; align-items: center; min-width: 0; gap: 8px; }
 .inputUnit input { width: 100%; min-width: 0; min-height: 52px; border: 1px solid #949494; border-radius: 4px; padding: 8px 10px; background: #fff; color: var(--wm-ink); font-family: var(--font-inter), sans-serif; font-size: 22px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .inputUnit input::placeholder { color: var(--wm-ink-3); font-family: var(--font-sans); font-size: 16px; }
@@ -30,7 +30,7 @@
 .modeIcon { margin-top: 2px; color: var(--wm-accent); }
 .modeCopy { min-width: 0; }
 .modeTitle { display: block; font-size: 16px; font-weight: 600; line-height: 1.6; }
-.modeDescription { display: block; margin-top: 6px; font-size: 14px; line-height: 1.75; color: var(--wm-ink-2); }
+.modeDescription { display: block; margin-top: 6px; font-size: 16px; line-height: 1.75; color: var(--wm-ink-2); }
 .modeArrow { margin-top: 5px; color: var(--wm-ink-2); }
 
 .join { width: 100%; margin-top: 28px; padding-block: 20px; border-bottom: 1px solid #dedad4; }
@@ -50,15 +50,14 @@
 .faq > div { max-width: none; }
 .faq h2 { margin-bottom: 12px; font-size: 20px; font-weight: 600; color: var(--wm-ink); }
 .faq details { margin-top: 0; border: 0; border-bottom: 1px solid #dedad4; border-radius: 0; background: transparent; }
-.faq summary { padding: 18px 0; font-size: 15px; font-weight: 500; line-height: 1.7; }
-.faq details > div { max-width: 48em; padding: 0 0 20px; font-size: 15px; line-height: 1.85; }
+.faq summary { padding: 18px 0; font-size: 16px; font-weight: 500; line-height: 1.7; }
+.faq details > div { max-width: 48em; padding: 0 0 20px; font-size: 16px; line-height: 1.85; }
 
 @media (max-width: 767px) {
   .headerInner { padding: 10px 20px; }
   .brand { font-size: 19px; }
   .hero { max-width: 560px; padding: 28px 20px 0; }
   .title { font-size: 24px; line-height: 1.6; }
-  .lead { font-size: 15px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 24px; }
   .calculator { padding: 22px 20px; }
   .calculator h2 { font-size: 17px; }

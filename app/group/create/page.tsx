@@ -115,7 +115,7 @@ export default function CreateTablePage() {
                 <Label htmlFor="tableName">テーブル名 *</Label>
                 <Input
                   id="tableName"
-                  placeholder="例: 忘年会2024"
+                  placeholder="例: 金曜の食事会"
                   required
                   value={tableName}
                   onChange={(e) => setTableName(e.target.value)}
@@ -149,11 +149,11 @@ export default function CreateTablePage() {
                 <div className="flex items-center gap-2">
                   <Lock className="h-4 w-4 text-muted-foreground" />
                   <div>
-                    <p className="text-sm font-medium">招待パスワード</p>
-                    <p className="text-xs text-muted-foreground">参加時にパスワード入力を必須にする</p>
+                    <Label htmlFor="invite-password-enabled" className="text-sm font-medium">招待パスワード</Label>
+                    <p id="invite-password-description" className="text-xs text-muted-foreground">参加時にパスワード入力を必須にする</p>
                   </div>
                 </div>
-                <Switch checked={usePassword} onCheckedChange={setUsePassword} />
+                <Switch id="invite-password-enabled" aria-describedby="invite-password-description" checked={usePassword} onCheckedChange={setUsePassword} />
               </div>
 
               <Button type="submit" className="w-full" disabled={isLoading}>

@@ -102,7 +102,7 @@ export async function POST(request: Request) {
   // 招待トークンの有効期限（デフォルト7日間）
   const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   // 4 桁の英数字を生成。オーナーが共有ダイアログで再表示できるよう、
-  // DB には AES-256-GCM で暗号化して保存する (鍵は AUTH_SECRET から派生)。
+  // DB には AES-256-GCM で暗号化して保存する (専用の INVITE_PASSWORD_SECRET から鍵を派生)。
   const plainPassword = usePassword ? generateInvitePassword().toUpperCase() : null;
   const storedPassword = plainPassword ? encryptInvitePassword(plainPassword) : null;
 

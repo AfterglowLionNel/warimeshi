@@ -1,6 +1,6 @@
 // バージョンを bump すると activate イベントで古い cache が一掃される。
 // デザインリプレースなど大きな UI 変更時に必ず番号を上げること。
-const CACHE_NAME = "warimeshi-v5-offline"
+const CACHE_NAME = "warimeshi-v6-offline"
 const STATIC_ASSETS = ["/offline.html"]
 const NETWORK_ONLY_PREFIXES = ["/api/", "/auth", "/group", "/settings"]
 

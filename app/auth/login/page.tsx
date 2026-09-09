@@ -2,11 +2,14 @@
 
 import Link from "next/link"
 import Image from "next/image"
+import { Google_Sans } from "next/font/google"
 import { BrandMark } from "@/components/layout/brand-mark"
 import { useSearchParams } from "next/navigation"
 import { Loader2, Sparkles, ArrowLeft } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+
+const googleSans = Google_Sans({ weight: "500", subsets: ["latin"], display: "swap", preload: false, variable: "--font-google-sans", adjustFontFallback: false })
 
 export default function LoginPage() {
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
@@ -70,20 +73,15 @@ export default function LoginPage() {
               <form method="post" action="/api/auth/signin/google" onSubmit={() => setLoading("google")}>
                 <input type="hidden" name="csrfToken" value={csrfToken} />
                 <input type="hidden" name="callbackUrl" value={callbackUrl} />
-                <Button
+                <button
                   type="submit"
-                  variant="outline"
-                  size="lg"
-                  className="w-full bg-white text-[#1F1F1F] border-[#747775]"
+                  className={`${googleSans.variable} inline-flex min-h-11 w-full items-center gap-2.5 rounded border border-[#747775] bg-white px-3 text-sm font-medium leading-5 text-[#1F1F1F] transition-colors hover:bg-[#F8FAFD] active:bg-[#E8EAED] disabled:cursor-wait`}
+                  style={{ fontFamily: "var(--font-google-sans), var(--font-zen-kaku), sans-serif" }}
                   disabled={loading !== null}
                 >
-                  {loading === "google" ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Image src="/brand/google-g.png" width={18} height={18} alt="" className="mr-2 object-contain" unoptimized />
-                  )}
-                  Googleで続ける
-                </Button>
+                  <Image src="/brand/google-g.png" width={20} height={20} alt="" className="shrink-0 object-contain" unoptimized />
+                  <span className="flex-1 text-center">Googleで続ける</span>
+                </button>
               </form>
 
               <form method="post" action="/api/auth/signin/line" onSubmit={() => setLoading("line")}>
@@ -91,12 +89,14 @@ export default function LoginPage() {
                 <input type="hidden" name="callbackUrl" value={callbackUrl} />
                 <div className="flex items-center justify-center gap-4 py-1">
                   <button id="line-login" type="submit" disabled={loading !== null} aria-labelledby="line-login-label"
-                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#06C755] hover:bg-[#05B34C] active:bg-[#048B3B] disabled:opacity-50">
-                    {loading === "line" ? <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-white" /> : <Image src="/brand/line-login.png" width={44} height={44} alt="" unoptimized />}
+                    className="group inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-transparent bg-[#06C755] hover:bg-[#05B34D] active:bg-[#048B3C] disabled:cursor-wait disabled:border-[#E5E5E5]/60 disabled:bg-white">
+                    <Image src="/brand/line-login.png" width={44} height={44} alt="" className="group-disabled:hidden" unoptimized />
+                    <span aria-hidden="true" className="hidden h-11 w-11 bg-[#1E1E1E]/20 [mask-image:url('/brand/line-login.png')] [mask-size:contain] [mask-repeat:no-repeat] group-disabled:block" />
                   </button>
                   <label id="line-login-label" htmlFor="line-login" className="cursor-pointer py-3 text-sm font-semibold">LINEでログイン</label>
                 </div>
               </form>
+              {loading && <p role="status" className="flex items-center justify-center gap-2 text-sm text-[var(--wm-ink-2)]"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />{loading === "google" ? "Google" : "LINE"}のログイン画面へ移動しています</p>}
             </>
           )}
         </div>

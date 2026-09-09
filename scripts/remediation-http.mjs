@@ -3,6 +3,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
+import { dirname } from "node:path"
 import postgres from "postgres"
 import { encode } from "next-auth/jwt"
 
@@ -27,7 +28,7 @@ async function api(path, identity, method = "GET", body) {
     method, headers: { Origin: origin, "Content-Type": "application/json", ...identity },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(45000),
   })
-  return { status: response.status, data: await response.json() }
+  return { status: response.status, data: await response.json(), retryAfter: response.headers.get("retry-after") }
 }
 const must = (result) => { assert.ok(result.status < 300, JSON.stringify(result)); return result.data }
 async function guest(name) {
@@ -182,9 +183,55 @@ try {
   check("paid merge conflicts without partial writes", conflict.status === 409 && (await members(conflictTable, conflictingGuest)).length === 2 && retained.id === conflictPaid.id && retained.paidAt === conflictPaid.paidAt && must(await api(`/api/orders?tableId=${conflictTable}`, conflictingGuest.headers)).data[0].id === conflictOrder.id)
   check("query guest token rejected", (await api(`/api/auth/guest?token=${second.token}`, {})).status === 401)
   check("header guest token accepted", (await api("/api/auth/guest", second.headers)).status === 200)
+
+  // Password invitations: real local HTTP and encrypted DB storage, no external OAuth.
+  const passwordCreated = must(await api("/api/tables", owner.headers, "POST", { tableName: `開発検証 ${run} パスワード`, eventDate: "2026-09-09", displayName: "幹事", usePassword: true }))
+  const [passwordTable] = await sql`select id, invite_password from tables where invite_token = ${passwordCreated.inviteToken}`
+  const passwordId = passwordTable.id
+  const password = passwordCreated.invitePassword
+  check("generated password is encrypted at rest", typeof password === "string" && password.length === 4 && passwordTable.invite_password !== password && passwordTable.invite_password.startsWith("enc:"))
+  const passwordJoin = identity => ({ tableId: passwordId, displayName: identity, invitePassword: password })
+  const readHtml = async (path, headers = {}) => (await fetch(origin + path, { headers, redirect: "manual", signal: AbortSignal.timeout(45000) })).text()
+  const exposesPassword = (html, value) => {
+    const field = `"invite_password":"${value}"`
+    return html.includes(field) || html.includes(JSON.stringify(field).slice(1, -1))
+  }
+  const detailPath = `/group/table/${passwordCreated.inviteToken}`
+  const guestCookie = person => ({ Cookie: `wm_guest_token=${person.token}` })
+  const ownerFirst = await readHtml(detailPath, guestCookie(owner))
+  const ownerAgain = await readHtml(detailPath, guestCookie(owner))
+  check("guest owner password survives first render and reload", exposesPassword(ownerFirst, password) && exposesPassword(ownerAgain, password))
+  const preview = await readHtml(`/group/join/${passwordCreated.inviteToken}`)
+  check("invitation preview omits password and owner UUID", !exposesPassword(preview, password) && !preview.includes(owner.id) && !preview.includes(passwordTable.invite_password))
+  check("missing invitation password denied", (await api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "未入力" })).status === 403)
+  check("wrong invitation password denied", (await api("/api/table-members", second.headers, "POST", { ...passwordJoin("誤入力"), invitePassword: "WRONG" })).status === 403)
+  check("proxy guest flag cannot bypass membership", (await api("/api/table-members", people[6].headers, "POST", { tableId: passwordId, displayName: "偽の代理追加", isGuest: true })).status === 403)
+  check("guest joins with normalized valid password", (await api("/api/table-members", second.headers, "POST", { ...passwordJoin("本人ゲスト"), invitePassword: ` ${password.toLowerCase()} ` })).status === 200)
+  check("signed account joins protected invitation", (await api("/api/table-members", authHeaders, "POST", passwordJoin("会員fixture"))).status === 200)
+  const participantPage = await readHtml(detailPath, guestCookie(second))
+  const outsiderPage = await readHtml(detailPath, guestCookie(people[6]))
+  check("participant and outsider never receive password", !exposesPassword(participantPage, password) && !exposesPassword(outsiderPage, password) && !participantPage.includes(passwordTable.invite_password) && !outsiderPage.includes(passwordTable.invite_password))
+  const remainingAttempts = []
+  for (let i = 0; i < 6; i++) remainingAttempts.push(await api("/api/table-members", people[6].headers, "POST", { ...passwordJoin("上限確認"), invitePassword: "WRONG" }))
+  const limitedJoin = await api("/api/table-members", people[6].headers, "POST", passwordJoin("待機確認"))
+  check("ten password attempts lead to 429 with retry time", remainingAttempts.every(r => r.status === 403) && limitedJoin.status === 429 && Number(limitedJoin.retryAfter) > 0)
+  const replays = await Promise.all(Array.from({ length: 10 }, () => api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "本人の再参加" })))
+  check("existing membership can resume during password limit", replays.every(r => r.status === 200 && r.data.alreadyMember) && (await members(passwordId, owner)).length === 3)
+  must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { isLocked: true }))
+  check("locked invitation rejects new guest and keeps existing join", (await api("/api/table-members", third.headers, "POST", { tableId: passwordId, displayName: "追加", isGuest: true })).status === 403 && (await api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "再開" })).status === 200)
+  const lockedRoster = await members(passwordId, owner)
+  const lockedOrder = await add(passwordId, second, lockedRoster.find(m => m.userId === second.id).id, 123)
+  check("participation lock preserves existing member ordering", lockedOrder.status === 200)
+  check("participant cannot unlock or regenerate invitation", (await api(`/api/tables/${passwordId}`, second.headers, "PATCH", { isLocked: false, regenerateInviteToken: true })).status === 403)
+  must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { isLocked: false }))
+  const renewed = must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { regenerateInviteToken: true }))
+  check("invitation regeneration invalidates old preview", renewed.inviteToken !== passwordCreated.inviteToken && (await readHtml(`/group/join/${passwordCreated.inviteToken}`)).includes("invalid_invite"))
+  const accountPasswordCreated = must(await api("/api/tables", authHeaders, "POST", { tableName: `開発検証 ${run} 会員パスワード`, eventDate: "2026-09-09", displayName: "会員幹事", usePassword: true }))
+  const accountOwnerPage = await readHtml(`/group/table/${accountPasswordCreated.inviteToken}`, authHeaders)
+  check("account owner receives password in protected render", exposesPassword(accountOwnerPage, accountPasswordCreated.invitePassword))
 } finally {
   await sql.end()
-  await mkdir(".artifacts/remediation", { recursive: true })
+  await mkdir(dirname(evidencePath), { recursive: true })
   await writeFile(evidencePath, JSON.stringify({ run, time: new Date().toISOString(), origin, externalOAuth: "not tested; locally signed fixture only", results }, null, 2) + "\n")
 }
 assert.ok(results.length > 0 && results.every(r => r.passed), "Some regressions failed; inspect evidence")

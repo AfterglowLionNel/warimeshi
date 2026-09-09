@@ -14,7 +14,7 @@ export default async function Image() {
     readFile(join(process.cwd(), "public/icon.svg")),
   ])
   return new ImageResponse(
-    <div style={{ width: "100%", height: "100%", display: "flex", background: "#FAFAF7", color: "#1A1A1A", padding: 64, fontFamily: "WarimeshiOG" }}>
+    <div style={{ width: "100%", height: "100%", display: "flex", background: "#FFFBF5", color: "#1A1A1A", padding: 64, fontFamily: "WarimeshiOG" }}>
       <div style={{ display: "flex", flexDirection: "column", width: 665, justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 38 }}>
           {/* ImageResponse embeds the SVG; this is not a browser image request. */}
@@ -27,11 +27,11 @@ export default async function Image() {
         </div>
         <span style={{ fontSize: 25, color: "#68655F" }}>計算・注文の記録・グループ共有</span>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", width: 355, marginLeft: 44, padding: 32, background: "white", borderTop: "8px solid #A93E2A", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", flexDirection: "column", width: 355, marginLeft: 44, padding: 32, background: "white", borderTop: "8px solid #F97316", justifyContent: "space-between" }}>
         <span style={{ color: "#68655F", fontSize: 22 }}>計算例</span>
         <div style={{ display: "flex", flexDirection: "column" }}><span style={{ fontSize: 22 }}>合計</span><span style={{ fontSize: 57 }}>3,200円</span></div>
         <span style={{ fontSize: 24 }}>3人で分ける</span>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 30, color: "#A93E2A", lineHeight: 1.5 }}><span>1,067円</span><span>1,067円</span><span>1,066円</span></div>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: 30, color: "#BE500D", lineHeight: 1.5 }}><span>1,067円</span><span>1,067円</span><span>1,066円</span></div>
       </div>
     </div>, { ...size, fonts: [{ name: "WarimeshiOG", data: font, weight: 400, style: "normal" }] },
   )

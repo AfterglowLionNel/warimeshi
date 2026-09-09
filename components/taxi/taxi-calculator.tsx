@@ -1080,7 +1080,7 @@ export function TaxiCalculator({
                           <Switch
                             checked={mod.enabled}
                             onCheckedChange={(checked) => updateModifier(mod.id, { enabled: checked })}
-                            aria-label="適用"
+                            aria-label={`${mod.name || "この調整"}を適用`}
                           />
                           <Input aria-label="調整の名前"
                             placeholder="名称"
@@ -1101,7 +1101,7 @@ export function TaxiCalculator({
                             value={mod.type}
                             onValueChange={(v) => updateModifier(mod.id, { type: v as "fixed" | "percent" })}
                           >
-                            <SelectTrigger className="h-9 w-[64px]">
+                            <SelectTrigger aria-label={`${mod.name || "この調整"}の単位`} className="h-9 w-[64px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

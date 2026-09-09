@@ -934,6 +934,9 @@ export function TableDetailClient({
     return { totalQuantity, totalAmount, byMember }
   }, [orders, members])
 
+  const equalShareMin = members.length > 0 ? Math.floor(totals.totalAmount / members.length) : 0
+  const equalShareMax = members.length > 0 ? Math.ceil(totals.totalAmount / members.length) : 0
+
   const selectedFunTarget = members.find((m) => m.id === funAdjustment.targetMemberId)
   const selectedExemptMember = members.find((m) => m.id === exemptMemberId)
   const roulettePreviewMember = members.find((m) => m.id === roulettePreviewMemberId)
@@ -943,25 +946,25 @@ export function TableDetailClient({
       return `${selectedFunTarget.display_name} が100円未満の端数を担当`
     }
     if (funAdjustment.type === "lucky_discount") {
-      return `${selectedFunTarget.display_name} が500円引き`
+      return `${selectedFunTarget.display_name} が最大500円引き（担当額まで）`
     }
     if (funAdjustment.type === "full_burden_roulette") {
       return `${selectedFunTarget.display_name} が全額担当`
     }
-    return `${selectedFunTarget.display_name} が500円引き`
+    return `${selectedFunTarget.display_name} が最大500円引き（担当額まで）`
   })()
 
   const funAdjustmentResultLabel = (() => {
     if (funAdjustment.type === "remainder_roulette") return "が100円未満の端数を担当"
-    if (funAdjustment.type === "lucky_discount") return "が500円引き"
-    if (funAdjustment.type === "organizer_bonus") return "が500円引き"
+    if (funAdjustment.type === "lucky_discount") return "が最大500円引き（担当額まで）"
+    if (funAdjustment.type === "organizer_bonus") return "が最大500円引き（担当額まで）"
     if (funAdjustment.type === "full_burden_roulette") return "が全額担当"
     return ""
   })()
 
   const spinningAdjustmentLabel = (() => {
     if (spinningAdjustmentType === "remainder_roulette") return "端数だけルーレット"
-    if (spinningAdjustmentType === "lucky_discount") return "1人だけ500円引き"
+    if (spinningAdjustmentType === "lucky_discount") return "1人だけ最大500円引き"
     if (spinningAdjustmentType === "full_burden_roulette") return "全額負担ルーレット"
     return ""
   })()
@@ -1007,17 +1010,7 @@ export function TableDetailClient({
           <div className="mt-2 flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-[18px] font-bold tracking-tight">{table.name}</h1>
-                <span
-                  className="wm-chip wm-chip-success shrink-0"
-                  style={{ padding: "2px 8px", fontSize: 10 }}
-                >
-                  <span
-                    className="h-[5px] w-[5px] rounded-full"
-                    style={{ background: "var(--wm-success)" }}
-                  />
-                  LIVE
-                </span>
+                <h1 className="break-words text-[18px] font-bold tracking-tight [overflow-wrap:anywhere]">{table.name}</h1>
               </div>
               <div className="mt-0.5 flex items-center gap-3 text-[11px] text-[var(--wm-ink-3)]">
                 <span className="flex items-center gap-1">
@@ -1062,7 +1055,7 @@ export function TableDetailClient({
           className="rounded-2xl p-5"
           style={{ background: "var(--wm-ink)", color: "#fff" }}
         >
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計</div>
               <div className="wm-num mt-1 text-[30px] font-bold leading-none tracking-tight">
@@ -1070,9 +1063,10 @@ export function TableDetailClient({
               </div>
             </div>
             <div className="text-right">
-              <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">1人あたり</div>
+              <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">均等割りの目安</div>
               <div className="wm-num mt-1 text-[22px] font-bold">
-                ¥{members.length > 0 ? Math.ceil(totals.totalAmount / members.length).toLocaleString() : 0}
+                ¥{equalShareMin.toLocaleString()}
+                {equalShareMax !== equalShareMin && <span className="text-sm">〜¥{equalShareMax.toLocaleString()}</span>}
               </div>
             </div>
           </div>
@@ -1102,7 +1096,7 @@ export function TableDetailClient({
             <span>注文 {orders.length} 件</span>
             <span className="inline-flex items-center gap-1">
               <Radio className="h-3 w-3" />
-              リアルタイム同期
+              参加者と共有
             </span>
           </div>
         </div>
@@ -1121,7 +1115,7 @@ export function TableDetailClient({
               招待
             </button>
           </div>
-          <div className="-mx-4 overflow-x-auto px-4 pb-1">
+          <div role="region" aria-label="メンバーの注文額一覧" tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-1">
             <div className="flex gap-2">
               {totals.byMember.map(({ member, amount, count }) => {
                 const isYou = member.id === currentMembership.id
@@ -1151,14 +1145,6 @@ export function TableDetailClient({
                         >
                           {initial}
                         </span>
-                        <span
-                          className="absolute -right-0.5 -bottom-0.5 h-[9px] w-[9px] rounded-full"
-                          style={{
-                            background: "var(--wm-success)",
-                            border: "2px solid var(--wm-card)",
-                          }}
-                          aria-label="online"
-                        />
                       </div>
                       <div className="mt-1.5 flex items-center gap-1 truncate text-[12px] font-semibold">
                         <span className="truncate">{member.display_name}</span>
@@ -1207,6 +1193,7 @@ export function TableDetailClient({
                 type="button"
                 variant="ghost"
                 size="sm"
+                aria-label="ゲストの追加を中止"
                 onClick={() => {
                   setShowGuestForm(false)
                   setGuestName("")
@@ -1344,7 +1331,7 @@ export function TableDetailClient({
                     setCurrentPage(1)
                   }}
                 >
-                  <SelectTrigger className="w-full sm:w-32">
+                  <SelectTrigger aria-label="注文をメンバーで絞り込む" className="w-full sm:w-32">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1378,7 +1365,7 @@ export function TableDetailClient({
                     setCurrentPage(1)
                   }}
                 >
-                  <SelectTrigger className="w-24 h-8 text-xs">
+                  <SelectTrigger aria-label="注文の並び順" className="w-24 h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1424,7 +1411,7 @@ export function TableDetailClient({
                               value={editForm.member_id}
                               onValueChange={(v) => setEditForm({ ...editForm, member_id: v })}
                             >
-                              <SelectTrigger className="h-9">
+                              <SelectTrigger aria-label="注文のメンバー" className="h-9">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -1641,7 +1628,7 @@ export function TableDetailClient({
                                     value={editForm.member_id}
                                     onValueChange={(v) => setEditForm({ ...editForm, member_id: v })}
                                   >
-                                    <SelectTrigger className="h-8 w-24">
+                                    <SelectTrigger aria-label="注文のメンバー" className="h-8 w-24">
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -1940,7 +1927,7 @@ export function TableDetailClient({
             <div className="space-y-2">
               <Label className="text-base font-semibold">会計する人（レジで払う人）</Label>
               <Select value={payerId} onValueChange={setPayerId}>
-                <SelectTrigger className="h-11 text-base">
+                <SelectTrigger aria-label="会計する人（レジで払う人）" className="h-11 text-base">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1959,6 +1946,7 @@ export function TableDetailClient({
                 <button
                   type="button"
                   onClick={() => setSplitMode("equal")}
+                  aria-pressed={splitMode === "equal"}
                   className={`flex-1 px-3 py-2.5 rounded-md text-sm font-medium border transition-colors ${
                     splitMode === "equal"
                       ? "bg-primary text-primary-foreground border-primary"
@@ -1970,6 +1958,7 @@ export function TableDetailClient({
                 <button
                   type="button"
                   onClick={() => setSplitMode("weighted")}
+                  aria-pressed={splitMode === "weighted"}
                   className={`flex-1 px-3 py-2.5 rounded-md text-sm font-medium border transition-colors ${
                     splitMode === "weighted"
                       ? "bg-primary text-primary-foreground border-primary"
@@ -1988,16 +1977,19 @@ export function TableDetailClient({
                   return (
                     <div
                       key={m.id}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg"
+                      role="group"
+                      aria-label={`${m.display_name}の配分`}
+                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg"
                       style={{ backgroundColor: memberColorMap[m.id] || undefined }}
                     >
-                      <span className="text-sm font-medium truncate flex-shrink min-w-0">{m.display_name}</span>
+                      <span className="min-w-0 break-words text-sm font-medium [overflow-wrap:anywhere]">{m.display_name}</span>
                       <div className="flex gap-1 flex-shrink-0">
                         {(["less", "normal", "more"] as const).map((tier) => (
                           <button
                             key={tier}
                             type="button"
                             onClick={() => setMemberWeights((prev) => ({ ...prev, [m.id]: tier }))}
+                            aria-pressed={w === tier}
                             className={`px-2.5 py-1.5 text-xs rounded border transition-colors ${
                               w === tier
                                 ? tier === "more" ? "bg-orange-100 border-orange-400 text-orange-700 font-bold"
@@ -2027,7 +2019,7 @@ export function TableDetailClient({
                   value={exemptMemberId ?? "__none__"}
                   onValueChange={(value) => setExemptMemberId(value === "__none__" ? null : value)}
                 >
-                  <SelectTrigger className="h-10">
+                  <SelectTrigger aria-label="支払い0円にする人" className="h-10">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -2060,6 +2052,7 @@ export function TableDetailClient({
               <button
                 type="button"
                 onClick={() => setShowFunAdjustments((v) => !v)}
+                aria-expanded={showFunAdjustments}
                 className="flex w-full flex-col items-stretch gap-2 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="flex items-center gap-2 text-sm font-semibold">
@@ -2094,8 +2087,8 @@ export function TableDetailClient({
                         funAdjustment.type === "lucky_discount" ? "border-primary ring-1 ring-primary" : "border-border"
                       }`}
                     >
-                      <span className="block text-sm font-semibold">1人だけ500円引き</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">ランダムでラッキー割</span>
+                      <span className="block text-sm font-semibold">1人だけ最大500円引き</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">担当額まで割引し、ほかの人で分担</span>
                     </button>
                     <button
                       type="button"
@@ -2120,8 +2113,8 @@ export function TableDetailClient({
                         funAdjustment.type === "organizer_bonus" ? "border-primary ring-1 ring-primary" : "border-border"
                       }`}
                     >
-                      <span className="block text-sm font-semibold">会計する人500円引き</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">会計する人を少し安く</span>
+                      <span className="block text-sm font-semibold">会計する人を最大500円引き</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">担当額まで割引し、ほかの人で分担</span>
                     </button>
                   </div>
                   {selectedExemptMember && (
@@ -2148,7 +2141,7 @@ export function TableDetailClient({
                           <Sparkles className="h-4 w-4 text-[#F2C14E]" />
                           {spinningAdjustmentLabel}
                         </span>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
                           {roulettePreviewMember && (
                             <span className="hidden max-w-[8rem] truncate rounded-full border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-bold text-white/80 sm:inline-flex">
                               {roulettePreviewMember.display_name}
@@ -2159,7 +2152,7 @@ export function TableDetailClient({
                           </span>
                         </div>
                       </div>
-                      <div className="wm-roulette-window relative z-10 overflow-hidden rounded-lg py-8">
+                      <div className="wm-roulette-window relative z-10 overflow-hidden rounded-lg py-8" aria-hidden="true">
                         <div
                           className="wm-roulette-marker pointer-events-none absolute inset-y-2 left-1/2 z-30 w-[2px] -translate-x-1/2 rounded-full bg-[#F2C14E]"
                           style={{ boxShadow: "0 0 10px rgba(242, 193, 78, 0.85), 0 0 18px rgba(242, 193, 78, 0.45)" }}

@@ -3,7 +3,7 @@
 import Image from "next/image"
 import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Share2, Copy, Check, Download } from "lucide-react"
+import { Share2, Copy, Check, Download, Image as ImageIcon } from "lucide-react"
 import { toast } from "sonner"
 import {
   formatEventDate,
@@ -115,7 +115,7 @@ export function SettlementShareButton({
     }
   }
 
-  const handleImageShare = async () => {
+  const handleImageShare = async (saveOnly = false) => {
     if (!imageRef.current || isImageSharing) return
     setIsImageSharing(true)
 
@@ -124,7 +124,7 @@ export function SettlementShareButton({
       await document.fonts.ready
       const canvas = await html2canvas(imageRef.current, {
         scale: 2,
-        backgroundColor: "#FAFAF7",
+        backgroundColor: "#FFFBF5",
         logging: false,
         useCORS: true,
       })
@@ -136,6 +136,7 @@ export function SettlementShareButton({
       const shareData = { files: [file], text }
 
       if (
+        !saveOnly &&
         typeof navigator !== "undefined" &&
         navigator.share &&
         typeof navigator.canShare === "function" &&
@@ -146,7 +147,9 @@ export function SettlementShareButton({
       }
 
       let copied = false
-      try { await copyText(); copied = true } catch { /* The image download remains available. */ }
+      if (!saveOnly) {
+        try { await copyText(); copied = true } catch { /* The image download remains available. */ }
+      }
 
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
@@ -156,7 +159,7 @@ export function SettlementShareButton({
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      toast.success(copied ? "画像のダウンロードを開始しました。内訳もコピーしました。" : "画像のダウンロードを開始しました。内訳はコピーできませんでした。")
+      toast.success(saveOnly ? "画像のダウンロードを開始しました。" : copied ? "画像のダウンロードを開始しました。内訳もコピーしました。" : "画像のダウンロードを開始しました。内訳はコピーできませんでした。")
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
       console.error("Failed to share settlement image", error)
@@ -179,11 +182,14 @@ export function SettlementShareButton({
           variant="ghost"
           size="icon"
           className="h-11 w-11"
-          onClick={handleImageShare}
+          onClick={() => handleImageShare()}
           disabled={isImageSharing}
           title="画像で共有"
           aria-label="割り勘の内訳を画像で共有"
         >
+          <ImageIcon className="h-3 w-3" />
+        </Button>
+        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={() => handleImageShare(true)} disabled={isImageSharing} title="画像を保存" aria-label="割り勘の内訳を画像で保存">
           <Download className="h-3 w-3" />
         </Button>
       </div>
@@ -193,7 +199,7 @@ export function SettlementShareButton({
           ref={imageRef}
           style={{
             width: 720,
-            background: "#FAFAF7",
+            background: "#FFFBF5",
             color: "#1A1A1A",
             padding: 28,
             fontFamily: '"Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif',
@@ -308,7 +314,7 @@ export function SettlementShareButton({
                     borderRadius: 12,
                     border: "1px dashed #D89380",
                     background: "#FFF4F0",
-                    color: "#A93E2A",
+                    color: "#BE500D",
                     padding: 12,
                     fontSize: 13,
                     fontWeight: 700,

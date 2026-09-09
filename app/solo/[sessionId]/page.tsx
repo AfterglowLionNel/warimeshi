@@ -298,7 +298,7 @@ export default function SoloSessionPage() {
                     setCurrentPage(1)
                   }}
                 >
-                  <SelectTrigger className="h-9 w-[110px] text-[13px]">
+                  <SelectTrigger aria-label="注文の並び順" className="h-9 w-[110px] text-[13px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -326,8 +326,9 @@ export default function SoloSessionPage() {
                   {searchQuery ? "検索結果がありません" : "まだ注文がありません"}
                 </div>
                 <div className="mt-1 text-[12px] text-[var(--wm-ink-3)]">
-                  右下の「+ 注文を追加」から登録できます
+                  {searchQuery ? "商品名や金額を変えて検索してください" : "右下の「+ 注文を追加」から登録できます"}
                 </div>
+                {searchQuery && <Button type="button" variant="outline" className="mt-3" onClick={() => { setSearchQuery(""); setCurrentPage(1) }}>検索を解除</Button>}
               </div>
             ) : (
               <div className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
@@ -350,7 +351,7 @@ export default function SoloSessionPage() {
                     <button
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition hover:bg-[var(--wm-surface)] hover:text-destructive"
                       onClick={() => deleteOrder(order.id)}
-                      aria-label="削除"
+                      aria-label={`${order.itemName || "名称未入力の注文"}を削除`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

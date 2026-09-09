@@ -13,9 +13,10 @@ if (!existsSync(reference)) {
 const root = realpathSync(reference)
 const release = process.argv.includes("--release")
 const snapshot = process.argv.includes("--snapshot")
+if (!manifest.auditRoot) throw new Error("knowledge-compliance.json に確認記録のフォルダー auditRoot が必要です。")
 const commands = [
   [join(root, "scripts/check-site-contract.mjs"), "--project", project, ...(snapshot ? ["--snapshot"] : release ? ["--release"] : [])],
-  ...(!snapshot ? [[join(root, "scripts/check-copied-site-audit.mjs"), "--project", project, "--audit", ".artifacts/remediation", ...(release ? ["--release"] : [])]] : []),
+  ...(!snapshot ? [[join(root, "scripts/check-copied-site-audit.mjs"), "--project", project, "--audit", manifest.auditRoot, ...(release ? ["--release"] : [])]] : []),
 ]
 for (const args of commands) {
   const run = spawnSync(process.execPath, args, { stdio: "inherit" })

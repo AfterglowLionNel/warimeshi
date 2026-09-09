@@ -4,8 +4,8 @@
   "description": "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援するアプリ",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAFAF7",
-  "theme_color": "#A93E2A",
+  "background_color": "#FFFBF5",
+  "theme_color": "#F97316",
   "icons": [
     {
       "src": "/icon-192.png",

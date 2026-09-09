@@ -47,14 +47,18 @@ export type TaxiResult =
 
 const validYen = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 100_000_000
 
+/** Keep the entered yen amount intact; numeric coercion must not accept exponents or whitespace. */
+export const isTaxiYenText = (value: string, optional = false) =>
+  (optional && value === "") || (/^\d+$/.test(value) && validYen(Number(value)))
+
 /** One calculation for the UI and the persisted result. Invalid/incomplete inputs do not produce a payable amount. */
 export function calculateTaxi(value: unknown): TaxiResult | null {
   const parsed = taxiCalculationSchema.safeParse(value)
   if (!parsed.success) return null
   const { mode, settings, input } = parsed.data
   if (mode === "total") {
+    if (!isTaxiYenText(input.totalAmount)) return null
     const totalFare = Number(input.totalAmount)
-    if (!validYen(totalFare) || totalFare === 0) return null
     const personCount = input.totalPersonCount
     const perPerson = Math.floor(totalFare / personCount)
     return { mode, totalFare, personCount, perPerson, remainder: totalFare - perPerson * personCount }
@@ -99,7 +103,7 @@ export function calculateTaxi(value: unknown): TaxiResult | null {
   if (totalDistance > 10_000 || totalPassengers > 990) return null
   const meter = Number(input.segmentMeterFare)
   const surcharge = Number(input.segmentEqualSurcharge)
-  if (!fromDistance && (!validYen(meter) || meter === 0 || !validYen(surcharge))) return null
+  if (!fromDistance && (!isTaxiYenText(input.segmentMeterFare) || !isTaxiYenText(input.segmentEqualSurcharge, true))) return null
   const totalFare = fromDistance ? fareForDistance(totalDistance) : meter + surcharge
   if (!validYen(totalFare)) return null
   const equalSurcharge = Math.min(fromDistance ? settings.pickupFee : surcharge, totalFare)

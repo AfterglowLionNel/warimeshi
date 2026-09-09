@@ -108,6 +108,14 @@ try {
   const taxiPayload = { tableId: id, baseRevision: taxi.data.data?.id, vehicleType: "taxi", mode: "total", settings: { baseKm: 1, basePrice: 500, perKmPrice: 300, pickupFee: 0 }, input: { totalAmount: "3300", totalPersonCount: 3 } }
   const taxiRace = await Promise.all([api("/api/taxi-records", owner.headers, "POST", taxiPayload), api("/api/taxi-records", second.headers, "POST", taxiPayload)])
   check("stale taxi revision conflicts", taxiRace.filter(r => r.status === 200).length === 1 && taxiRace.filter(r => r.status === 409).length === 1)
+  const latestTaxiId = taxiRace.find(r => r.status === 200)?.data.data.id
+  const invalidTaxiFares = []
+  for (const totalAmount of ["12.5", "-1", "1e2", "0x10", "100000001", " ", ""]) {
+    invalidTaxiFares.push(await api("/api/taxi-records", owner.headers, "POST", { ...taxiPayload, baseRevision: latestTaxiId, input: { totalAmount, totalPersonCount: 3 } }))
+  }
+  check("malformed taxi yen text rejected without saving", invalidTaxiFares.every(r => r.status === 400) && must(await api(`/api/taxi-records?tableId=${id}`, owner.headers)).data.id === latestTaxiId)
+  const zeroTaxi = await api("/api/taxi-records", owner.headers, "POST", { ...taxiPayload, baseRevision: latestTaxiId, input: { totalAmount: "0", totalPersonCount: 3 } })
+  check("explicit zero-yen taxi saves and reloads", zeroTaxi.status === 200 && zeroTaxi.data.data?.result?.totalFare === 0 && zeroTaxi.data.data?.result?.perPerson === 0 && must(await api(`/api/taxi-records?tableId=${id}`, owner.headers)).data.id === zeroTaxi.data.data.id)
   const latestPaymentId = must(await api(`/api/payments?tableId=${id}`, owner.headers)).data[0].id
   const bulk = await Promise.all(Array.from({ length: 12 }, () => add(id, owner, payer, 1)))
   check("serialized writes do not exhaust the DB pool", bulk.every(r => r.status === 200))

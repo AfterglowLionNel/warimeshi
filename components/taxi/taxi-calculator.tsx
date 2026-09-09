@@ -1,7 +1,7 @@
 "use client"
 
-import { calculateTaxi, taxiCalculationSchema } from "@/lib/utils/taxi-calculation"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { calculateTaxi, isTaxiYenText, taxiCalculationSchema } from "@/lib/utils/taxi-calculation"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { CalculationMode, FareSettings, Modifier, Segment, SegmentInputMode, VehicleType } from "@/lib/types/taxi"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -156,6 +156,15 @@ export function TaxiCalculator({
   const [showLongDistanceSettings, setShowLongDistanceSettings] = useState(false)
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
   const lastRemoteId = useRef<string | null>(null)
+  const addModifierButton = useRef<HTMLButtonElement>(null)
+  const addSegmentButton = useRef<HTMLButtonElement>(null)
+  const removedModifierId = useRef<string | null>(null)
+  const fieldId = useId()
+  const totalAmountInvalid = totalAmount !== "" && !isTaxiYenText(totalAmount)
+  const segmentMeterFareInvalid = segmentMeterFare !== "" && !isTaxiYenText(segmentMeterFare)
+  const segmentEqualSurchargeInvalid = !isTaxiYenText(segmentEqualSurcharge, true)
+  const fareInputInvalid = mode === "total" ? totalAmountInvalid
+    : mode === "segments" && segmentInputMode === "fare" && (segmentMeterFareInvalid || segmentEqualSurchargeInvalid)
 
   const applyRecord = useCallback((data: Record<string, unknown>) => {
     const parsed = taxiCalculationSchema.safeParse(data)
@@ -218,7 +227,10 @@ export function TaxiCalculator({
   }
   const updateModifier = (id: string, updates: Partial<Modifier>) =>
     setModifiers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updates } : m)))
-  const removeModifier = (id: string) => setModifiers((prev) => prev.filter((m) => m.id !== id))
+  const removeModifier = (id: string) => {
+    removedModifierId.current = id
+    setModifiers((prev) => prev.filter((m) => m.id !== id))
+  }
 
   // 表示用: 符号付き金額。direction が subtract なら負数を返す。
   const signedAmountValue = (mod: Modifier): string => {
@@ -243,7 +255,12 @@ export function TaxiCalculator({
   const addSegment = () => setSegments((prev) => prev.length >= 30 ? prev : [...prev, { id: Date.now().toString(), name: "", distanceKm: 0, dropCount: 1 }])
   const updateSegment = (id: string, updates: Partial<Segment>) =>
     setSegments((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)))
-  const removeSegment = (id: string) => segments.length > 1 && setSegments((prev) => prev.filter((s) => s.id !== id))
+  const removeSegment = (id: string) => {
+    if (segments.length <= 1) return
+    setSegments((prev) => prev.filter((s) => s.id !== id))
+    // Wait for the add button to become enabled when deleting from the 30-segment limit.
+    requestAnimationFrame(() => addSegmentButton.current?.focus())
+  }
 
   const hasLongDistance = (settings.extraFromKm !== undefined && !Number.isNaN(settings.extraFromKm) && settings.extraFromKm > 0) ||
     (settings.extraPerKm !== undefined && !Number.isNaN(settings.extraPerKm) && settings.extraPerKm > 0)
@@ -280,11 +297,19 @@ export function TaxiCalculator({
       const payload = { tableId, vehicleType, mode, settings, baseRevision: lastRemoteId.current,
         input: { totalAmount, totalPersonCount, sameDistance, samePersonCount, segments, startName, mode, vehicleType, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge }, result: results }
       const res = await fetch("/api/taxi-records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error || "計算を保存できませんでした")
+      const json = await res.json().catch(() => null) as { error?: string; data?: { id?: string } } | null
+      if (!res.ok) {
+        setSaveError(typeof json?.error === "string" ? json.error : "保存結果を確認できません。入力は保持しています。通信が戻ったら保存済みの内容を確認してください。")
+        return
+      }
+      if (!json?.data?.id) throw new Error("Save response is incomplete")
       lastRemoteId.current = json.data.id
       toast.success("タクシーの計算を共有しました")
-    } catch (error) { setSaveError(error instanceof Error ? error.message : "通信を確認して再試行してください。入力は保持しています。") }
+    } catch (error) {
+      setSaveError(error instanceof Error && error.name === "TimeoutError"
+        ? "保存の応答がありません。入力は保持しています。時間をおいて保存済みの内容を確認してください。"
+        : "保存結果を確認できません。入力は保持しています。通信が戻ったら保存済みの内容を確認してください。")
+    }
     finally { setIsSaving(false) }
   }
   if (tableId && !recordReady) return <div className="space-y-3"><p role={saveError ? "alert" : "status"}>{saveError || "保存した計算を読み込み中…"}</p>{saveError && <Button onClick={fetchLatestRecord}>再試行</Button>}</div>
@@ -320,10 +345,10 @@ export function TaxiCalculator({
               : "border border-[var(--wm-accent)]/40 bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)] hover:bg-[var(--wm-accent-soft)]/80"
           }`}
         >
-          <span className="inline-flex items-center gap-1.5">
-            <span>区間別</span>
+          <span className="inline-flex flex-col items-center gap-0.5 min-[480px]:flex-row min-[480px]:gap-1.5">
+            <span className="whitespace-nowrap">区間別</span>
             <span
-              className={`inline-flex items-center rounded-full px-1.5 py-[1px] text-[9.5px] font-extrabold tracking-wider ${
+              className={`inline-flex items-center whitespace-nowrap rounded-full px-1.5 py-[1px] text-[9.5px] font-extrabold tracking-wider ${
                 mode === "segments"
                   ? "bg-white/25 text-white"
                   : "bg-[var(--wm-accent)] text-white"
@@ -348,15 +373,19 @@ export function TaxiCalculator({
             <div className="relative mt-1.5">
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
               <Input aria-label="合計金額（円）"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min="0"
+                aria-invalid={totalAmountInvalid}
+                aria-describedby={`${fieldId}-total-help`}
                 placeholder="3200"
                 className="wm-num h-14 pl-10 pr-4 text-right text-[26px] font-bold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
                 value={totalAmount}
-                onChange={(e) => setTotalAmount(e.target.value.replace(/[^\d]/g, ""))}
+                onChange={(e) => setTotalAmount(e.target.value)}
               />
             </div>
+            <p id={`${fieldId}-total-help`} role={totalAmountInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${totalAmountInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
+              0〜100,000,000円の整数で入力してください。
+            </p>
           </div>
           <div className="flex items-center justify-between">
             <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">人数</Label>
@@ -458,15 +487,19 @@ export function TaxiCalculator({
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
                   <Input aria-label="メーター総額（円）"
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min="0"
+                    aria-invalid={segmentMeterFareInvalid}
+                    aria-describedby={`${fieldId}-meter-help`}
                     placeholder="3200"
                     className="wm-num h-14 pl-10 pr-4 text-right text-[26px] font-bold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
                     value={segmentMeterFare}
-                    onChange={(e) => setSegmentMeterFare(e.target.value.replace(/[^\d]/g, ""))}
+                    onChange={(e) => setSegmentMeterFare(e.target.value)}
                   />
                 </div>
+                <p id={`${fieldId}-meter-help`} role={segmentMeterFareInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${segmentMeterFareInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
+                  0〜100,000,000円の整数で入力してください。
+                </p>
               </div>
               <div>
                 <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">
@@ -475,15 +508,19 @@ export function TaxiCalculator({
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] font-semibold text-[var(--wm-ink-3)]">¥</span>
                   <Input aria-label="均等に加算する料金（円）"
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min="0"
+                    aria-invalid={segmentEqualSurchargeInvalid}
+                    aria-describedby={`${fieldId}-surcharge-help`}
                     placeholder="0"
                     className="wm-num h-10 pl-8 pr-3 text-right text-[14px] font-semibold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
                     value={segmentEqualSurcharge}
-                    onChange={(e) => setSegmentEqualSurcharge(e.target.value.replace(/[^\d]/g, ""))}
+                    onChange={(e) => setSegmentEqualSurcharge(e.target.value)}
                   />
                 </div>
+                <p id={`${fieldId}-surcharge-help`} role={segmentEqualSurchargeInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${segmentEqualSurchargeInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
+                  追加する場合は0〜100,000,000円の整数で入力してください。
+                </p>
                 <p className="mt-1 text-[10.5px] text-[var(--wm-ink-3)]">
                   入れた額はメーター金額に加算され、距離按分とは別に乗車人数で頭割りされます。
                 </p>
@@ -532,7 +569,7 @@ export function TaxiCalculator({
                       <span>距離</span>
                     </Label>
                     <div className="relative flex-1">
-                      <Input aria-label="この区間の距離（km）"
+                      <Input aria-label={`${index + 1}番目の区間の距離（km）`}
                         type="number"
                         step="0.1"
                         min="0"
@@ -559,7 +596,7 @@ export function TaxiCalculator({
                       </span>
                       <div className="flex-1">
                         <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">{stopLabel}</Label>
-                        <Input aria-label="降車地・名前（任意）"
+                        <Input aria-label={`${index + 1}番目の降車地・名前（任意）`}
                           placeholder={namePlaceholder}
                           className="h-9 border-0 bg-transparent px-0 text-[13.5px] focus-visible:ring-0"
                           value={seg.name}
@@ -571,7 +608,7 @@ export function TaxiCalculator({
                         onClick={() => removeSegment(seg.id)}
                         disabled={segments.length === 1}
                         className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition active:bg-[var(--wm-surface)] active:text-destructive disabled:opacity-30"
-                        aria-label="この区間を削除"
+                        aria-label={`${index + 1}番目の区間${seg.name ? `「${seg.name}」` : ""}を削除`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -581,7 +618,7 @@ export function TaxiCalculator({
                       <PersonStepper
                         value={Math.max(1, seg.dropCount || 1)}
                         onChange={(n) => updateSegment(seg.id, { dropCount: clampPersonCount(n) })}
-                        ariaLabel="この区間で降りる人数"
+                        ariaLabel={`${index + 1}番目の区間で降りる人数`}
                       />
                     </div>
                   </div>
@@ -590,7 +627,7 @@ export function TaxiCalculator({
             })}
           </div>
 
-          <Button variant="outline" size="sm" onClick={addSegment} className="w-full bg-card h-11 mt-3">
+          <Button ref={addSegmentButton} variant="outline" size="sm" onClick={addSegment} disabled={segments.length >= 30} className="w-full bg-card h-11 mt-3">
             <Plus className="mr-1 h-4 w-4" />
             次の降車地を追加
           </Button>
@@ -608,7 +645,7 @@ export function TaxiCalculator({
         </div>
       )}
 
-      {!results && (totalAmount || sameDistance || segmentMeterFare || segments.some(s => s.distanceKm > 0)) && <p role="status" className="rounded-lg border p-3 text-sm">入力を確認してください。金額は1億円以内の整数、距離は0より大きい数値で入力します。区間別では、各区間の距離と降車人数が必要です。</p>}
+      {!results && !fareInputInvalid && (totalAmount || sameDistance || segmentMeterFare || segments.some(s => s.distanceKm > 0)) && <p role="status" className="rounded-lg border p-3 text-sm">入力を確認してください。金額は1億円以内の整数、距離は0より大きい数値で入力します。区間別では、各区間の距離と降車人数が必要です。</p>}
       {/* 結果カード */}
       {results && (
         <>
@@ -616,8 +653,8 @@ export function TaxiCalculator({
             className="rounded-2xl p-5"
             style={{ background: "var(--wm-ink)", color: "#fff" }}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex flex-col gap-4 min-[640px]:flex-row min-[640px]:items-start min-[640px]:justify-between">
+              <div className="min-w-0 shrink-0">
                 <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">
                   {results.mode === "total"
                     ? "合計料金"
@@ -628,11 +665,11 @@ export function TaxiCalculator({
                 </div>
               </div>
               {(results.mode === "total" || results.mode === "same") && (
-                <div className="text-right shrink-0">
+                <div className="min-w-0 min-[640px]:text-right">
                   <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">
                     1人あたり
                   </div>
-                  <div className="wm-num mt-1 text-[22px] font-bold">
+                  <div className="wm-num mt-1 flex flex-wrap items-baseline gap-x-1 text-[22px] font-bold min-[640px]:justify-end">
                     ¥{results.perPerson.toLocaleString()}
                     {results.remainder > 0 && (
                       <span className="ml-0.5 text-[12px] font-medium opacity-70">
@@ -1022,7 +1059,7 @@ export function TaxiCalculator({
             <div className="wm-card p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="wm-h3 text-[14px] font-semibold">カスタム割増・割引</h3>
-                <Button variant="ghost" size="sm" onClick={addModifier} className="h-8">
+                <Button ref={addModifierButton} variant="ghost" size="sm" onClick={addModifier} className="h-8">
                   <Plus className="mr-1 h-3.5 w-3.5" />
                   空欄で追加
                 </Button>
@@ -1069,8 +1106,9 @@ export function TaxiCalculator({
                     マイナス入力で割引、% は基本運賃 (距離料金 + 迎車料金) に適用
                   </p>
                   <div className="space-y-2">
-                    {modifiers.map((mod) => {
+                    {modifiers.map((mod, index) => {
                       const signed = signedAmountValue(mod)
+                      const modifierLabel = `${index + 1}番目の調整${mod.name.trim() ? `「${mod.name.trim()}」` : ""}`
                       const isNegative = mod.direction === "subtract" && !Number.isNaN(mod.amount) && mod.amount > 0
                       return (
                         <div
@@ -1080,15 +1118,15 @@ export function TaxiCalculator({
                           <Switch
                             checked={mod.enabled}
                             onCheckedChange={(checked) => updateModifier(mod.id, { enabled: checked })}
-                            aria-label={`${mod.name || "この調整"}を適用`}
+                            aria-label={`${modifierLabel}を適用`}
                           />
-                          <Input aria-label="調整の名前"
+                          <Input aria-label={`${index + 1}番目の調整の名前`}
                             placeholder="名称"
                             className="h-9 flex-1 min-w-[120px] text-[13.5px]"
                             value={mod.name}
                             onChange={(e) => updateModifier(mod.id, { name: e.target.value })}
                           />
-                          <Input aria-label="加算・割引額"
+                          <Input aria-label={`${modifierLabel}の加算・割引額`}
                             type="number"
                             placeholder="±0"
                             className={`wm-num h-9 w-[90px] text-right text-[14px] font-semibold ${
@@ -1101,7 +1139,7 @@ export function TaxiCalculator({
                             value={mod.type}
                             onValueChange={(v) => updateModifier(mod.id, { type: v as "fixed" | "percent" })}
                           >
-                            <SelectTrigger aria-label={`${mod.name || "この調整"}の単位`} className="h-9 w-[64px]">
+                            <SelectTrigger aria-label={`${modifierLabel}の単位`} className="h-9 w-[64px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1115,15 +1153,20 @@ export function TaxiCalculator({
                                 variant="ghost"
                                 size="icon"
                                 className="h-9 w-9 text-destructive hover:text-destructive"
-                                aria-label="削除"
+                                aria-label={`${modifierLabel}を削除`}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </AlertDialogTrigger>
-                            <AlertDialogContent>
+                            <AlertDialogContent onCloseAutoFocus={(event) => {
+                              if (removedModifierId.current !== mod.id) return
+                              event.preventDefault()
+                              removedModifierId.current = null
+                              addModifierButton.current?.focus()
+                            }}>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>オプションを削除しますか？</AlertDialogTitle>
-                                <AlertDialogDescription>この操作は取り消せません。</AlertDialogDescription>
+                                <AlertDialogTitle>{modifierLabel}を削除しますか？</AlertDialogTitle>
+                                <AlertDialogDescription>この調整を計算から外します。必要な場合は再度追加できます。</AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>キャンセル</AlertDialogCancel>

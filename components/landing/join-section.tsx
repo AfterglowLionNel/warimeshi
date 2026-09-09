@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,13 +13,16 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { QrCode, Link2, Camera, X, Loader2 } from "lucide-react"
-import { toast } from "sonner"
 import { useQrScanner } from "@/lib/hooks/use-qr-scanner"
 
 export function JoinSection() {
   const [isOpen, setIsOpen] = useState(false)
   const [inviteInput, setInviteInput] = useState("")
   const [isProcessing, setIsProcessing] = useState(false)
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const inviteErrorId = useId()
+  const inviteInputRef = useRef<HTMLInputElement>(null)
+  const scanButtonRef = useRef<HTMLButtonElement>(null)
   const router = useRouter()
 
   const extractToken = (input: string): string | null => {
@@ -48,7 +51,8 @@ export function JoinSection() {
   const handleJoin = () => {
     const token = extractToken(inviteInput)
     if (!token) {
-      toast.error("有効な招待リンクまたはコードを入力してください")
+      setInviteError("招待リンクまたはコードを確認してください。招待した人から届いた内容を、そのまま貼り付けてください。")
+      inviteInputRef.current?.focus()
       return
     }
 
@@ -68,6 +72,8 @@ export function JoinSection() {
 
   const handleDialogChange = (open: boolean) => {
     setIsOpen(open)
+    setIsProcessing(false)
+    setInviteError(null)
     if (!open) {
       stopCamera()
       setInviteInput("")
@@ -107,7 +113,10 @@ export function JoinSection() {
                     variant="secondary"
                     size="sm"
                     className="absolute top-2 right-2"
-                    onClick={stopCamera}
+                    onClick={() => {
+                      stopCamera()
+                      requestAnimationFrame(() => scanButtonRef.current?.focus())
+                    }}
                     aria-label="カメラを停止"
                   >
                     <X className="h-4 w-4" />
@@ -121,6 +130,7 @@ export function JoinSection() {
                 </div>
               ) : (
                 <Button
+                  ref={scanButtonRef}
                   variant="outline"
                   className="w-full h-24 flex-col gap-2"
                   onClick={startCamera}
@@ -146,11 +156,20 @@ export function JoinSection() {
                   <span className="text-sm font-medium">招待リンク・コードを入力</span>
                 </div>
                 <Input aria-label="招待リンクまたはコード"
+                  ref={inviteInputRef}
+                  aria-invalid={Boolean(inviteError)}
+                  aria-describedby={inviteError ? inviteErrorId : undefined}
                   placeholder="https://... または招待コード"
                   value={inviteInput}
-                  onChange={(e) => setInviteInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+                  onChange={(e) => { setInviteInput(e.target.value); setInviteError(null) }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                      e.preventDefault()
+                      handleJoin()
+                    }
+                  }}
                 />
+                {inviteError && <p id={inviteErrorId} role="alert" className="text-sm text-destructive">{inviteError}</p>}
                 <Button
                   className="w-full"
                   onClick={handleJoin}

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import type { SoloSession, SoloOrder } from "@/lib/types/solo"
 import { orderTotal } from "@/lib/utils/money"
+import { applySoloOrderUpdate, type SoloOrderChanges } from "@/lib/utils/solo-order"
 
 const STORAGE_PREFIX = "solo-session-"
 const MEMO_PREFIX = "solo-memo-"
@@ -75,8 +76,8 @@ export function useSoloSession(sessionId: string) {
   const addOrder = useCallback((order: Omit<SoloOrder, "id" | "lineTotal" | "createdAt">) => change(latest => ({
     ...latest, orders: [...latest.orders, { ...order, id: crypto.randomUUID(), lineTotal: orderTotal(order.unitPrice, order.quantity), createdAt: Date.now() }],
   })), [change])
-  const updateOrder = useCallback((id: string, updates: Partial<Omit<SoloOrder, "id" | "lineTotal" | "createdAt">>) => change(latest => ({
-    ...latest, orders: latest.orders.map(order => { if (order.id !== id) return order; const next = { ...order, ...updates }; return { ...next, lineTotal: orderTotal(next.unitPrice, next.quantity) } }),
+  const updateOrder = useCallback((id: string, updates: SoloOrderChanges, expected: SoloOrder) => change(latest => ({
+    ...latest, orders: applySoloOrderUpdate(latest.orders, id, updates, expected),
   })), [change])
   const deleteOrder = useCallback((id: string) => change(latest => ({ ...latest, orders: latest.orders.filter(order => order.id !== id) })), [change])
   const clearAllOrders = useCallback(() => change(latest => ({ ...latest, orders: [] })), [change])

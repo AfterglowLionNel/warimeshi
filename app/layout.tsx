@@ -2,21 +2,13 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { headers } from "next/headers"
 import Script from "next/script"
-import { Zen_Kaku_Gothic_New, Inter } from "next/font/google"
+import { Inter } from "next/font/google"
 import { AnalyticsConsent } from "@/components/layout/analytics-consent"
 import { SiteFooter } from "@/components/layout/site-footer"
 import { SITE_URL } from "@/lib/site"
 import { Toaster } from "@/components/ui/sonner"
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar"
 import "./globals.css"
-
-const zenKakuGothicNew = Zen_Kaku_Gothic_New({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-zen-kaku",
-  display: "swap",
-  preload: false,
-})
 
 const inter = Inter({
   subsets: ["latin"],
@@ -124,7 +116,7 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="ja" className={`${zenKakuGothicNew.variable} ${inter.variable}`}>
+    <html lang="ja" className={inter.variable}>
       <body className="font-sans antialiased">
         <script
           suppressHydrationWarning

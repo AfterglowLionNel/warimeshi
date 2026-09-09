@@ -7,14 +7,15 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Minus, Plus, Copy, Check, Sparkles, Radio, X, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
+import { CALC_AMOUNT_MAX, CALC_PERSON_MIN, CALC_PERSON_MAX } from "@/lib/utils/calc-input"
 import {
   useFunAdjustmentRoulette,
   type RouletteResult,
 } from "@/components/group/use-fun-adjustment-roulette"
 
-const PERSON_MIN = 1
-const PERSON_MAX = 30
-const AMOUNT_MAX = 99_999_999
+const PERSON_MIN = CALC_PERSON_MIN
+const PERSON_MAX = CALC_PERSON_MAX
+const AMOUNT_MAX = CALC_AMOUNT_MAX
 
 type SplitMode = "equal" | "weighted"
 type WeightTier = "less" | "normal" | "more"
@@ -104,9 +105,9 @@ function makePerson(): Person {
   return { id: `p-${Date.now()}-${_personIdSeq}`, name: "" }
 }
 
-export function SplitCalculator() {
-  const [amount, setAmount] = useState("")
-  const [persons, setPersons] = useState<Person[]>(() => [makePerson(), makePerson()])
+export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: { initialAmount?: string; initialPersonCount?: number }) {
+  const [amount, setAmount] = useState(initialAmount)
+  const [persons, setPersons] = useState<Person[]>(() => Array.from({ length: clampPersonCount(initialPersonCount) }, makePerson))
   const [showNamesEditor, setShowNamesEditor] = useState(false)
   const [splitMode, setSplitMode] = useState<SplitMode>("equal")
   const [weights, setWeights] = useState<Record<string, WeightTier>>({})

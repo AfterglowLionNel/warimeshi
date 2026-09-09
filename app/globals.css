@@ -7,17 +7,17 @@
 :root {
   /* shadcn 互換トークン (新パレットへマップ) */
   --background: #FFFBF5;
-  --foreground: #1A1A1A;
+  --foreground: #303238;
   --card: #FFFFFF;
-  --card-foreground: #1A1A1A;
+  --card-foreground: #303238;
   --popover: #FFFFFF;
-  --popover-foreground: #1A1A1A;
+  --popover-foreground: #303238;
   --primary: #BE500D;
   --primary-foreground: #FFFFFF;
   --secondary: #FFF0DB;
-  --secondary-foreground: #1A1A1A;
+  --secondary-foreground: #303238;
   --muted: #FFF0DB;
-  --muted-foreground: #52524E;
+  --muted-foreground: #56595D;
   --accent: #FFF0DB;
   --accent-foreground: #8F3708;
   --destructive: #B23A2E;
@@ -32,11 +32,11 @@
   --chart-5: #B8843D;
   --radius: 0.75rem;
   --sidebar: #FFFBF5;
-  --sidebar-foreground: #1A1A1A;
+  --sidebar-foreground: #303238;
   --sidebar-primary: #BE500D;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #FFF0DB;
-  --sidebar-accent-foreground: #1A1A1A;
+  --sidebar-accent-foreground: #303238;
   --sidebar-border: #E9D8C7;
   --sidebar-ring: #BE500D;
 
@@ -46,10 +46,10 @@
   --wm-card: #FFFFFF;
   --wm-line: #E9D8C7;
   --wm-line-strong: #DCC2A9;
-  --wm-ink: #1A1A1A;
-  --wm-ink-2: #52524E;
-  --wm-ink-3: #68655F;
-  --wm-ink-4: #6F6B63;
+  --wm-ink: #303238;
+  --wm-ink-2: #56595D;
+  --wm-ink-3: #676A6E;
+  --wm-ink-4: #6C6F73;
   --wm-brand: #F97316;
   --wm-brand-hover: #FB8A36;
   --wm-brand-ink: #2D1606;
@@ -99,7 +99,7 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-zen-kaku), "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+  --font-sans: "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif;
   --font-mono: var(--font-inter), "SF Pro Text", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -146,7 +146,7 @@
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "palt";
+    font-feature-settings: normal;
   }
 }
 

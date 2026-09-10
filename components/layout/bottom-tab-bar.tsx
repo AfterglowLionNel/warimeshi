@@ -40,7 +40,7 @@ export function BottomTabBar() {
                 className="flex flex-col items-center gap-0.5 py-1.5 text-[12px] font-semibold tracking-[.04em] transition-colors"
                 style={{ color: active ? "var(--wm-accent)" : "var(--wm-ink-3)" }}
               >
-                <tab.icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
+                <tab.icon aria-hidden="true" className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
                 <span>{tab.label}</span>
               </Link>
             </li>

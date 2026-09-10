@@ -1,9 +1,10 @@
 import { publicMetadata } from "@/lib/site"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ChevronDown } from "lucide-react"
 import { SplitCalculator } from "@/components/calc/split-calculator"
 import { FaqSection } from "@/components/landing/faq-section"
 import { readCalculatorInput } from "@/lib/utils/calc-input"
+import styles from "@/components/calc/calculator.module.css"
 
 export const metadata = publicMetadata("/calc", "金額と人数で割り勘計算", "合計金額と人数から1人あたりの支払いを計算。1円単位の端数配分、多め・少なめの調整、結果のコピーに対応します。ログイン不要。")
 
@@ -18,38 +19,38 @@ const CALC_FAQ_ITEMS = [
 export default async function CalcPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const initial = readCalculatorInput(await searchParams)
   return (
-    <main className="min-h-screen bg-background">
-      <div className="mx-auto w-full max-w-md px-4 pt-5">
-        <div className="flex items-center gap-2">
+    <main className="bg-background">
+      <div className={styles.page}>
+        <div className={styles.header}>
           <Link
             href="/"
-            aria-label="戻る"
-            className="-ml-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-foreground hover:bg-[var(--wm-surface)]"
+            aria-label="トップに戻る"
+            className={styles.back}
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </Link>
           <div className="flex-1">
-            <div className="text-[12px] text-[var(--wm-ink-3)]">かんたん計算 · ログイン不要</div>
-            <h1 className="mt-0.5 text-[18px] font-semibold leading-tight">割り勘計算機</h1>
+            <h1 className={styles.title}>割り勘計算機</h1>
           </div>
         </div>
 
-        <p className="mt-4 rounded-[12px] bg-[var(--wm-surface)] p-3 text-[12px] leading-relaxed text-[var(--wm-ink-2)]">
-          合計金額と人数を入力して、誰がいくら払うかを確認できます。
+        <p className={styles.intro}>
+          金額と人数を入れると、すぐに計算できます。
         </p>
 
-        <div className="mt-4">
+        <div>
           {initial.error && <p role="alert" className="mb-4 text-sm leading-relaxed text-destructive">{initial.error}</p>}
           <SplitCalculator key={`${initial.amount}:${initial.personCount}`} initialAmount={initial.amount} initialPersonCount={initial.personCount} />
         </div>
-      </div>
-
-      <div className="mt-10">
-        <FaqSection
-          heading="割り勘計算機 よくある質問"
-          items={[...CALC_FAQ_ITEMS]}
-          jsonLdId="calc-faq-heading"
-        />
+        <details className={styles.help}>
+          <summary>使い方・よくある質問<ChevronDown aria-hidden="true" size={18} /></summary>
+          <FaqSection
+            heading="割り勘計算機 よくある質問"
+            items={[...CALC_FAQ_ITEMS]}
+            jsonLdId="calc-faq-heading"
+            className={styles.helpContent}
+          />
+        </details>
       </div>
     </main>
   )

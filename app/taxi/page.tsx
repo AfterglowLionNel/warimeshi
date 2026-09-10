@@ -39,6 +39,41 @@ export default function TaxiPage() {
         <div className="mt-4">
           <TaxiCalculator />
         </div>
+
+        <section aria-labelledby="taxi-example-heading" className="mt-10 text-base leading-relaxed text-muted-foreground">
+          <h2 id="taxi-example-heading" className="text-lg font-semibold text-foreground">
+            2人が別々の場所で降りる場合を計算します
+          </h2>
+          <p className="mt-3">
+            同じ場所から2人で乗り、2km先で1人が降り、残った1人がさらに3km乗ったとします。
+            最後のメーター金額が3,200円なら、この計算方法では次の負担になります。
+          </p>
+          <dl className="mt-4 divide-y divide-border border-y border-border text-foreground">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+              <dt>先に降りる人</dt>
+              <dd className="wm-num font-semibold">640円</dd>
+            </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+              <dt>最後まで乗る人</dt>
+              <dd className="wm-num font-semibold">2,560円</dd>
+            </div>
+          </dl>
+          <ol className="mt-4 list-decimal space-y-2 pl-5">
+            <li>最初の2km分は1,280円です。2人で分けると、1人640円になります。</li>
+            <li>残りの3km分は1,920円です。最後まで乗る人は640円を足して、2,560円を払います。</li>
+          </ol>
+          <p className="mt-4">
+            試すときは「区間別」→「メーター金額から」を選び、メーター総額に3,200円を入力します。
+            全員で均等に頭割りする固定額は0円にしてください。
+          </p>
+          <p className="mt-3">
+            1区間目は2km・降りる人1人を入力し、「次の降車地を追加」で2区間目を3km・降りる人1人にします。
+          </p>
+          <p className="mt-3 text-sm">
+            最後のメーター金額が分かってから、総額を区間の距離に比例させて分ける例です。
+            各区間の実際のメーター増分とは異なる場合があります。
+          </p>
+        </section>
       </div>
 
       <div className="mt-10">

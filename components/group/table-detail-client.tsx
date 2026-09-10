@@ -1,5 +1,7 @@
 ﻿"use client"
 
+import workspaceStyles from "./group-workspace.module.css"
+
 import type React from "react"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -998,21 +1000,21 @@ export function TableDetailClient({
   return (
     <main className="min-h-screen bg-background pb-4">
       {syncError && <div role="alert" className="mx-auto flex max-w-lg flex-wrap items-center gap-3 border p-3 text-sm"><p>最新の注文・参加者を取得できません。表示は最後に読み込んだ内容です。</p><Button onClick={fetchUpdates} variant="outline">再試行</Button></div>}
-      <header className="sticky top-0 z-10 border-b border-[var(--wm-line)] bg-background/85 backdrop-blur-md">
-        <div className="container mx-auto px-4 py-3.5">
+      <header className="border-b border-[var(--wm-line)] bg-background">
+        <div className="mx-auto max-w-3xl px-4 py-3.5">
           <Link
             href="/group"
-            className="inline-flex items-center gap-1.5 text-[12px] text-[var(--wm-ink-3)] transition-colors hover:text-foreground"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm text-[var(--wm-ink-2)] transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             グループ一覧
           </Link>
-          <div className="mt-2 flex items-start justify-between gap-3">
+          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="break-words text-[18px] font-bold tracking-tight [overflow-wrap:anywhere]">{table.name}</h1>
+                <h1 className="break-words text-xl font-semibold [overflow-wrap:anywhere]">{table.name}</h1>
               </div>
-              <div className="mt-0.5 flex items-center gap-3 text-[11px] text-[var(--wm-ink-3)]">
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-[var(--wm-ink-2)]">
                 <span className="flex items-center gap-1">
                   <Calendar className="h-3 w-3" />
                   {new Date(table.event_date).toLocaleDateString("ja-JP")}
@@ -1033,23 +1035,29 @@ export function TableDetailClient({
               <button
                 type="button"
                 onClick={() => setInviteOpen(true)}
-                aria-label="共有"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] transition hover:bg-[var(--wm-surface)]"
+                aria-label="参加者を招待する"
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 justify-center rounded-[10px] border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] transition hover:bg-[var(--wm-surface)]"
               >
-                <Share2 className="h-4 w-4" />
+                <Share2 aria-hidden="true" className="h-4 w-4" /><span className="text-sm font-semibold">招待</span>
               </button>
               <Button asChild variant="outline" size="sm" className="bg-card">
                 <Link href={`/group/table/${table.invite_token}/taxi`}>
                   <Car className="mr-1 h-4 w-4" />
-                  代行
+                  タクシー・代行
                 </Link>
               </Button>
             </div>
           </div>
+
         </div>
       </header>
+      <div className="sticky top-0 z-20 border-b border-border bg-background px-4 py-2"><div className="mx-auto max-w-2xl">          <div className={workspaceStyles.viewSwitch} role="group" aria-label="会計の表示切替">
+            <button type="button" aria-pressed={view === "orders"} onClick={() => goToView("orders")}>注文</button>
+            <button type="button" aria-pressed={view === "checkout"} onClick={() => goToView("checkout")}>割り勘・支払い</button>
+          </div></div></div>
 
-      <div className="mx-auto w-full max-w-md px-4 pb-4 pt-3 space-y-4">
+
+      <div className="mx-auto w-full max-w-2xl px-4 pb-4 pt-4 space-y-4">
         {/* 黒地の合計カード (デザイン: Group の合計 + 1人あたり + メンバー別進捗バー) */}
         <div
           className="rounded-2xl p-5"
@@ -1057,13 +1065,13 @@ export function TableDetailClient({
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計</div>
+              <div className="text-sm font-medium opacity-90">合計</div>
               <div className="wm-num mt-1 text-[30px] font-bold leading-none tracking-tight">
                 ¥{totals.totalAmount.toLocaleString()}
               </div>
             </div>
             <div className="text-right">
-              <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">均等割りの目安</div>
+              <div className="text-sm font-medium opacity-90">均等割りの目安</div>
               <div className="wm-num mt-1 text-[22px] font-bold">
                 ¥{equalShareMin.toLocaleString()}
                 {equalShareMax !== equalShareMin && <span className="text-sm">〜¥{equalShareMax.toLocaleString()}</span>}
@@ -1092,7 +1100,7 @@ export function TableDetailClient({
               aria-hidden="true"
             />
           )}
-          <div className="mt-2.5 flex items-center justify-between text-[11px] opacity-70">
+          <div className="mt-2.5 flex items-center justify-between text-sm opacity-90">
             <span>注文 {orders.length} 件</span>
             <span className="inline-flex items-center gap-1">
               <Radio className="h-3 w-3" />
@@ -1889,7 +1897,7 @@ export function TableDetailClient({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[10.5px] font-bold tracking-[.12em] opacity-60">NEXT STEP</div>
+              <div className="text-sm font-medium opacity-90">注文がそろったら</div>
               <div className="mt-1 text-[18px] font-bold leading-tight">お会計に進む</div>
               <div className="mt-0.5 text-[11.5px] opacity-70">割り勘・支払い設定の画面</div>
             </div>
@@ -1903,7 +1911,7 @@ export function TableDetailClient({
             <span>{members.length}人で割り勘</span>
           </div>
           {orders.length === 0 && (
-            <div className="mt-2 text-[11px] opacity-70">注文を1件以上追加すると進めます</div>
+            <div className="mt-2 text-sm opacity-90">注文を1件以上追加すると進めます</div>
           )}
         </button>
         </>)}
@@ -1924,25 +1932,11 @@ export function TableDetailClient({
             <CardTitle className="text-base">割り勘</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {!settingsLoaded && <p role="status" className="text-sm">保存した会計の設定を読み込んでいます。</p>}
+            <fieldset disabled={!settingsLoaded || isCalculating} className="min-w-0 space-y-4">
             <div className="space-y-2">
-              <Label className="text-base font-semibold">会計する人（レジで払う人）</Label>
-              <Select value={payerId} onValueChange={setPayerId}>
-                <SelectTrigger aria-label="会計する人（レジで払う人）" className="h-11 text-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {members.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.display_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">割り方</Label>
-              <div className="flex gap-2">
+              <p className="text-base font-semibold">割り方</p>
+              <div className={workspaceStyles.splitModes}>
                 <button
                   type="button"
                   onClick={() => setSplitMode("equal")}
@@ -1970,6 +1964,23 @@ export function TableDetailClient({
               </div>
             </div>
 
+
+            <div className="space-y-2">
+              <Label className="text-base font-semibold">会計する人（レジで払う人）</Label>
+              <Select value={payerId} onValueChange={setPayerId}>
+                <SelectTrigger aria-label="会計する人（レジで払う人）" className="h-11 text-base">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {members.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.display_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             {splitMode === "weighted" && (
               <div className="space-y-2">
                 {members.map((m) => {
@@ -1983,14 +1994,14 @@ export function TableDetailClient({
                       style={{ backgroundColor: memberColorMap[m.id] || undefined }}
                     >
                       <span className="min-w-0 break-words text-sm font-medium [overflow-wrap:anywhere]">{m.display_name}</span>
-                      <div className="flex gap-1 flex-shrink-0">
+                      <div className="flex w-full gap-2 sm:w-auto">
                         {(["less", "normal", "more"] as const).map((tier) => (
                           <button
                             key={tier}
                             type="button"
                             onClick={() => setMemberWeights((prev) => ({ ...prev, [m.id]: tier }))}
                             aria-pressed={w === tier}
-                            className={`px-2.5 py-1.5 text-xs rounded border transition-colors ${
+                            className={`min-h-11 flex-1 px-3 py-2 text-sm rounded border transition-colors ${
                               w === tier
                                 ? tier === "more" ? "bg-orange-100 border-orange-400 text-orange-700 font-bold"
                                   : tier === "less" ? "bg-blue-100 border-blue-400 text-blue-700 font-bold"
@@ -2235,6 +2246,7 @@ export function TableDetailClient({
                 </div>
               )}
             </div>
+            </fieldset>
           </CardContent>
         </Card>
 

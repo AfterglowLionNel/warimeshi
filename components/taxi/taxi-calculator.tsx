@@ -1,5 +1,7 @@
 "use client"
 
+import styles from "./taxi-workspace.module.css"
+
 import { calculateTaxi, isTaxiYenText, taxiCalculationSchema } from "@/lib/utils/taxi-calculation"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { CalculationMode, FareSettings, Modifier, Segment, SegmentInputMode, VehicleType } from "@/lib/types/taxi"
@@ -105,7 +107,7 @@ function PersonStepper({
       </button>
       <div className="flex min-w-[64px] items-center justify-center border-x border-[var(--wm-line)] px-3">
         <span className="wm-num text-[20px] font-bold tabular-nums leading-none">{value}</span>
-        <span className="ml-0.5 text-[12px] text-[var(--wm-ink-3)]">人</span>
+        <span className="ml-0.5 text-sm text-[var(--wm-ink-3)]">人</span>
       </div>
       <button
         type="button"
@@ -136,14 +138,14 @@ export function TaxiCalculator({
 
   const [modifiers, setModifiers] = useState<Modifier[]>([])
   const [nightSurcharge, setNightSurcharge] = useState(false)
-  const [mode, setMode] = useState<CalculationMode>("total")
+  const [mode, setMode] = useState<CalculationMode>("segments")
   const [totalAmount, setTotalAmount] = useState("")
   const [totalPersonCount, setTotalPersonCount] = useState(2)
   const [sameDistance, setSameDistance] = useState("")
   const [samePersonCount, setSamePersonCount] = useState(2)
   const [segments, setSegments] = useState<Segment[]>([{ id: "1", name: "", distanceKm: 0, dropCount: 1 }])
   const [startName, setStartName] = useState("")
-  const [showSegmentHint, setShowSegmentHint] = useState(true)
+  const [showSegmentHint, setShowSegmentHint] = useState(false)
   // 区間別の入力方式: 主はメーター金額入力 (fare)、副は料金設定計算 (distance)
   const [segmentInputMode, setSegmentInputMode] = useState<SegmentInputMode>("fare")
   const [segmentMeterFare, setSegmentMeterFare] = useState("")
@@ -152,6 +154,7 @@ export function TaxiCalculator({
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [recordReady, setRecordReady] = useState(!tableId)
+  const [recordLoading, setRecordLoading] = useState(Boolean(tableId))
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [showLongDistanceSettings, setShowLongDistanceSettings] = useState(false)
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
@@ -190,6 +193,7 @@ export function TaxiCalculator({
   const fetchLatestRecord = useCallback(async () => {
     if (!tableId) return
     setSaveError(null)
+    setRecordLoading(true)
     try {
       const res = await fetch(`/api/taxi-records?tableId=${tableId}`, { signal: AbortSignal.timeout(15000) })
       if (!res.ok) throw new Error("保存した計算を読み込めません")
@@ -197,6 +201,7 @@ export function TaxiCalculator({
       if (json.data) applyRecord(json.data)
       setRecordReady(true)
     } catch { setSaveError("保存した計算を読み込めません。通信を確認して再試行してください。") }
+    finally { setRecordLoading(false) }
   }, [tableId, applyRecord])
 
   useEffect(() => { void fetchLatestRecord() }, [fetchLatestRecord])
@@ -315,53 +320,26 @@ export function TaxiCalculator({
   if (tableId && !recordReady) return <div className="space-y-3"><p role={saveError ? "alert" : "status"}>{saveError || "保存した計算を読み込み中…"}</p>{saveError && <Button onClick={fetchLatestRecord}>再試行</Button>}</div>
 
   return (
-    <div className="space-y-3">
-      {tableId && <div className="space-y-3 rounded-xl border bg-card p-4"><p className="text-sm">{readOnly ? "アーカイブ済みのため保存内容を閲覧しています。計算を変更しても共有内容には保存されません。" : "入力を変更したら「この計算を共有」でグループに保存します。"}</p><div className="flex flex-wrap gap-2"><Button onClick={saveTaxi} disabled={!results || isSaving || readOnly}>{isSaving ? "保存中…" : "この計算を共有"}</Button><Button variant="outline" onClick={fetchLatestRecord} disabled={isSaving}>保存済みを読み込む（入力を置換）</Button></div>{saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}</div>}
-      {/* モードタブ */}
-      <div className="wm-tabs">
-        <button
-          type="button"
-          className={`wm-tab ${mode === "total" ? "is-active" : ""}`}
-          onClick={() => setMode("total")}
-          aria-pressed={mode === "total"}
-        >
-          金額
-        </button>
-        <button
-          type="button"
-          className={`wm-tab ${mode === "same" ? "is-active" : ""}`}
-          onClick={() => setMode("same")}
-          aria-pressed={mode === "same"}
-        >
-          距離
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("segments")}
-          aria-pressed={mode === "segments"}
-          className={`relative flex-1 rounded-[9px] px-2.5 py-2 text-[13px] font-bold transition ${
-            mode === "segments"
-              ? "bg-[var(--wm-accent)] text-white shadow-[var(--wm-shadow-1)]"
-              : "border border-[var(--wm-accent)]/40 bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)] hover:bg-[var(--wm-accent-soft)]/80"
-          }`}
-        >
-          <span className="whitespace-nowrap">区間別</span>
-        </button>
+    <div className={styles.calculator}>
+      {tableId && <div className={styles.recordTools}>
+        <p>{recordLoading ? "保存した計算を読み込んでいます。" : readOnly ? "保存済みの計算を閲覧しています。アーカイブ済みの会計は更新できません。" : "グループへの保存は、結果の下にある「この計算を共有」から行います。"}</p>
+        <AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={isSaving || recordLoading}>保存済みを読み込む</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>保存済みの計算で置き換えますか？</AlertDialogTitle><AlertDialogDescription>この画面で変更した入力は、グループに保存してある内容へ置き換わります。</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>入力を続ける</AlertDialogCancel><AlertDialogAction onClick={() => void fetchLatestRecord()}>保存済みを読み込む</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+        {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+      </div>}
+      <fieldset disabled={recordLoading} className="min-w-0 space-y-4">
+      <div className={styles.modes} role="group" aria-label="乗り方に合わせて計算方法を選ぶ">
+        {([['segments','途中で降りる'],['total','同じ場所で降りる'],['same','距離で概算']] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
       </div>
-      {mode !== "segments" && (
-        <p className="-mt-1 px-1 text-[11px] leading-relaxed text-[var(--wm-ink-3)]">
-          途中で降りる人がいる場合は、<strong className="text-[var(--wm-accent-pressed)]">区間別</strong>で計算できます。メーターの総額を入力すると、区間の距離と乗っていた人数に応じて料金を分けます。
-        </p>
-      )}
+      <p className={styles.modeDescription}>{mode === "segments" ? "同じ場所から乗り、降りる場所が違うとき。メーター総額と区間の距離で分けます。" : mode === "total" ? "全員が同じ場所で降りるとき。メーター金額を人数で分けます。" : "距離と料金設定から目安を計算します。実際の支払いにはメーター金額を使ってください。"}</p>
 
       {/* メイン入力カード */}
       {mode === "total" && (
         <div className="wm-card p-4 space-y-4">
           <div>
-            <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
+            <Label htmlFor={`${fieldId}-${mode}-fare`} className="text-base font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
             <div className="relative mt-1.5">
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
-              <Input aria-label="合計金額（円）"
+              <Input id={`${fieldId}-total-fare`} name="total-fare" autoComplete="off" aria-label="合計金額（円）"
                 type="text"
                 inputMode="numeric"
                 aria-invalid={totalAmountInvalid}
@@ -372,12 +350,12 @@ export function TaxiCalculator({
                 onChange={(e) => setTotalAmount(e.target.value)}
               />
             </div>
-            <p id={`${fieldId}-total-help`} role={totalAmountInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${totalAmountInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
+            <p id={`${fieldId}-total-help`} role={totalAmountInvalid ? "alert" : undefined} className={`mt-1.5 text-sm ${totalAmountInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
               0〜100,000,000円の整数で入力してください。
             </p>
           </div>
           <div className="flex items-center justify-between">
-            <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">人数</Label>
+            <Label className="text-base font-semibold text-[var(--wm-ink-2)]">人数</Label>
             <PersonStepper value={totalPersonCount} onChange={setTotalPersonCount} />
           </div>
         </div>
@@ -386,7 +364,7 @@ export function TaxiCalculator({
       {mode === "same" && (
         <div className="wm-card p-4 space-y-4">
           <div>
-            <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">距離 (km)</Label>
+            <Label className="text-base font-semibold text-[var(--wm-ink-2)]">距離 (km)</Label>
             <Input aria-label="乗車距離（km）"
               type="number"
               step="0.1"
@@ -399,7 +377,7 @@ export function TaxiCalculator({
             />
           </div>
           <div className="flex items-center justify-between">
-            <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">人数</Label>
+            <Label className="text-base font-semibold text-[var(--wm-ink-2)]">人数</Label>
             <PersonStepper value={samePersonCount} onChange={setSamePersonCount} />
           </div>
         </div>
@@ -429,7 +407,7 @@ export function TaxiCalculator({
 
           {/* 使い方ヒント */}
           {showSegmentHint && (
-            <div className="rounded-[12px] bg-[var(--wm-accent-soft)] p-3 text-[12px] leading-relaxed text-[var(--wm-accent-pressed)]">
+            <div className="rounded-[12px] bg-[var(--wm-accent-soft)] p-3 text-sm leading-relaxed text-[var(--wm-accent-pressed)]">
               <div className="flex items-start gap-2">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="flex-1 space-y-1.5">
@@ -440,7 +418,7 @@ export function TaxiCalculator({
                         降りる時にメーターに出た合計金額と、各区間のだいたいの距離を入れてください。
                         距離比 × 区間ごとの乗車人数で1人あたりを自動で按分します。料金設定の入力は不要です。
                       </div>
-                      <div className="mt-1.5 rounded-[8px] bg-white/60 p-2 text-[11px] text-[var(--wm-ink-2)]">
+                      <div className="mt-1.5 rounded-[8px] bg-white/60 p-2 text-sm text-[var(--wm-ink-2)]">
                         例: メーター ¥3,200 / 居酒屋 → <span className="font-semibold">たかしの家 (2km)</span> → <span className="font-semibold">ゆうきのアパート (3km)</span>
                       </div>
                     </>
@@ -450,7 +428,7 @@ export function TaxiCalculator({
                         出発地点を入力して、降りる順に「次の停留所」と「そこまでの距離」を追加します。
                         距離と料金設定 (初乗り・加算単価) から運賃を推定して按分します。
                       </div>
-                      <div className="mt-1.5 rounded-[8px] bg-white/60 p-2 text-[11px] text-[var(--wm-ink-2)]">
+                      <div className="mt-1.5 rounded-[8px] bg-white/60 p-2 text-sm text-[var(--wm-ink-2)]">
                         例: 居酒屋 → <span className="font-semibold">たかしの家 (2km)</span> → <span className="font-semibold">ゆうきのアパート (3km)</span>
                       </div>
                     </>
@@ -472,10 +450,10 @@ export function TaxiCalculator({
           {segmentInputMode === "fare" && (
             <div className="space-y-2.5 rounded-[14px] border border-[var(--wm-line)] bg-card p-3">
               <div>
-                <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
+                <Label htmlFor={`${fieldId}-${mode}-fare`} className="text-base font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
-                  <Input aria-label="メーター総額（円）"
+                  <Input id={`${fieldId}-segments-fare`} name="segment-fare" autoComplete="off" aria-label="メーター総額（円）"
                     type="text"
                     inputMode="numeric"
                     aria-invalid={segmentMeterFareInvalid}
@@ -486,12 +464,12 @@ export function TaxiCalculator({
                     onChange={(e) => setSegmentMeterFare(e.target.value)}
                   />
                 </div>
-                <p id={`${fieldId}-meter-help`} role={segmentMeterFareInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${segmentMeterFareInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
+                <p id={`${fieldId}-meter-help`} role={segmentMeterFareInvalid ? "alert" : undefined} className={`mt-1.5 text-sm ${segmentMeterFareInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
                   0〜100,000,000円の整数で入力してください。
                 </p>
               </div>
-              <div>
-                <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">
+              <details className={styles.optional}><summary>高速料金など{segmentEqualSurchargeInvalid ? "：入力を確認してください" : segmentEqualSurcharge ? `：¥${Number(segmentEqualSurcharge).toLocaleString()}` : "を追加する"}</summary>
+                <Label className="text-base font-semibold text-[var(--wm-ink-3)]">
                   全員で均等に頭割りする固定額 <span className="font-normal">(任意・高速料金など)</span>
                 </Label>
                 <div className="relative mt-1.5">
@@ -507,16 +485,17 @@ export function TaxiCalculator({
                     onChange={(e) => setSegmentEqualSurcharge(e.target.value)}
                   />
                 </div>
-                <p id={`${fieldId}-surcharge-help`} role={segmentEqualSurchargeInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${segmentEqualSurchargeInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
+                <p id={`${fieldId}-surcharge-help`} role={segmentEqualSurchargeInvalid ? "alert" : undefined} className={`mt-1.5 text-sm ${segmentEqualSurchargeInvalid ? "text-destructive" : "text-[var(--wm-ink-3)]"}`}>
                   追加する場合は0〜100,000,000円の整数で入力してください。
                 </p>
-                <p className="mt-1 text-[10.5px] text-[var(--wm-ink-3)]">
+                <p className="mt-1 text-sm text-[var(--wm-ink-3)]">
                   入れた額はメーター金額に加算され、距離按分とは別に乗車人数で頭割りされます。
                 </p>
-              </div>
+              </details>
             </div>
           )}
 
+          <details className={styles.optional}><summary>{startName ? `出発地：${startName}` : "出発地の名前を入力する（任意）"}</summary>
           {/* 出発地点 */}
           <div className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] bg-[var(--wm-surface)]/40 p-3">
             <div className="flex items-center gap-2">
@@ -527,16 +506,18 @@ export function TaxiCalculator({
                 <MapPin className="h-3.5 w-3.5" />
               </span>
               <div className="flex-1">
-                <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">出発地点</Label>
+                <Label className="text-base font-semibold text-[var(--wm-ink-3)]">出発地点</Label>
                 <Input aria-label="出発地（任意）"
                   placeholder="例: 居酒屋・駅前 (任意)"
-                  className="h-9 border-0 bg-transparent px-0 text-[13.5px] focus-visible:ring-0"
+                  className="h-9 border-0 bg-transparent px-0 text-sm focus-visible:ring-0"
                   value={startName}
                   onChange={(e) => setStartName(e.target.value)}
                 />
               </div>
             </div>
           </div>
+
+          </details>
 
           <div className="space-y-0">
             {segments.map((seg, index) => {
@@ -552,7 +533,7 @@ export function TaxiCalculator({
                   {/* コネクタ: 前の地点 → この降車地までの距離 */}
                   <div className="relative my-2 ml-3 flex items-center gap-2 pl-3 border-l-2 border-dashed border-[var(--wm-line-strong)] py-1">
                     <ArrowDown className="h-3.5 w-3.5 shrink-0 text-[var(--wm-ink-3)]" />
-                    <Label className="text-[11px] font-medium text-[var(--wm-ink-3)] shrink-0">
+                    <Label className="text-base font-medium text-[var(--wm-ink-3)] shrink-0">
                       <span className="truncate">{prevName}</span>
                       <span className="mx-1">→</span>
                       <span>距離</span>
@@ -570,7 +551,7 @@ export function TaxiCalculator({
                           updateSegment(seg.id, { distanceKm: e.target.value === "" ? 0 : Number.parseFloat(e.target.value) })
                         }
                       />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[var(--wm-ink-3)]">km</span>
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--wm-ink-3)]">km</span>
                     </div>
                   </div>
 
@@ -578,16 +559,16 @@ export function TaxiCalculator({
                   <div className="rounded-[14px] border border-[var(--wm-line)] bg-card p-3 space-y-2.5">
                     <div className="flex items-center gap-2">
                       <span
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
                         style={{ background: isLast ? "var(--wm-accent)" : "var(--wm-ink-3)" }}
                       >
                         {index + 1}
                       </span>
                       <div className="flex-1">
-                        <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">{stopLabel}</Label>
+                        <Label className="text-base font-semibold text-[var(--wm-ink-3)]">{stopLabel}</Label>
                         <Input aria-label={`${index + 1}番目の降車地・名前（任意）`}
                           placeholder={namePlaceholder}
-                          className="h-9 border-0 bg-transparent px-0 text-[13.5px] focus-visible:ring-0"
+                          className="h-9 border-0 bg-transparent px-0 text-sm focus-visible:ring-0"
                           value={seg.name}
                           onChange={(e) => updateSegment(seg.id, { name: e.target.value })}
                         />
@@ -603,7 +584,7 @@ export function TaxiCalculator({
                       </button>
                     </div>
                     <div className="flex items-center justify-between">
-                      <Label className="text-[11px] text-[var(--wm-ink-3)]">ここで降りる人数</Label>
+                      <Label className="text-base text-[var(--wm-ink-3)]">ここで降りる人数</Label>
                       <PersonStepper
                         value={Math.max(1, seg.dropCount || 1)}
                         onChange={(n) => updateSegment(seg.id, { dropCount: clampPersonCount(n) })}
@@ -625,7 +606,7 @@ export function TaxiCalculator({
             <button
               type="button"
               onClick={() => setShowSegmentHint(true)}
-              className="flex w-full items-center justify-center gap-1 text-[11px] text-[var(--wm-ink-3)] hover:text-[var(--wm-ink-2)]"
+              className="flex w-full items-center justify-center gap-1 text-sm text-[var(--wm-ink-3)] hover:text-[var(--wm-ink-2)]"
             >
               <Info className="h-3 w-3" />
               使い方を表示
@@ -644,7 +625,7 @@ export function TaxiCalculator({
           >
             <div className="flex flex-col gap-4 min-[640px]:flex-row min-[640px]:items-start min-[640px]:justify-between">
               <div className="min-w-0 shrink-0">
-                <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">
+                <div className="text-sm font-semibold tracking-[.1em] opacity-60">
                   {results.mode === "total"
                     ? "合計料金"
                     : `合計料金 (${results.totalDistance.toFixed(1)} km)`}
@@ -655,13 +636,13 @@ export function TaxiCalculator({
               </div>
               {(results.mode === "total" || results.mode === "same") && (
                 <div className="min-w-0 min-[640px]:text-right">
-                  <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">
+                  <div className="text-sm font-semibold tracking-[.1em] opacity-60">
                     1人あたり
                   </div>
                   <div className="wm-num mt-1 flex flex-wrap items-baseline gap-x-1 text-[22px] font-bold min-[640px]:justify-end">
                     ¥{results.perPerson.toLocaleString()}
                     {results.remainder > 0 && (
-                      <span className="ml-0.5 text-[12px] font-medium opacity-70">
+                      <span className="ml-0.5 text-sm font-medium opacity-70">
                         〜¥{(results.perPerson + 1).toLocaleString()}
                       </span>
                     )}
@@ -671,13 +652,14 @@ export function TaxiCalculator({
             </div>
 
             {(results.mode === "total" || results.mode === "same") && results.remainder > 0 && (
-              <div className="mt-3 rounded-[10px] bg-white/[0.06] p-2.5 text-[11px] opacity-80">
+              <div className="mt-3 rounded-[10px] bg-white/[0.06] p-2.5 text-sm opacity-80">
                 端数: {results.remainder} 人が +1 円 ({results.personCount - results.remainder}人 ¥{results.perPerson.toLocaleString()} / {results.remainder}人 ¥{(results.perPerson + 1).toLocaleString()})
               </div>
             )}
 
-            {results.mode === "segments" && (
-              <div className="mt-3.5 flex items-center justify-between text-[11px] opacity-70">
+
+          {results.mode === "segments" && (
+              <div className="mt-3.5 flex items-center justify-between text-sm opacity-70">
                 <span>{results.totalPassengers}人乗車</span>
                 <span className="wm-num">
                   距離単価 ¥{Math.round(results.pricePerKm).toLocaleString()}/km
@@ -685,6 +667,8 @@ export function TaxiCalculator({
               </div>
             )}
           </div>
+
+            {tableId && <div className={styles.saveResult}><Button onClick={saveTaxi} className="min-h-12 w-full text-base" disabled={!recordReady || isSaving || readOnly}>{isSaving ? "保存中…" : "この計算を共有"}</Button><p className="mt-2 text-sm text-muted-foreground">{readOnly ? "アーカイブ済みのため保存できません。" : "この結果をグループに保存し、参加者と共有します。"}</p></div>}
 
           {/* segments モード: 降りる順番タイムライン */}
           {results.mode === "segments" && (
@@ -703,7 +687,7 @@ export function TaxiCalculator({
                   >
                     <MapPin className="h-3 w-3" />
                   </span>
-                  <div className="rounded-[12px] border border-dashed border-[var(--wm-line)] bg-[var(--wm-surface)]/40 px-3 py-2 text-[12.5px] text-[var(--wm-ink-2)]">
+                  <div className="rounded-[12px] border border-dashed border-[var(--wm-line)] bg-[var(--wm-surface)]/40 px-3 py-2 text-sm text-[var(--wm-ink-2)]">
                     <span className="font-medium">出発: {startName || "—"}</span>
                   </div>
                 </div>
@@ -739,15 +723,15 @@ export function TaxiCalculator({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13.5px] font-medium">
+                            <div className="truncate text-sm font-medium">
                               {seg.name || `降車 ${index + 1}`}
                               {(passenger?.count ?? 1) > 1 && (
-                                <span className="ml-1 text-[11px] text-[var(--wm-ink-3)]">
+                                <span className="ml-1 text-sm text-[var(--wm-ink-3)]">
                                   ×{passenger.count}人
                                 </span>
                               )}
                             </div>
-                            <div className="wm-num mt-0.5 text-[11px] text-[var(--wm-ink-3)]">
+                            <div className="wm-num mt-0.5 text-sm text-[var(--wm-ink-3)]">
                               {seg.distanceKm.toFixed(1)} km · {seg.riderCount}人乗車
                             </div>
                           </div>
@@ -760,7 +744,7 @@ export function TaxiCalculator({
                         </div>
 
                         {isExpanded && (
-                          <div className="mt-2.5 space-y-1 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-[11px]">
+                          <div className="mt-2.5 space-y-1 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-sm">
                             <div className="font-semibold text-foreground">区間ごとの概算</div><p>途中の表示は四捨五入しています。実際の支払いは全区間を合算してから1円ずつ配分します。</p>
                             <div className="text-[var(--wm-ink-3)]">
                               区間料金 = 距離 × km 単価
@@ -794,13 +778,13 @@ export function TaxiCalculator({
               </div>
 
               {results.equalSurcharge > 0 && (
-                <div className="mt-3 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-[11px] text-[var(--wm-ink-2)]">
+                <div className="mt-3 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-sm text-[var(--wm-ink-2)]">
                   均等加算分 ¥{results.equalSurcharge.toLocaleString()} を {results.totalPassengers}人で均等分割
                   (1人あたり 約¥{results.pickupPerPerson.toLocaleString()})
                 </div>
               )}
 
-              <div className="mt-3 flex items-center justify-between border-t border-[var(--wm-line)] pt-2.5 text-[12px]">
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--wm-line)] pt-2.5 text-sm">
                 <span className="text-[var(--wm-ink-3)]">支払合計 ({results.totalPassengers}人)</span>
                 <span className="wm-num font-semibold">
                   ¥{results.passengers.reduce((sum, p) => sum + p.totalAmount, 0).toLocaleString()}
@@ -828,8 +812,8 @@ export function TaxiCalculator({
           >
             <span className="flex items-center gap-2">
               <Moon className={`h-4 w-4 ${nightSurcharge ? "text-[var(--wm-accent-pressed)]" : "text-[var(--wm-ink-3)]"}`} />
-              <span className="text-[13.5px] font-semibold">深夜割増 +20%</span>
-              <span className="text-[11px] text-[var(--wm-ink-3)]">22:00–05:00</span>
+              <span className="text-sm font-semibold">深夜割増 +20%</span>
+              <span className="text-sm text-[var(--wm-ink-3)]">22:00–05:00</span>
             </span>
             {/* 視覚的なスイッチ (button ではない div - 親 button との二重発火防止) */}
             <span
@@ -855,11 +839,11 @@ export function TaxiCalculator({
             type="button"
             className="flex w-full items-center justify-between rounded-[14px] border border-[var(--wm-line)] bg-card px-4 py-3 text-left transition active:bg-[var(--wm-surface)]"
           >
-            <span className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--wm-ink-2)]">
+            <span className="flex items-center gap-2 text-sm font-semibold text-[var(--wm-ink-2)]">
               <Settings2 className="h-4 w-4" />
               詳細設定
               {!requiresFareSettings && (
-                <span className="ml-1 text-[11px] font-normal text-[var(--wm-ink-3)]">(金額入力では未使用)</span>
+                <span className="ml-1 text-sm font-normal text-[var(--wm-ink-3)]">(金額入力では未使用)</span>
               )}
             </span>
             <ChevronDown className={`h-4 w-4 text-[var(--wm-ink-3)] transition-transform ${showAdvanced ? "rotate-180" : ""}`} />
@@ -898,7 +882,7 @@ export function TaxiCalculator({
 
               {/* 料金設定の例 */}
               <div className="space-y-1.5">
-                <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">
+                <Label className="text-base font-semibold text-[var(--wm-ink-3)]">
                   料金設定の例
                 </Label>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -910,7 +894,7 @@ export function TaxiCalculator({
                           onClick={() => setSettings(p.settings as FareSettings)}
                           className="rounded-[10px] border border-[var(--wm-line)] bg-card px-2.5 py-2 text-left transition hover:border-[var(--wm-accent)]/40 hover:bg-[var(--wm-surface)]/60"
                         >
-                          <div className="text-[12px] font-bold leading-tight">{p.label}</div>
+                          <div className="text-sm font-bold leading-tight">{p.label}</div>
                           <div className="wm-num mt-0.5 text-[10px] text-[var(--wm-ink-3)]">{p.subLabel}</div>
                         </button>
                       ))
@@ -921,19 +905,19 @@ export function TaxiCalculator({
                           onClick={() => setSettings(p.settings as FareSettings)}
                           className="rounded-[10px] border border-[var(--wm-line)] bg-card px-2.5 py-2 text-left transition hover:border-[var(--wm-accent)]/40 hover:bg-[var(--wm-surface)]/60"
                         >
-                          <div className="text-[12px] font-bold leading-tight">{p.label}</div>
+                          <div className="text-sm font-bold leading-tight">{p.label}</div>
                           <div className="wm-num mt-0.5 text-[10px] text-[var(--wm-ink-3)]">{p.subLabel}</div>
                         </button>
                       ))}
                 </div>
-                <p className="text-[10.5px] text-[var(--wm-ink-3)]">
+                <p className="text-sm text-[var(--wm-ink-3)]">
                   下の数値は計算例です。現行の運賃ではありません。利用する事業者の料金に変更してください。信号待ち等の時間加算は含まないため、精算には実際のメーター金額を使います。
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                  <Label className="text-base font-semibold text-[var(--wm-ink-2)]">
                     初乗り距離 (km)
                   </Label>
                   <Input aria-label="初乗り距離（km）"
@@ -946,7 +930,7 @@ export function TaxiCalculator({
                   />
                 </div>
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">初乗り料金</Label>
+                  <Label className="text-base font-semibold text-[var(--wm-ink-2)]">初乗り料金</Label>
                   <Input aria-label="初乗り料金（円）"
                     type="number"
                     min="0"
@@ -956,7 +940,7 @@ export function TaxiCalculator({
                   />
                 </div>
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                  <Label className="text-base font-semibold text-[var(--wm-ink-2)]">
                     加算単価 (/km)
                   </Label>
                   <Input aria-label="1kmあたりの料金（円）"
@@ -967,13 +951,13 @@ export function TaxiCalculator({
                     onChange={(e) => updateSetting("perKmPrice", e.target.value, Number)}
                   />
                   {!Number.isNaN(settings.perKmPrice) && settings.perKmPrice > 0 && (
-                    <p className="mt-1 text-[10.5px] text-[var(--wm-ink-3)]">
+                    <p className="mt-1 text-sm text-[var(--wm-ink-3)]">
                       ≒ 100円ごと <span className="wm-num font-semibold">{Math.round(100000 / settings.perKmPrice)}</span> m
                     </p>
                   )}
                 </div>
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">迎車料金</Label>
+                  <Label className="text-base font-semibold text-[var(--wm-ink-2)]">迎車料金</Label>
                   <Input aria-label="迎車料金（円）"
                     type="number"
                     min="0"
@@ -986,7 +970,7 @@ export function TaxiCalculator({
 
               <Collapsible open={showLongDistanceSettings} onOpenChange={setShowLongDistanceSettings}>
                 <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm" className="w-full justify-between text-[13px]">
+                  <Button variant="ghost" size="sm" className="w-full justify-between text-sm">
                     長距離割増設定
                     <ChevronDown className={`h-4 w-4 transition-transform ${showLongDistanceSettings ? "rotate-180" : ""}`} />
                   </Button>
@@ -994,7 +978,7 @@ export function TaxiCalculator({
                 <CollapsibleContent className="pt-2">
                   <div className="grid grid-cols-2 gap-3 rounded-[12px] bg-[var(--wm-surface)] p-3">
                     <div>
-                      <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                      <Label className="text-base font-semibold text-[var(--wm-ink-2)]">
                         長距離閾値 (km)
                       </Label>
                       <Input aria-label="追加料金の開始距離（km）"
@@ -1008,7 +992,7 @@ export function TaxiCalculator({
                       />
                     </div>
                     <div>
-                      <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                      <Label className="text-base font-semibold text-[var(--wm-ink-2)]">
                         追加単価 (/km)
                       </Label>
                       <Input aria-label="追加料金（円/km）"
@@ -1020,19 +1004,19 @@ export function TaxiCalculator({
                         onChange={(e) => updateSetting("extraPerKm", e.target.value, Number)}
                       />
                       {settings.extraPerKm !== undefined && !Number.isNaN(settings.extraPerKm) && settings.extraPerKm > 0 && (
-                        <p className="mt-1 text-[10.5px] text-[var(--wm-ink-3)]">
+                        <p className="mt-1 text-sm text-[var(--wm-ink-3)]">
                           上乗せ単価のみで <span className="wm-num font-semibold">+{settings.extraPerKm}</span> 円/km
                         </p>
                       )}
                     </div>
-                    <p className="col-span-2 text-[11px] text-[var(--wm-ink-3)]">
+                    <p className="col-span-2 text-sm text-[var(--wm-ink-3)]">
                       閾値を超えた距離分に追加単価が上乗せされます
                     </p>
                   </div>
                 </CollapsibleContent>
               </Collapsible>
               {settingsInvalid && (
-                <p className="text-[12px] text-destructive">
+                <p className="text-sm text-destructive">
                   {(settings.baseKm === undefined || Number.isNaN(settings.baseKm) || settings.baseKm <= 0)
                     ? "初乗り距離は0より大きい値を入力してください。"
                     : hasLongDistance && settings.extraFromKm !== undefined && !Number.isNaN(settings.extraFromKm) && settings.extraFromKm < (settings.baseKm || 0)
@@ -1056,7 +1040,7 @@ export function TaxiCalculator({
 
               {/* プリセットチップ */}
               <div>
-                <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">よく使うプリセット</Label>
+                <Label className="text-base font-semibold text-[var(--wm-ink-3)]">よく使うプリセット</Label>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {MODIFIER_PRESETS.map((preset) => {
                     const sign = preset.amount >= 0 ? "+" : ""
@@ -1066,11 +1050,11 @@ export function TaxiCalculator({
                         key={preset.name}
                         type="button"
                         onClick={() => addModifierFromPreset(preset)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--wm-line)] bg-card px-3 py-1.5 text-[11.5px] font-semibold text-[var(--wm-ink-2)] transition hover:border-[var(--wm-accent)]/40 hover:bg-[var(--wm-accent-soft)] hover:text-[var(--wm-accent-pressed)]"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--wm-line)] bg-card px-3 py-1.5 text-sm font-semibold text-[var(--wm-ink-2)] transition hover:border-[var(--wm-accent)]/40 hover:bg-[var(--wm-accent-soft)] hover:text-[var(--wm-accent-pressed)]"
                       >
                         <span>{preset.name}</span>
                         <span
-                          className={`wm-num text-[10.5px] font-bold ${
+                          className={`wm-num text-sm font-bold ${
                             preset.amount < 0 ? "text-blue-600" : "text-[var(--wm-accent-pressed)]"
                           }`}
                         >
@@ -1086,12 +1070,12 @@ export function TaxiCalculator({
 
               {/* 一覧 */}
               {modifiers.length === 0 ? (
-                <p className="text-center text-[12px] text-[var(--wm-ink-3)] py-2">
+                <p className="text-center text-sm text-[var(--wm-ink-3)] py-2">
                   上のプリセットをタップ、または「空欄で追加」から
                 </p>
               ) : (
                 <>
-                  <p className="text-[10.5px] text-[var(--wm-ink-3)]">
+                  <p className="text-sm text-[var(--wm-ink-3)]">
                     マイナス入力で割引、% は基本運賃 (距離料金 + 迎車料金) に適用
                   </p>
                   <div className="space-y-2">
@@ -1111,7 +1095,7 @@ export function TaxiCalculator({
                           />
                           <Input aria-label={`${index + 1}番目の調整の名前`}
                             placeholder="名称"
-                            className="h-9 flex-1 min-w-[120px] text-[13.5px]"
+                            className="h-9 flex-1 min-w-[120px] text-sm"
                             value={mod.name}
                             onChange={(e) => updateModifier(mod.id, { name: e.target.value })}
                           />
@@ -1173,14 +1157,15 @@ export function TaxiCalculator({
           )}
 
           {!requiresFareSettings && (
-            <div className="wm-card p-4 text-[12px] text-[var(--wm-ink-2)]">
+            <div className="wm-card p-4 text-sm text-[var(--wm-ink-2)]">
               {mode === "total"
-                ? "金額モードはメーター金額を直接入力するため、車種・料金設定・割増は使用されません。距離から運賃を推定したい場合は「距離」または「区間別」モードを選んでください。"
-                : "区間別の「メーター金額から」は入力した総額をそのまま距離比で按分します。料金設定や割増を使って距離から計算したい場合は、上の小タブで「料金設定から」を選んでください。"}
+                ? "金額モードはメーター金額を直接入力するため、車種・料金設定・割増は使用されません。距離から運賃を推定したい場合は「距離で概算」、または「途中で降りる」の「料金設定から」を選んでください。"
+                : "区間別の「メーター金額から」は入力した総額をそのまま距離比で按分します。料金設定や割増を使って距離から計算したい場合は、入力欄の上で「料金設定から」を選んでください。"}
             </div>
           )}
         </CollapsibleContent>
       </Collapsible>
+      </fieldset>
     </div>
   )
 }

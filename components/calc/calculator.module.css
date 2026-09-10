@@ -25,7 +25,8 @@
 .back:hover { background: var(--wm-surface); }
 .title { font-size: 1.5rem; font-weight: 600; line-height: 1.3; }
 .intro { margin-top: .5rem; color: var(--wm-ink-2); font-size: 1rem; line-height: 1.6; }
-.calculator { display: grid; gap: 1.5rem; margin-top: 1.25rem; }
+.calculator { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
+.splitChooser { min-width: 0; }
 
 .fields {
   min-width: 0;
@@ -63,13 +64,13 @@
 .stepper select { width: 4.25rem; min-height: 2.75rem; padding-inline: .375rem; color: var(--wm-ink); background: transparent; font-size: 1rem; font-weight: 600; }
 
 .result { min-width: 0; scroll-margin-top: 1rem; }
-.resultPanel { color: var(--wm-ink); }
+.resultPanel { padding: 1.25rem; border-radius: 1rem; color: white; background: var(--wm-ink); }
 .resultHeading { font-size: 1rem; font-weight: 600; }
 .equalPayments { display: grid; gap: .375rem; margin-top: .5rem; list-style: none; font-variant-numeric: tabular-nums; }
 .equalPayment { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
 .paymentAmount { font-size: 2rem; line-height: 1.25; font-weight: 600; letter-spacing: -.035em; }
 .paymentUnit { margin-left: .25rem; font-size: 1rem; font-weight: 500; letter-spacing: normal; }
-.paymentCount { font-size: 1rem; color: var(--wm-ink-2); }
+.paymentCount { font-size: 1rem; color: #ebe8e4; }
 .payments { margin-top: .5rem; }
 .payment { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; padding-block: .75rem; border-bottom: 1px solid var(--wm-line); }
 .payment dt { min-width: 0; overflow-wrap: anywhere; font-size: 1rem; }

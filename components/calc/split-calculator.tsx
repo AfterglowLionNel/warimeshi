@@ -387,6 +387,57 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
         </div>
       </section>
 
+      <section aria-label="割り方の選択" className={styles.splitChooser}>
+            <fieldset>
+              <legend className="mb-2 text-base font-semibold">割り方</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(["equal", "weighted"] as const).map((mode) => (
+                  <button key={mode} type="button" onClick={() => setSplitMode(mode)} aria-pressed={splitMode === mode} className={`min-h-12 rounded-lg border px-3 py-2 text-base font-semibold transition-colors ${splitMode === mode ? "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]" : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]"}`}>
+                    {mode === "equal" ? "均等に割る" : "金額に差をつける"}
+                  </button>
+                ))}
+              </div>
+              {isWeighted && <p className="mt-2 text-sm leading-relaxed text-[var(--wm-ink-2)]">多めは1.5倍、普通は1倍、少なめは0.5倍の比率で分けます。</p>}
+            </fieldset>
+      </section>
+      <section className={styles.options} aria-labelledby="calc-options-heading">
+        <h2 id="calc-options-heading">
+          <button type="button" onClick={() => setShowNamesEditor((open) => !open)} aria-expanded={showNamesEditor} aria-controls="calc-participants" className={styles.optionsButton}>
+            <span>{isWeighted ? "参加者ごとの負担を変更する" : "名前を入力・編集する"}</span>
+            <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 transition-transform ${showNamesEditor ? "rotate-180" : ""}`} />
+          </button>
+        </h2>
+        {showNamesEditor && (
+          <div id="calc-participants" className="mt-5 space-y-5">
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {persons.map((p, i) => {
+                const weight = weights[p.id] || "normal"
+                return (
+                  <div key={p.id} className="min-w-0 space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <Label htmlFor={`calc-person-${p.id}`} className="text-base">{i + 1}人目の名前 <span className="text-sm text-[var(--wm-ink-3)]">（任意）</span></Label>
+                      {result && <span className="wm-num text-base font-semibold">¥{result.amounts[p.id].toLocaleString()}</span>}
+                    </div>
+                    <Input id={`calc-person-${p.id}`} name={`person-${i + 1}`} aria-label={`${i + 1}人目の名前（任意）`} autoComplete="off" className="h-12 border-[var(--wm-ink-3)] text-base md:text-base" placeholder={`例：${i === 0 ? "たかし" : "はなこ"}`} value={p.name} onChange={(e) => { const value = e.target.value; setPersons((prev) => prev.map((person) => person.id === p.id ? { ...person, name: value } : person)) }} maxLength={20} />
+                    {isWeighted && (
+                      <div role="group" aria-label={`${displayNameFor(p, i)}の配分`} className="flex gap-2">
+                        {(["less", "normal", "more"] as const).map((tier) => (
+                          <button key={tier} type="button" aria-pressed={weight === tier} onClick={() => setWeights((prev) => ({ ...prev, [p.id]: tier }))} className={`min-h-11 flex-1 rounded-lg border px-2 py-2 text-sm font-semibold transition-colors ${weight === tier ? "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]" : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]"}`}>
+                            {tier === "more" ? "多め" : tier === "less" ? "少なめ" : "普通"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <a href="#calc-result" className="inline-flex min-h-11 items-center text-base text-[var(--wm-accent-pressed)] underline underline-offset-4">結果とコピーに戻る</a>
+          </div>
+        )}
+      </section>
+
       <section id="calc-result" tabIndex={-1} aria-label="計算結果" className={styles.result}>
         <p role="status" className="sr-only">
           {result && breakdown ? `合計${total.toLocaleString()}円、${personCount}人。1人あたり${equalAmounts[0].toLocaleString()}${equalAmounts.length > 1 ? `〜${equalAmounts[equalAmounts.length - 1].toLocaleString()}` : ""}円です。${funSummary || ""}` : "金額を入力すると結果が表示されます。"}
@@ -440,54 +491,6 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
         )}
       </section>
 
-      <section className={styles.options} aria-labelledby="calc-options-heading">
-        <h2 id="calc-options-heading">
-          <button type="button" onClick={() => setShowNamesEditor((open) => !open)} aria-expanded={showNamesEditor} aria-controls="calc-participants" className={styles.optionsButton}>
-            <span>名前・割り方を変更する</span>
-            <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 transition-transform ${showNamesEditor ? "rotate-180" : ""}`} />
-          </button>
-        </h2>
-        <p className={styles.optionSummary}>{isWeighted ? "多め・普通・少なめで配分しています。" : "全員で均等に割っています。"}{hasCustomNames ? "名前は入力済みです。" : "名前の入力は任意です。"}</p>
-        {showNamesEditor && (
-          <div id="calc-participants" className="mt-5 space-y-5">
-            <fieldset>
-              <legend className="mb-2 text-base font-semibold">割り方</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {(["equal", "weighted"] as const).map((mode) => (
-                  <button key={mode} type="button" onClick={() => setSplitMode(mode)} aria-pressed={splitMode === mode} className={`min-h-12 rounded-lg border px-3 py-2 text-base font-semibold transition-colors ${splitMode === mode ? "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]" : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]"}`}>
-                    {mode === "equal" ? "均等に割る" : "金額に差をつける"}
-                  </button>
-                ))}
-              </div>
-              {isWeighted && <p className="mt-2 text-sm leading-relaxed text-[var(--wm-ink-2)]">多めは1.5倍、普通は1倍、少なめは0.5倍の比率で分けます。</p>}
-            </fieldset>
-            <div className="grid gap-4 md:grid-cols-2">
-              {persons.map((p, i) => {
-                const weight = weights[p.id] || "normal"
-                return (
-                  <div key={p.id} className="min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <Label htmlFor={`calc-person-${p.id}`} className="text-base">{i + 1}人目の名前 <span className="text-sm text-[var(--wm-ink-3)]">（任意）</span></Label>
-                      {result && <span className="wm-num text-base font-semibold">¥{result.amounts[p.id].toLocaleString()}</span>}
-                    </div>
-                    <Input id={`calc-person-${p.id}`} name={`person-${i + 1}`} aria-label={`${i + 1}人目の名前（任意）`} autoComplete="off" className="h-12 border-[var(--wm-ink-3)] text-base md:text-base" placeholder={`例：${i === 0 ? "たかし" : "はなこ"}`} value={p.name} onChange={(e) => { const value = e.target.value; setPersons((prev) => prev.map((person) => person.id === p.id ? { ...person, name: value } : person)) }} maxLength={20} />
-                    {isWeighted && (
-                      <div role="group" aria-label={`${displayNameFor(p, i)}の配分`} className="flex gap-2">
-                        {(["less", "normal", "more"] as const).map((tier) => (
-                          <button key={tier} type="button" aria-pressed={weight === tier} onClick={() => setWeights((prev) => ({ ...prev, [p.id]: tier }))} className={`min-h-11 flex-1 rounded-lg border px-2 py-2 text-sm font-semibold transition-colors ${weight === tier ? "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]" : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]"}`}>
-                            {tier === "more" ? "多め" : tier === "less" ? "少なめ" : "普通"}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-            <a href="#calc-result" className="inline-flex min-h-11 items-center text-base text-[var(--wm-accent-pressed)] underline underline-offset-4">結果とコピーに戻る</a>
-          </div>
-        )}
-      </section>
       {/* お楽しみ調整 */}
       <div className={styles.fun}>
         <button

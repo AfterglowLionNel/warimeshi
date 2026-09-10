@@ -7,11 +7,11 @@ import { Calculator, User, Users, Car, Menu } from "lucide-react"
 type TabKey = "home" | "solo" | "group" | "taxi" | "menu"
 
 const tabs: { key: TabKey; label: string; href: string; icon: typeof Calculator; matches: (p: string) => boolean }[] = [
+  { key: "group", label: "グループ", href: "/group", icon: Users, matches: (p) => p.startsWith("/group") && !p.endsWith("/taxi") },
+  { key: "taxi", label: "タクシー", href: "/taxi", icon: Car, matches: (p) => p.startsWith("/taxi") || p.endsWith("/taxi") },
   { key: "home", label: "計算", href: "/calc", icon: Calculator, matches: (p) => p === "/calc" },
   { key: "solo", label: "ソロ", href: "/solo", icon: User, matches: (p) => p.startsWith("/solo") },
-  { key: "group", label: "グループ", href: "/group", icon: Users, matches: (p) => p.startsWith("/group") },
-  { key: "taxi", label: "タクシー", href: "/taxi", icon: Car, matches: (p) => p.startsWith("/taxi") },
-  { key: "menu", label: "メニュー", href: "/settings", icon: Menu, matches: (p) => p.startsWith("/settings") },
+  { key: "menu", label: "メニュー", href: "/menu", icon: Menu, matches: (p) => p.startsWith("/menu") || p.startsWith("/settings") },
 ]
 
 const HIDDEN_PREFIXES = ["/auth/"]
@@ -35,7 +35,7 @@ export function BottomTabBar() {
           return (
             <li key={tab.key} className="flex-1">
               <Link
-                href={tab.href}
+                href={tab.key === "taxi" && pathname.startsWith("/group/table/") && pathname.endsWith("/taxi") ? pathname : tab.href}
                 aria-current={active ? "page" : undefined}
                 className="flex flex-col items-center gap-0.5 py-1.5 text-[12px] font-semibold tracking-[.04em] transition-colors"
                 style={{ color: active ? "var(--wm-accent)" : "var(--wm-ink-3)" }}

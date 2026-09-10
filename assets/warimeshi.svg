@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- グラデーション1: ディープブルー 〜 シアンブルー -->
+    <linearGradient id="wari-blue" x1="20%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#00A2FF" />
+      <stop offset="60%" stop-color="#0066FF" />
+      <stop offset="100%" stop-color="#0045E6" />
+    </linearGradient>
+
+    <!-- グラデーション2: シアン 〜 ターコイズグリーン -->
+    <linearGradient id="wari-cyan" x1="30%" y1="100%" x2="70%" y2="0%">
+      <stop offset="0%" stop-color="#0077FF" />
+      <stop offset="50%" stop-color="#00C2FF" />
+      <stop offset="100%" stop-color="#00E5A3" />
+    </linearGradient>
+
+    <!-- グラデーション3: エメラルドグリーン 〜 ライムグリーン -->
+    <linearGradient id="wari-green" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#00C868" />
+      <stop offset="60%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#84E016" />
+    </linearGradient>
+
+    <!-- グラデーション4: ライム 〜 ウォームイエロー -->
+    <linearGradient id="wari-yellow" x1="30%" y1="100%" x2="70%" y2="0%">
+      <stop offset="0%" stop-color="#72D600" />
+      <stop offset="50%" stop-color="#B2F000" />
+      <stop offset="100%" stop-color="#FFD000" />
+    </linearGradient>
+  </defs>
+
+  <!-- ロゴ本体 (重なり部分に透明感・乗算ブレンドを適用) -->
+  <g style="isolation: isolate;">
+    <!-- 1本目: 左下がり (Blue) -->
+    <path
+      d="M 116 146 L 159 146 L 223 366 L 161 366 L 97 166 Q 97 146 116 146 Z"
+      fill="url(#wari-blue)"
+      opacity="0.92"
+      style="mix-blend-mode: multiply;"
+    />
+
+    <!-- 2本目: 左下から中央上 (Cyan) -->
+    <path
+      d="M 225 146 L 287 146 L 223 366 L 161 366 Z"
+      fill="url(#wari-cyan)"
+      opacity="0.92"
+      style="mix-blend-mode: multiply;"
+    />
+
+    <!-- 3本目: 中央上から右下 (Green) -->
+    <path
+      d="M 225 146 L 287 146 L 351 366 L 289 366 Z"
+      fill="url(#wari-green)"
+      opacity="0.92"
+      style="mix-blend-mode: multiply;"
+    />
+
+    <!-- 4本目: 右下から右上 (Yellow) -->
+    <path
+      d="M 353 146 L 395 146 Q 415 146 415 166 L 351 366 L 289 366 Z"
+      fill="url(#wari-yellow)"
+      opacity="0.92"
+      style="mix-blend-mode: multiply;"
+    />
+  </g>
+</svg>

@@ -10,6 +10,8 @@ import { getGuestToken } from "@/lib/guest/guest-session"
 import { SettlementShareButton } from "./settlement-share-button"
 import { settlementSettingsKey } from "@/lib/utils/settlement-settings"
 import type { Order, TableMember } from "@/lib/types/group"
+import type { Bill } from "@/lib/utils/billing"
+import { BillBreakdown } from "./bill-breakdown"
 
 interface PaymentData {
   id: string
@@ -52,6 +54,7 @@ export function PaymentTracker({
   const [payments, setPayments] = useState<PaymentData[]>([])
   const [memberAmounts, setMemberAmounts] = useState<Record<string, number>>({})
   const [totalAmount, setTotalAmount] = useState(0)
+  const [bill, setBill] = useState<Bill | null>(null)
   const [payerId, setPayerId] = useState<string | null>(null)
   const [payerName, setPayerName] = useState<string | null>(null)
   const [memberCount, setMemberCount] = useState(0)
@@ -82,6 +85,7 @@ export function PaymentTracker({
         setPayments(json.data || [])
         setMemberAmounts(json.memberAmounts || {})
         setTotalAmount(json.totalAmount || 0)
+        setBill(json.bill ?? null)
         setPayerId(json.payerId || null)
         setPayerName(json.payerName || null)
         setMemberCount(json.memberCount || 0)
@@ -197,6 +201,7 @@ export function PaymentTracker({
             perPerson={memberAmounts[currentMemberId] || 0}
             entries={shareEntries}
             totalAmount={totalAmount}
+            bill={bill}
             payerName={payerName}
             adjustmentSummary={adjustmentSummary}
             memberSummaries={shareMemberSummaries}
@@ -205,6 +210,7 @@ export function PaymentTracker({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
+        {bill && <BillBreakdown bill={bill} />}
         {stale && <p role="status" className="text-sm text-destructive">注文・メンバー・条件に変更があります。以下は前回の会計です。「この条件で会計を更新」で最新の負担額を確認してください。支払い済みの訂正はここで行えます。</p>}
         {allMemberEntries.map((entry) => (
           <div

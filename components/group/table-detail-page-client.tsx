@@ -12,6 +12,8 @@ import { getGuestToken } from "@/lib/guest/guest-session";
 import { fetchClientUser } from "@/lib/auth/client-user";
 
 interface TableData {
+  billing_settings?: import("@/lib/utils/billing").BillingSettings | null;
+  billing_version?: number;
   id: string;
   owner_user_id: string | null;
   name: string;
@@ -55,6 +57,9 @@ interface ApiMember {
 }
 
 interface ApiOrder {
+  sourceUnitPrice?: number | null;
+  sourceQuantity?: number | null;
+  menuItemId?: string | null;
   id: string;
   tableId: string;
   memberId: string;
@@ -107,6 +112,9 @@ function mapOrderFromApi(order: ApiOrder): Order & { member?: TableMember } {
     unit_price: order.unitPrice,
     quantity: order.quantity,
     line_total: order.lineTotal,
+    source_unit_price: order.sourceUnitPrice,
+    source_quantity: order.sourceQuantity,
+    menu_item_id: order.menuItemId,
     is_shared: order.isShared ?? false,
     shared_group_id: order.sharedGroupId ?? null,
     deleted_at: order.deletedAt,

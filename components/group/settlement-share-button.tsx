@@ -1,6 +1,8 @@
 "use client"
 
 import Image from "next/image"
+import type { Bill } from "@/lib/utils/billing"
+import { BillBreakdown } from "./bill-breakdown"
 import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Share2, Copy, Check, Download, Image as ImageIcon } from "lucide-react"
@@ -14,6 +16,7 @@ import {
 } from "@/lib/utils/format-settlement"
 
 interface SettlementShareButtonProps {
+  bill?: Bill | null
   tableName: string
   eventDate?: string | null
   perPerson: number
@@ -40,6 +43,7 @@ function canUseLineUrlScheme() {
 }
 
 export function SettlementShareButton({
+  bill,
   tableName,
   eventDate,
   perPerson,
@@ -58,6 +62,7 @@ export function SettlementShareButton({
 
   const eventDateLabel = formatEventDate(eventDate)
   const text = formatSettlement(tableName, perPerson, entries, {
+    bill,
     totalAmount,
     eventDate,
     payerName,
@@ -230,6 +235,7 @@ export function SettlementShareButton({
                 <div style={{ borderRadius: 12, background: "rgba(255,255,255,0.1)", padding: 12 }}>
                   <div style={{ fontSize: 12, opacity: 0.62 }}>合計</div>
                   <div style={{ marginTop: 4, fontSize: 24, fontWeight: 700 }}>{yen(totalAmount ?? 0)}</div>
+                  {bill && <div style={{ marginTop: 12, color: "#303238", backgroundColor: "#FFFBF5", padding: 12 }}><BillBreakdown bill={bill} /></div>}
                 </div>
                 {payerName && (
                   <div style={{ borderRadius: 12, background: "rgba(255,255,255,0.1)", padding: 12 }}>

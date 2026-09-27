@@ -17,6 +17,8 @@ export interface UserSummary {
 }
 
 export interface Table {
+  billing_settings?: import("@/lib/utils/billing").BillingSettings | null
+  billing_version?: number
   id: string
   owner_user_id: string | null
   name: string
@@ -44,6 +46,9 @@ export interface TableMember {
 }
 
 export interface Order {
+  menu_item_id?: string | null
+  source_unit_price?: number | null
+  source_quantity?: number | null
   id: string
   table_id: string
   created_by_user_id: string | null

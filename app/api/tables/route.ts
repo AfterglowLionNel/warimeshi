@@ -8,6 +8,9 @@ import { encryptInvitePassword } from "@/lib/crypto/invite-password";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
 import { z } from "zod";
+import { createHash } from "node:crypto";
+import { billingSettingsSchema, DEFAULT_BILLING, calculateBill } from "@/lib/utils/billing";
+import { decryptInvitePassword } from "@/lib/crypto/invite-password";
 
 const createTableSchema = z
   .object({
@@ -16,6 +19,8 @@ const createTableSchema = z
     eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => { const date = new Date(value); return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value); }, "実在する日付を入力してください"),
     displayName: z.string().trim().min(1).max(50),
     usePassword: z.boolean().optional().default(false),
+    billingSettings: billingSettingsSchema.default(DEFAULT_BILLING),
+    requestId: z.string().uuid().optional(),
   })
   .strict();
 
@@ -90,6 +95,7 @@ export async function POST(request: Request) {
     );
   }
   const { tableName, eventDate, displayName, usePassword } = parsed.data;
+  const payloadHash = createHash("sha256").update(JSON.stringify({ tableName, eventDate, displayName, usePassword, billingSettings: parsed.data.billingSettings })).digest("hex");
 
   // eventDate を Date に変換 (Invalid Date を弾く)
   const eventDateObj = new Date(eventDate);
@@ -118,10 +124,19 @@ export async function POST(request: Request) {
         inviteTokenExpiresAt,
         invitePassword: storedPassword,
         autoLockAt,
+        billingSettings: parsed.data.billingSettings,
+        creationRequestId: parsed.data.requestId,
+        creationPayloadHash: payloadHash,
       })
+      .onConflictDoNothing()
       .returning();
 
     if (!newTable) {
+      if (parsed.data.requestId) {
+        const [previous] = await db.select().from(tables).where(and(eq(tables.ownerUserId, userId), eq(tables.creationRequestId, parsed.data.requestId)));
+        if (previous?.creationPayloadHash === payloadHash) return NextResponse.json({ success: true, inviteToken: previous.inviteToken, invitePassword: previous.invitePassword ? decryptInvitePassword(previous.invitePassword) : null });
+        return NextResponse.json({ error: "同じ作成操作の内容が変わっています。テーブル一覧を確認してください。" }, { status: 409 });
+      }
       return NextResponse.json({ error: "Failed to create table" }, { status: 400 });
     }
 
@@ -202,7 +217,7 @@ export async function GET(request: Request) {
         is_master: membership?.isMaster || false,
         member_count: countData?.count || 0,
         order_count: Number(summary?.count ?? 0),
-        total_amount: Number(summary?.total ?? 0),
+        total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
       };
     });
 

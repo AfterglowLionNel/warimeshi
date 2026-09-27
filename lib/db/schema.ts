@@ -11,9 +11,12 @@ import {
   time,
   primaryKey,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
+import type { BillingSettings } from "@/lib/utils/billing";
+import type { MenuExtraction } from "@/lib/menu/types";
 
 // =====================================================
 // Auth.js Adapter Tables
@@ -92,9 +95,44 @@ export const tables = pgTable("tables", {
   isLocked: boolean("is_locked").default(false).notNull(),
   autoLockAt: timestamp("auto_lock_at", { mode: "date", withTimezone: true }),
   settlementSettings: jsonb("settlement_settings"),
+  billingSettings: jsonb("billing_settings").$type<BillingSettings>(),
+  billingVersion: integer("billing_version").default(0).notNull(),
+  creationRequestId: uuid("creation_request_id"),
+  creationPayloadHash: text("creation_payload_hash"),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [uniqueIndex("tables_owner_creation_request_unique").on(table.ownerUserId, table.creationRequestId)]);
+
+export const menuItems = pgTable("menu_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  unitPrice: integer("unit_price").notNull(),
+  version: integer("version").default(1).notNull(),
+  deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, item => [index("menu_items_table_idx").on(item.tableId)]);
+
+export const menuRequests = pgTable("menu_requests", {
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  requestId: uuid("request_id").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  payloadHash: text("payload_hash").notNull(),
+  itemIds: jsonb("item_ids").$type<string[]>().notNull(),
+}, request => [primaryKey({ columns: [request.tableId, request.requestId] })]);
+
+export const menuReadings = pgTable("menu_readings", {
+  id: uuid("id").primaryKey(),
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  payloadHash: text("payload_hash").notNull(),
+  status: text("status").notNull(),
+  result: jsonb("result").$type<MenuExtraction>(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, reading => [
+  index("menu_readings_user_created_idx").on(reading.userId, reading.createdAt),
+  index("menu_readings_table_created_idx").on(reading.tableId, reading.createdAt),
+]);
 
 export const tableMembers = pgTable("table_members", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -125,6 +163,9 @@ export const orders = pgTable("orders", {
   lineTotal: integer("line_total").notNull(),
   isShared: boolean("is_shared").default(false).notNull(),
   sharedGroupId: uuid("shared_group_id"),
+  menuItemId: uuid("menu_item_id"),
+  sourceUnitPrice: integer("source_unit_price"),
+  sourceQuantity: integer("source_quantity"),
   deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),

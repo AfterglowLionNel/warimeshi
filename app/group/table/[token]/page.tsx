@@ -67,6 +67,8 @@ export default async function TableDetailPage({
   const tableForComponent = {
     id: table.id,
     owner_user_id: table.ownerUserId,
+    billing_settings: table.billingSettings,
+    billing_version: table.billingVersion,
     name: table.name,
     event_date: table.eventDate.toISOString().split("T")[0],
     invite_token: table.inviteToken,

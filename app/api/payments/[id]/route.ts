@@ -31,7 +31,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       const members = await tx.select({ id: tableMembers.id, displayName: tableMembers.displayName }).from(tableMembers).where(eq(tableMembers.tableId, table.id))
       const activeOrders = await tx.select({ id: orders.id, memberId: orders.memberId, lineTotal: orders.lineTotal, updatedAt: orders.updatedAt }).from(orders).where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt)))
       const settings = table.settlementSettings as { snapshot?: string } | null
-      if (settings?.snapshot !== settlementSnapshot(members, activeOrders)) {
+      if (settings?.snapshot !== settlementSnapshot(members, activeOrders, table.billingSettings)) {
         return NextResponse.json({ error: "注文やメンバーが変わっています。会計を更新してから支払いを記録してください" }, { status: 409 })
       }
     }

@@ -6,7 +6,8 @@ import { eq, and, isNull } from "drizzle-orm"
 import { tableEvents } from "@/lib/events/table-events"
 import { requireSameOrigin } from "@/lib/security/origin-check"
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit"
-import { allocateYen, MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
+import { MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
+import { calculateBill, splitBill, type Bill } from "@/lib/utils/billing"
 import { z } from "zod"
 import { settlementSnapshot } from "@/lib/utils/settlement-snapshot"
 
@@ -191,7 +192,10 @@ export async function POST(request: Request) {
       .from(orders)
       .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
-    const totalAmount = allOrders.reduce((s, o) => s + o.lineTotal, 0)
+    let bill: Bill
+    try { bill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), lockedTable.billingSettings) }
+    catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }) }
+    const totalAmount = bill.totalAmount
     if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_PAYMENT_AMOUNT || totalAmount < 0) {
       return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 })
     }
@@ -213,52 +217,15 @@ export async function POST(request: Request) {
     const effectiveFunAdjustment =
       funAdjustment.targetMemberId && funAdjustment.targetMemberId === exemptMemberId ? { type: "none" as const } : funAdjustment
 
-    const settings = { payerId, splitMode, memberWeights, exemptMemberId, funAdjustment: effectiveFunAdjustment, totalAmount, snapshot: settlementSnapshot(members, allOrders), memberAmounts: {} as Record<string, number> }
+    const settings = { payerId, splitMode, memberWeights, exemptMemberId, funAdjustment: effectiveFunAdjustment, totalAmount, snapshot: settlementSnapshot(members, allOrders, lockedTable.billingSettings), bill, memberAmounts: {} as Record<string, number> }
 
     const otherMembers = members.filter((m) => m.id !== payerId)
 
     // Calculate amounts per member
     const memberAmounts: Record<string, number> = {}
 
-    if (splitMode === "weighted") {
-      // UIの表記どおり、多め=1.5 / 普通=1.0 / 少なめ=0.5 の比率で配分する。
-      const totalWeight = members.reduce((sum, member) => {
-        const key = (memberWeights[member.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS
-        return sum + (WEIGHT_MULTIPLIERS[key] ?? WEIGHT_MULTIPLIERS.normal)
-      }, 0)
-
-      const weightedMembers = members.map((m, index) => {
-        const weightKey = (memberWeights[m.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS
-        const multiplier = WEIGHT_MULTIPLIERS[weightKey] ?? WEIGHT_MULTIPLIERS.normal
-        return {
-          id: m.id,
-          index,
-          rawAmount: (totalAmount * multiplier) / totalWeight,
-        }
-      })
-
-      let assignedTotal = 0
-      for (const memberShare of weightedMembers) {
-        const amount = Math.floor(memberShare.rawAmount)
-        memberAmounts[memberShare.id] = amount
-        assignedTotal += amount
-      }
-
-      let remainder = totalAmount - assignedTotal
-      const remainderOrder = [...weightedMembers].sort((a, b) => {
-        const fractionDiff = (b.rawAmount - Math.floor(b.rawAmount)) - (a.rawAmount - Math.floor(a.rawAmount))
-        return fractionDiff || a.index - b.index
-      })
-
-      for (const memberShare of remainderOrder) {
-        if (remainder <= 0) break
-        memberAmounts[memberShare.id] += 1
-        remainder -= 1
-      }
-    } else {
-      const amounts = allocateYen(totalAmount, members.map(() => 1))
-      members.forEach((m, index) => { memberAmounts[m.id] = amounts[index] })
-    }
+    const amounts = splitBill(bill, members.map(member => WEIGHT_MULTIPLIERS[(memberWeights[member.id] || "normal") as keyof typeof WEIGHT_MULTIPLIERS]), splitMode)
+    members.forEach((member, index) => { memberAmounts[member.id] = amounts[index] })
 
     applyMemberExemption(memberAmounts, memberIds, exemptMemberId)
     applyFunAdjustment(memberAmounts, memberIds, effectiveFunAdjustment, exemptMemberId)
@@ -305,6 +272,7 @@ export async function POST(request: Request) {
       data: inserted,
       memberAmounts,
       totalAmount,
+      bill,
       memberCount: members.length,
       payerId,
       payerName: payer.displayName,
@@ -342,7 +310,7 @@ export async function GET(request: Request) {
 
   // Get table settings
   const [tableRow] = await db
-    .select({ settlementSettings: tables.settlementSettings, isArchived: tables.isArchived, ownerUserId: tables.ownerUserId })
+    .select({ billingSettings: tables.billingSettings, settlementSettings: tables.settlementSettings, isArchived: tables.isArchived, ownerUserId: tables.ownerUserId })
     .from(tables)
     .where(eq(tables.id, tableId))
     .limit(1)
@@ -358,6 +326,7 @@ export async function GET(request: Request) {
     exemptMemberId?: string | null
     funAdjustment?: FunAdjustment
     totalAmount?: number
+    bill?: Bill
     snapshot?: string
     memberAmounts?: Record<string, number>
   }) || {}
@@ -391,8 +360,8 @@ export async function GET(request: Request) {
     .from(orders)
     .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
-  const currentOrderTotal = allOrders.reduce((s, o) => s + o.lineTotal, 0)
-  const totalAmount = settings.totalAmount ?? currentOrderTotal
+  const currentBill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), tableRow?.billingSettings)
+  const totalAmount = settings.totalAmount ?? currentBill.totalAmount
 
   // Determine payer
   const payerMemberId = paymentsData.length > 0 ? paymentsData[0].toMemberId : (settings.payerId || null)
@@ -421,9 +390,10 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     data: enriched,
-    needsRecalculation: !!payerMemberId && settings.snapshot !== settlementSnapshot(memberNames, allOrders),
+    needsRecalculation: !!payerMemberId && settings.snapshot !== settlementSnapshot(memberNames, allOrders, tableRow?.billingSettings),
     memberAmounts,
     totalAmount,
+    bill: settings.bill ?? (settings.totalAmount !== undefined ? calculateBill(settings.totalAmount) : currentBill),
     memberCount: memberNames.length,
     payerId: payerMemberId,
     payerName,

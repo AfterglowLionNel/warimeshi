@@ -2,7 +2,7 @@ import { tableWrite } from "@/lib/db/table-write";
 import { NextResponse } from "next/server";
 import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
-import { users, tables, orders, orderRequests, tableMembers } from "@/lib/db/schema";
+import { users, tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema";
 import { eq, and, isNull, desc, inArray } from "drizzle-orm";
 
 import { requireSameOrigin } from "@/lib/security/origin-check";
@@ -10,6 +10,7 @@ import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limi
 import { createHash, randomUUID } from "crypto";
 import { z } from "zod";
 import { MAX_ORDER_TOTAL, orderTotal, allocateYen } from "@/lib/utils/money";
+import { calculateBill } from "@/lib/utils/billing";
 
 // 入力検証: ad-hoc な Number(...) を避け、数値範囲・文字列長を Zod で固める。
 const orderInsertSchema = z
@@ -23,6 +24,9 @@ const orderInsertSchema = z
     line_total: z.number().int().min(0).max(MAX_ORDER_TOTAL).optional(),
     shared_group_id: z.string().uuid().optional(),
     is_shared: z.boolean().optional(),
+    menu_item_id: z.string().uuid().optional(),
+    menu_version: z.number().int().min(1).optional(),
+    billing_version: z.number().int().min(0).optional(),
   })
   .strict()
   .superRefine((order, ctx) => {
@@ -95,7 +99,7 @@ export async function POST(request: Request) {
   return tableWrite(tableId, "order:created", async (db) => {
     // Check table access
     const [table] = await db
-      .select({ id: tables.id, ownerUserId: tables.ownerUserId, isArchived: tables.isArchived })
+      .select({ id: tables.id, ownerUserId: tables.ownerUserId, isArchived: tables.isArchived, billingSettings: tables.billingSettings, billingVersion: tables.billingVersion })
       .from(tables)
       .where(eq(tables.id, tableId))
       .limit(1);
@@ -143,10 +147,21 @@ export async function POST(request: Request) {
     }
 
     try {
-      // Expand orders with member_ids into individual orders with shared_group_id
-      const expandedOrders: (OrderInsertPayload & { line_total: number })[] = [];
       for (const input of ordersList) {
-        const order = { ...input, line_total: orderTotal(input.unit_price, input.quantity) };
+        if (input.billing_version !== undefined && input.billing_version !== table.billingVersion) return NextResponse.json({ error: "税・お通しの設定が変更されています。最新の設定を確認してください。" }, { status: 409 });
+        if (input.menu_item_id) {
+          const [item] = await db.select().from(menuItems).where(and(eq(menuItems.id, input.menu_item_id), eq(menuItems.tableId, tableId), isNull(menuItems.deletedAt)));
+          if (!item || item.version !== input.menu_version || input.billing_version !== table.billingVersion) return NextResponse.json({ error: "メニューまたは税の設定が変更されています。最新の内容を確認してから追加してください。" }, { status: 409 });
+          input.item_name = item.name;
+          input.unit_price = item.unitPrice;
+        }
+      }
+      const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
+      calculateBill(active.reduce((sum, row) => sum + row.total, 0) + ordersList.reduce((sum, row) => sum + orderTotal(row.unit_price, row.quantity), 0), table.billingSettings);
+      // Expand orders with member_ids into individual orders with shared_group_id
+      const expandedOrders: (OrderInsertPayload & { line_total: number; sourceUnitPrice: number; sourceQuantity: number })[] = [];
+      for (const input of ordersList) {
+        const order = { ...input, line_total: orderTotal(input.unit_price, input.quantity), sourceUnitPrice: input.unit_price, sourceQuantity: input.quantity };
         if (order.member_ids && order.member_ids.length > 1) {
           const groupId = randomUUID();
           const perPerson = Math.floor(order.line_total / order.member_ids.length);
@@ -175,6 +190,9 @@ export async function POST(request: Request) {
         lineTotal: order.line_total,
         isShared: !!order.shared_group_id,
         sharedGroupId: order.shared_group_id ?? null,
+        menuItemId: order.menu_item_id ?? null,
+        sourceUnitPrice: order.sourceUnitPrice,
+        sourceQuantity: order.sourceQuantity,
         createdByUserId: userId,
       }));
 
@@ -199,9 +217,11 @@ export async function PATCH(request: Request) {
     tableId: z.string().uuid(), sharedGroupId: z.string().uuid(),
     expected: z.array(z.object({ id: z.string().uuid(), updatedAt: z.string().datetime({ offset: true }) })).min(1).max(100),
     itemName: z.string().trim().max(200), totalAmount: z.number().int().min(0).max(MAX_ORDER_TOTAL),
+    sourceUnitPrice: z.number().int().min(0).max(10_000_000).optional(), sourceQuantity: z.number().int().min(1).max(10000).optional(),
   }).strict().safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "品名・金額・共有する注文を確認してください" }, { status: 400 });
   const data = parsed.data;
+  if ((data.sourceUnitPrice === undefined) !== (data.sourceQuantity === undefined) || (data.sourceUnitPrice !== undefined && data.sourceUnitPrice * data.sourceQuantity! !== data.totalAmount)) return NextResponse.json({ error: "単価・数量・合計が一致していません" }, { status: 400 });
   return tableWrite(data.tableId, "order:updated", async tx => {
     const [table] = await tx.select({ ownerId: tables.ownerUserId }).from(tables).where(eq(tables.id, data.tableId));
     const [member] = await tx.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId)));
@@ -216,9 +236,14 @@ export async function PATCH(request: Request) {
       return !expected || new Date(expected.updatedAt).getTime() !== order.updatedAt.getTime();
     })) return NextResponse.json({ error: "注文が更新されています。一覧を最新にして、共有注文全体を選び直してください。入力は保持しています。" }, { status: 409 });
     const amounts = allocateYen(data.totalAmount, group.map(() => 1));
+    const [billingTable] = await tx.select({ billing: tables.billingSettings }).from(tables).where(eq(tables.id, data.tableId));
+    const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, data.tableId), isNull(orders.deletedAt)));
+    const groupIds = new Set(group.map(order => order.id));
+    try { calculateBill(active.reduce((sum, row) => sum + (groupIds.has(row.id) ? 0 : row.total), data.totalAmount), billingTable?.billing); }
+    catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }); }
     const updated = [];
     for (let i = 0; i < group.length; i++) {
-      const [row] = await tx.update(orders).set({ itemName: data.itemName || null, unitPrice: amounts[i], quantity: 1, lineTotal: amounts[i], updatedAt: new Date() }).where(eq(orders.id, group[i].id)).returning();
+      const [row] = await tx.update(orders).set({ itemName: data.itemName || null, unitPrice: amounts[i], quantity: 1, lineTotal: amounts[i], sourceUnitPrice: data.sourceUnitPrice ?? null, sourceQuantity: data.sourceQuantity ?? null, updatedAt: new Date() }).where(eq(orders.id, group[i].id)).returning();
       updated.push(row);
     }
     return NextResponse.json({ success: true, data: updated });

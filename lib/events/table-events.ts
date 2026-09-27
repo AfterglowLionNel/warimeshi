@@ -2,7 +2,7 @@ import "server-only"
 
 import { EventEmitter } from "events"
 
-export type TableEventType = "order:created" | "order:updated" | "order:deleted" | "member:joined" | "member:left" | "payment:updated" | "table:updated"
+export type TableEventType = "order:created" | "order:updated" | "order:deleted" | "member:joined" | "member:left" | "payment:updated" | "table:updated" | "menu:updated"
 
 export interface TableEvent {
   type: TableEventType

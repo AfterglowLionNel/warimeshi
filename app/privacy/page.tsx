@@ -6,7 +6,8 @@ export const metadata = publicMetadata("/privacy", "プライバシーとデー�
 export default function PrivacyPage() {
   return <main className="mx-auto max-w-2xl px-5 py-10 leading-8">
     <Link href="/" className="text-sm underline">ホームに戻る</Link><h1 className="mt-6 text-3xl font-bold leading-snug">プライバシーとデータの保存</h1>
-    <p className="mt-4 text-sm text-muted-foreground">更新日：2026年9月9日</p>
+    <p className="mt-4 text-sm text-muted-foreground">更新日：2026年9月27日</p>
+    <section className="mt-8 space-y-3"><h2 className="text-xl font-bold">メニュー画像の読み取り</h2><p>画像の読み取りを実行すると、選択した画像を画面に表示した解析サービスへ送信します。送信先は、運営者が設定するAI Gateway経由のOpenAI、またはさくらのAI Engineです。参加者名・招待情報は読み取りのために送信しません。</p><p>元画像はこのアプリのデータベースに保存しません。読み取った商品名・価格と処理状況は、再送時の確認のためテーブルに紐づけて保存します。確認して登録したメニューは参加者全員が閲覧・編集できます。会計全体を削除すると、これらの記録も削除されます。解析サービス側のデータの取扱いは各提供元の条件に従います。</p><p>作成途中のテーブル情報は、このブラウザーのタブ内に一時保存します。作成が完了すると下書きを消去します。</p></section>
     <section className="mt-8 space-y-3"><h2 className="text-xl font-bold">このブラウザーに保存するもの</h2><p>ソロの注文・会計名・メモは、利用中のブラウザーに保存します。他の端末には同期されません。ブラウザーのデータを削除すると、記録も削除されます。かんたん計算と、グループに接続していないタクシー計算の入力は、共有用サーバーへ保存しません。</p></section>
     <section className="mt-8 space-y-3"><h2 className="text-xl font-bold">グループで保存・共有するもの</h2><p>会計名、開催日、参加者の表示名、注文、割り勘の設定・負担額・支払い状況、グループから保存したタクシー計算はサーバーに保存し、参加者間で共有します。招待リンクや招待パスワードは、参加してほしい相手に共有してください。</p><p>アーカイブは幹事向けに会計を保管する機能です。データの削除ではありません。</p></section>
     <section className="mt-8 space-y-3"><h2 className="text-xl font-bold">ログインとゲスト</h2><p>Google・LINEから提供されるアカウント識別子、表示名、メールアドレス、プロフィール画像など、ログインに必要な情報を保存します。提供される項目はサービスや権限により異なります。メールアドレスは会計の参加者一覧に表示しません。</p><p>ゲストの利用を識別する情報はCookieとブラウザー内に保存します。ゲスト認証の有効期限は作成から30日です。会計データを30日後に自動削除する仕組みではありません。ブラウザーの保存情報を失うと、ゲストの記録へ戻れなくなることがあります。</p></section>

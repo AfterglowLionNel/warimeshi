@@ -23,6 +23,7 @@ export interface SettlementMemberSummary {
 }
 
 interface SettlementFormatOptions {
+  bill?: import("./billing").Bill | null
   totalAmount?: number
   eventDate?: string | null
   payerName?: string | null
@@ -74,6 +75,12 @@ export function formatSettlement(
   }
   if (options.payerName) {
     lines.push(`会計する人: ${options.payerName}`)
+  }
+  if (options.bill) {
+    const bill = options.bill
+    lines.push(`注文小計（${bill.taxMode === "excluded" ? "税抜" : "税込"}）: ${formatYen(bill.orderSubtotal)}`)
+    if (bill.coverCount > 0) lines.push(`お通し ${bill.coverCount}人 × ${formatYen(bill.coverUnitPrice)}: ${formatYen(bill.coverSubtotal)}`)
+    if (bill.taxMode === "excluded") lines.push(`消費税 ${bill.taxRate}％: ${formatYen(bill.taxAmount)}`)
   }
   lines.push("")
 

@@ -8,6 +8,7 @@ import { eq, and, isNull } from "drizzle-orm";
 
 import { requireSameOrigin } from "@/lib/security/origin-check";
 import { orderTotal } from "@/lib/utils/money";
+import { calculateBill } from "@/lib/utils/billing";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -129,6 +130,9 @@ export async function PATCH(
     }
 
     try {
+      const [billingTable] = await db.select({ billing: tables.billingSettings }).from(tables).where(eq(tables.id, order.tableId));
+      const active = await db.select({ id: orders.id, total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, order.tableId), isNull(orders.deletedAt)));
+      calculateBill(active.reduce((sum, row) => sum + (row.id === orderId ? lineTotal : row.total), 0), billingTable?.billing);
       await db
         .update(orders)
         .set({
@@ -137,6 +141,8 @@ export async function PATCH(
           unitPrice,
           quantity,
           lineTotal,
+          sourceUnitPrice: order.sharedGroupId ? null : unitPrice,
+          sourceQuantity: order.sharedGroupId ? null : quantity,
           updatedAt: new Date(),
         })
         .where(and(eq(orders.id, orderId), isNull(orders.deletedAt)));

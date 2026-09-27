@@ -1,5 +1,11 @@
 ﻿"use client"
 
+import { billingSettings, calculateBill } from "@/lib/utils/billing"
+import { BillBreakdown } from "./bill-breakdown"
+import { BillingEditor } from "./billing-editor"
+import { MenuWorkspace } from "./menu-workspace"
+import { sharedOrderSource } from "@/lib/utils/shared-order"
+
 import workspaceStyles from "./group-workspace.module.css"
 
 import type React from "react"
@@ -111,6 +117,9 @@ type ApiTableMember = {
 }
 
 type ApiOrder = {
+  sourceUnitPrice?: number | null
+  sourceQuantity?: number | null
+  menuItemId?: string | null
   id: string
   tableId?: string
   table_id?: string
@@ -150,6 +159,7 @@ type OrderInsert = {
   unit_price: number
   quantity: number
   line_total: number
+  billing_version?: number
 }
 
 type FunAdjustmentType =
@@ -222,6 +232,9 @@ function mapOrderFromApi(o: ApiOrder): Order & { member?: TableMember } {
     unit_price: o.unitPrice ?? o.unit_price ?? 0,
     quantity: o.quantity,
     line_total: o.lineTotal ?? o.line_total ?? 0,
+    source_unit_price: o.sourceUnitPrice,
+    source_quantity: o.sourceQuantity,
+    menu_item_id: o.menuItemId,
     is_shared: o.isShared ?? o.is_shared ?? false,
     shared_group_id: o.sharedGroupId ?? o.shared_group_id ?? null,
     deleted_at: o.deletedAt ?? o.deleted_at ?? null,
@@ -252,6 +265,9 @@ export function TableDetailClient({
 
   const [members, setMembers] = useState(initialMembers)
   const [orders, setOrders] = useState(initialOrders)
+  const [billing, setBilling] = useState(() => billingSettings(table.billing_settings))
+  const [billingVersion, setBillingVersion] = useState(table.billing_version ?? 0)
+  const [menuRefresh, setMenuRefresh] = useState(0)
   const [isCopied, setIsCopied] = useState(false)
   // リデザイン用 UI 状態
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -289,6 +305,8 @@ export function TableDetailClient({
   const [editGroupForm, setEditGroupForm] = useState<{
     item_name: string
     total_amount: string
+    unit_price?: string
+    quantity?: string
   } | null>(null)
 
   // View toggle (orders / checkout) — hash-based for back button support
@@ -393,13 +411,16 @@ export function TableDetailClient({
   const fetchUpdates = useCallback(async () => {
     const headers = getApiHeaders()
     try {
-      const [membersRes, ordersRes] = await Promise.all([
+      const [membersRes, ordersRes, tableRes] = await Promise.all([
         fetch(`/api/table-members?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) }),
         fetch(`/api/orders?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) }),
+        fetch(`/api/tables/${table.id}`, { headers, signal: AbortSignal.timeout(15000) }),
       ])
 
       if (membersRes.status === 401 || membersRes.status === 403 || ordersRes.status === 401 || ordersRes.status === 403) { router.refresh(); return }
-      if (!membersRes.ok || !ordersRes.ok) throw new Error("同期失敗")
+      if (!membersRes.ok || !ordersRes.ok || !tableRes.ok) throw new Error("同期失敗")
+      const updatedTable = await tableRes.json()
+      setBilling(billingSettings(updatedTable.billing_settings)); setBillingVersion(updatedTable.billing_version ?? 0)
       setSyncError(false)
       if (membersRes.ok) {
         const json = (await membersRes.json()) as ApiListResponse<ApiTableMember>
@@ -420,6 +441,7 @@ export function TableDetailClient({
       if (event.type === "table:updated") router.refresh()
       fetchUpdates()
       setPaymentRefresh(v => v + 1)
+      setMenuRefresh(v => v + 1)
     }, [fetchUpdates, router]),
   })
 
@@ -525,6 +547,7 @@ export function TableDetailClient({
           unit_price: price,
           quantity: qty,
           line_total: lineTotal,
+          billing_version: billingVersion,
         }]
       } else {
         // Multiple members: send member_ids for the API to split
@@ -536,6 +559,7 @@ export function TableDetailClient({
           unit_price: price,
           quantity: qty,
           line_total: lineTotal,
+          billing_version: billingVersion,
         }]
       }
 
@@ -670,6 +694,7 @@ export function TableDetailClient({
     totalAmount: number
     perPerson: number
     isGrouped: boolean
+    source: ReturnType<typeof sharedOrderSource>
   }
 
   const startGroupEdit = (displayOrder: DisplayOrder) => {
@@ -677,6 +702,9 @@ export function TableDetailClient({
     setEditGroupForm({
       item_name: displayOrder.itemName || "",
       total_amount: displayOrder.totalAmount.toString(),
+      ...(displayOrder.source ? {
+        unit_price: String(displayOrder.source.unitPrice), quantity: String(displayOrder.source.quantity),
+      } : {}),
     })
   }
 
@@ -688,6 +716,9 @@ export function TableDetailClient({
   const saveGroupEdit = async (displayOrder: DisplayOrder) => {
     if (!editGroupForm) return
 
+    if (editGroupForm.unit_price !== undefined && (!editGroupForm.unit_price.trim() || !editGroupForm.quantity?.trim())) {
+      toast.error("単価と数量を入力してください"); return
+    }
     const newTotal = Number(editGroupForm.total_amount)
     if (!Number.isSafeInteger(newTotal) || newTotal < 0 || newTotal > 100_000_000) {
       toast.error("金額を正しく入力してください")
@@ -701,7 +732,8 @@ export function TableDetailClient({
         method: "PATCH", headers: { "Content-Type": "application/json", ...getApiHeaders() }, signal: AbortSignal.timeout(15000),
         body: JSON.stringify({ tableId: table.id, sharedGroupId: displayOrder.orders[0].shared_group_id,
           expected: displayOrder.orders.map(order => ({ id: order.id, updatedAt: order.updated_at })),
-          itemName: editGroupForm.item_name, totalAmount: newTotal }),
+          itemName: editGroupForm.item_name, totalAmount: newTotal,
+          ...(editGroupForm.unit_price !== undefined ? { sourceUnitPrice: Number(editGroupForm.unit_price), sourceQuantity: Number(editGroupForm.quantity) } : {}) }),
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error || "更新に失敗しました。入力は保持しています。")
@@ -788,6 +820,7 @@ export function TableDetailClient({
           totalAmount,
           perPerson: Math.floor(totalAmount / groupOrders.length),
           isGrouped: true,
+          source: sharedOrderSource(groupOrders),
         })
       } else {
         result.push({
@@ -798,6 +831,7 @@ export function TableDetailClient({
           totalAmount: order.line_total,
           perPerson: order.line_total,
           isGrouped: false,
+          source: null,
         })
       }
     }
@@ -920,8 +954,19 @@ export function TableDetailClient({
   }
 
   const totals = useMemo(() => {
-    const totalQuantity = orders.reduce((sum, o) => sum + o.quantity, 0)
-    const totalAmount = orders.reduce((sum, o) => sum + o.line_total, 0)
+    const seen = new Set<string>()
+    const totalQuantity = orders.reduce((sum, order) => {
+      if (order.shared_group_id) {
+        if (seen.has(order.shared_group_id)) return sum
+        seen.add(order.shared_group_id)
+        const group = orders.filter(row => row.shared_group_id === order.shared_group_id)
+        return sum + (sharedOrderSource(group)?.quantity ?? group.reduce((count, row) => count + row.quantity, 0))
+      }
+      return sum + order.quantity
+    }, 0)
+    const orderSubtotal = orders.reduce((sum, o) => sum + o.line_total, 0)
+    const bill = calculateBill(orderSubtotal, billing)
+    const totalAmount = bill.totalAmount
 
     const byMember = members.map((member) => {
       const memberOrders = orders.filter((o) => o.member_id === member.id)
@@ -933,8 +978,8 @@ export function TableDetailClient({
       }
     })
 
-    return { totalQuantity, totalAmount, byMember }
-  }, [orders, members])
+    return { totalQuantity, totalAmount, byMember, orderSubtotal, bill }
+  }, [orders, members, billing])
 
   const equalShareMin = members.length > 0 ? Math.floor(totals.totalAmount / members.length) : 0
   const equalShareMax = members.length > 0 ? Math.ceil(totals.totalAmount / members.length) : 0
@@ -1087,7 +1132,7 @@ export function TableDetailClient({
                   <div
                     key={member.id}
                     style={{
-                      width: `${(amount / totals.totalAmount) * 100}%`,
+                      width: `${(amount / Math.max(1, totals.orderSubtotal)) * 100}%`,
                       background: memberColorMap[member.id] || "#9A9892",
                     }}
                   />
@@ -1109,6 +1154,11 @@ export function TableDetailClient({
           </div>
         </div>
 
+        <section aria-label="税とお通しの内訳" className="space-y-4 rounded-xl border bg-card p-4">
+          <BillBreakdown bill={totals.bill} />
+          {isTableOwner && !table.is_archived && <BillingEditor tableId={table.id} value={billing} version={billingVersion} orderSubtotal={totals.orderSubtotal} onSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} />}
+        </section>
+        {!table.is_archived && <div hidden={view !== "orders"}><MenuWorkspace tableId={table.id} userId={currentUser.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} /></div>}
         {view === "orders" && (<>
         {/* メンバー横スクロール */}
         <section>
@@ -1123,7 +1173,7 @@ export function TableDetailClient({
               招待
             </button>
           </div>
-          <div role="region" aria-label="メンバーの注文額一覧" tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-1">
+          <div role="region" aria-label={`メンバーの注文額一覧（${billing.taxMode === "excluded" ? "税抜・お通しを除く" : "税込・お通しを除く"}）`} tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-1">
             <div className="flex gap-2">
               {totals.byMember.map(({ member, amount, count }) => {
                 const isYou = member.id === currentMembership.id
@@ -1484,7 +1534,11 @@ export function TableDetailClient({
                               value={editGroupForm.item_name}
                               onChange={(e) => setEditGroupForm({ ...editGroupForm, item_name: e.target.value })}
                             />
-                            <Input aria-label="共有注文の合計金額（円）"
+                            {editGroupForm.unit_price !== undefined && <div className="flex gap-2">
+                              <label className="min-w-0 flex-1"><span className="text-sm">単価（円）</span><Input type="number" inputMode="numeric" min={0} max={10000000} step={1} value={editGroupForm.unit_price} onChange={e => setEditGroupForm({ ...editGroupForm, unit_price: e.target.value, total_amount: String(Number(e.target.value) * Number(editGroupForm.quantity)) })} /></label>
+                              <label className="w-24"><span className="text-sm">総数量</span><Input type="number" inputMode="numeric" min={1} max={10000} step={1} value={editGroupForm.quantity} onChange={e => setEditGroupForm({ ...editGroupForm, quantity: e.target.value, total_amount: String(Number(editGroupForm.unit_price) * Number(e.target.value)) })} /></label>
+                            </div>}
+                            <Input aria-label="共有注文の合計金額（円）" readOnly={editGroupForm.unit_price !== undefined}
                               type="number"
                               placeholder="合計金額"
                               min="0"
@@ -1533,6 +1587,7 @@ export function TableDetailClient({
                               </div>
                               <div className="flex items-center gap-3 text-sm">
                                 <span className="font-bold text-primary">{formatCurrency(displayOrder.totalAmount)}</span>
+                                {displayOrder.source && <span className="text-sm">{formatCurrency(displayOrder.source.unitPrice)} × {displayOrder.source.quantity}</span>}
                                 {displayOrder.isGrouped && (
                                   <span className="text-xs text-muted-foreground">(1人{formatCurrency(displayOrder.perPerson)})</span>
                                 )}
@@ -1708,7 +1763,11 @@ export function TableDetailClient({
                                   />
                                 </TableCell>
                                 <TableCell className="text-right font-medium">
-                                  <Input aria-label="共有注文の合計金額（円）"
+                                  {editGroupForm.unit_price !== undefined && <div className="flex gap-2">
+                              <label className="min-w-0 flex-1"><span className="text-sm">単価（円）</span><Input type="number" inputMode="numeric" min={0} max={10000000} step={1} value={editGroupForm.unit_price} onChange={e => setEditGroupForm({ ...editGroupForm, unit_price: e.target.value, total_amount: String(Number(e.target.value) * Number(editGroupForm.quantity)) })} /></label>
+                              <label className="w-24"><span className="text-sm">総数量</span><Input type="number" inputMode="numeric" min={1} max={10000} step={1} value={editGroupForm.quantity} onChange={e => setEditGroupForm({ ...editGroupForm, quantity: e.target.value, total_amount: String(Number(editGroupForm.unit_price) * Number(e.target.value)) })} /></label>
+                            </div>}
+                            <Input aria-label="共有注文の合計金額（円）" readOnly={editGroupForm.unit_price !== undefined}
                                     type="number"
                                     className="h-8 w-28 text-right ml-auto"
                                     min="0"
@@ -1754,6 +1813,7 @@ export function TableDetailClient({
                                 <TableCell>{displayOrder.itemName || <span className="text-muted-foreground">-</span>}</TableCell>
                                 <TableCell className="text-right">
                                   <span className="font-medium">{formatCurrency(displayOrder.totalAmount)}</span>
+                                  {displayOrder.source && <span className="ml-1 text-sm">({formatCurrency(displayOrder.source.unitPrice)} × {displayOrder.source.quantity})</span>}
                                   {displayOrder.isGrouped && (
                                     <span className="text-xs text-muted-foreground ml-1">(1人{formatCurrency(displayOrder.perPerson)})</span>
                                   )}
@@ -2293,7 +2353,7 @@ export function TableDetailClient({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>注文を追加</DialogTitle>
-            <DialogDescription>メンバー・商品名・金額を入力</DialogDescription>
+            <DialogDescription>メンバー・商品名・{billing.taxMode === "excluded" ? "税抜" : "税込"}の金額を入力。複数人を選ぶと合計をシェアします。</DialogDescription>
           </DialogHeader>
           <form
             onSubmit={handleAddOrder}

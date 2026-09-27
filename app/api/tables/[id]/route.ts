@@ -3,8 +3,9 @@ import { tableWrite } from "@/lib/db/table-write";
 import { NextResponse } from "next/server";
 import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
-import { tables } from "@/lib/db/schema";
-import { eq, and } from "drizzle-orm";
+import { tables, payments, orders } from "@/lib/db/schema";
+import { eq, and, isNull } from "drizzle-orm";
+import { billingSettingsSchema, calculateBill } from "@/lib/utils/billing";
 import { isUserTableMember } from "@/lib/auth/permissions";
 import { generateInviteToken } from "@/lib/utils/invite-token";
 import { requireSameOrigin } from "@/lib/security/origin-check";
@@ -81,7 +82,7 @@ export async function PATCH(
       return NextResponse.json({ error: "この操作を行う権限がありません" }, { status: 403 });
     }
 
-    const parsed = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.literal(true).optional() }).strict().refine(value => Object.keys(value).length > 0).safeParse(await request.json().catch(() => null));
+    const parsed = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.literal(true).optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional() }).strict().refine(value => Object.keys(value).length > 0).safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
     }
@@ -89,6 +90,15 @@ export async function PATCH(
     const body = parsed.data;
     try {
       const updates: Record<string, unknown> = {};
+      if (body.billingSettings) {
+        if (body.expectedBillingVersion !== current.billingVersion) return NextResponse.json({ error: "税・お通しの設定が更新されています。最新の設定を確認してください。" }, { status: 409 });
+        const [paid] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.tableId, tableId), eq(payments.isPaid, true))).limit(1);
+        if (paid) return NextResponse.json({ error: "支払済みの記録があります。支払いを未払いに戻してから設定を変更してください。" }, { status: 409 });
+        const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
+        calculateBill(active.reduce((sum, row) => sum + row.total, 0), body.billingSettings);
+        updates.billingSettings = body.billingSettings;
+        updates.billingVersion = current.billingVersion + 1;
+      }
 
       // Handle lock toggle
       if (typeof body.isLocked === "boolean") {
@@ -121,6 +131,8 @@ export async function PATCH(
       const [updatedTable] = await db
         .select({
           id: tables.id,
+          billingSettings: tables.billingSettings,
+          billingVersion: tables.billingVersion,
           isLocked: tables.isLocked,
           autoLockAt: tables.autoLockAt,
           inviteToken: tables.inviteToken,
@@ -132,6 +144,8 @@ export async function PATCH(
 
       return NextResponse.json({
         success: true,
+        billing_settings: updatedTable.billingSettings,
+        billing_version: updatedTable.billingVersion,
         isLocked: updatedTable.isLocked,
         autoLockAt: updatedTable.autoLockAt?.toISOString() ?? null,
         inviteToken: newInviteToken ? updatedTable.inviteToken : undefined,
@@ -164,6 +178,8 @@ export async function GET(
       .select({
         id: tables.id,
         ownerUserId: tables.ownerUserId,
+        billingSettings: tables.billingSettings,
+        billingVersion: tables.billingVersion,
         name: tables.name,
         eventDate: tables.eventDate,
         inviteToken: tables.inviteToken,
@@ -194,6 +210,8 @@ export async function GET(
     return NextResponse.json({
       id: table.id,
       owner_user_id: table.ownerUserId,
+      billing_settings: table.billingSettings,
+      billing_version: table.billingVersion,
       name: table.name,
       event_date: table.eventDate.toISOString().split("T")[0],
       invite_token: isMember ? table.inviteToken : null,

@@ -7,6 +7,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type { User } from "@/lib/types/group"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ConnectedApps } from "@/components/settings/connected-apps"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -152,6 +153,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
             </div>
           </CardContent>
         </Card>
+        <ConnectedApps />
       </div>
     </main>
   )

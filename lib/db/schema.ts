@@ -199,6 +199,77 @@ export const payments = pgTable("payments", {
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 }, (payment) => [uniqueIndex("payments_table_from_unique").on(payment.tableId, payment.fromMemberId), check("payments_amount_valid", sql`${payment.amount} >= 0 AND ${payment.fromMemberId} <> ${payment.toMemberId}`)]);
 
+// =====================================================
+// AI アプリとの連携（MCP と OAuth）
+// トークンと認可コードは SHA-256 のハッシュだけを保存する。
+// =====================================================
+
+export const oauthClients = pgTable("oauth_clients", {
+  clientId: text("client_id").primaryKey(),
+  kind: text("kind").notNull(), // static | cimd | dcr
+  name: text("name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  metadataFetchedAt: timestamp("metadata_fetched_at", { mode: "date", withTimezone: true }),
+  disabledAt: timestamp("disabled_at", { mode: "date", withTimezone: true }),
+});
+
+export const oauthAuthRequests = pgTable("oauth_auth_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.clientId, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  scope: text("scope").notNull(),
+  resource: text("resource").notNull(),
+  state: text("state"),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { mode: "date", withTimezone: true }),
+});
+
+export const oauthGrants = pgTable("oauth_grants", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull().references(() => oauthClients.clientId, { onDelete: "cascade" }),
+  scope: text("scope").notNull(),
+  resource: text("resource").notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  lastUsedAt: timestamp("last_used_at", { mode: "date", withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { mode: "date", withTimezone: true }),
+}, grant => [index("oauth_grants_user_idx").on(grant.userId)]);
+
+export const oauthCodes = pgTable("oauth_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  grantId: uuid("grant_id").notNull().references(() => oauthGrants.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { mode: "date", withTimezone: true }),
+});
+
+export const oauthTokens = pgTable("oauth_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  grantId: uuid("grant_id").notNull().references(() => oauthGrants.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // access | refresh
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+  replacedAt: timestamp("replaced_at", { mode: "date", withTimezone: true }),
+}, token => [index("oauth_tokens_grant_idx").on(token.grantId)]);
+
+// 品名や金額などの内容は書かない。いつ・だれが・どのツールを・どの会計に使ったかだけを残す。
+export const mcpAuditLog = pgTable("mcp_audit_log", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  grantId: uuid("grant_id"),
+  clientId: text("client_id"),
+  tool: text("tool").notNull(),
+  tableId: uuid("table_id"),
+  outcome: text("outcome").notNull(),
+  affected: jsonb("affected").$type<string[]>(),
+}, log => [index("mcp_audit_log_created_idx").on(log.createdAt)]);
+
 export const taxiRecords = pgTable("taxi_records", {
   id: uuid("id").defaultRandom().primaryKey(),
   tableId: uuid("table_id")

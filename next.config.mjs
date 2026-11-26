@@ -23,6 +23,16 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // AI アプリとの連携（MCP）の発見用メタデータ。点で始まるフォルダーを使わず、API のルートへ回す。
+  async rewrites() {
+    return [
+      { source: "/.well-known/oauth-protected-resource", destination: "/api/well-known/oauth-protected-resource" },
+      { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/well-known/oauth-protected-resource" },
+      { source: "/.well-known/oauth-authorization-server", destination: "/api/well-known/oauth-authorization-server" },
+      { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/well-known/oauth-authorization-server" },
+      { source: "/.well-known/openid-configuration", destination: "/api/well-known/oauth-authorization-server" },
+    ]
+  },
   async headers() {
     return [
       {

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
 const PROTECTED_PREFIXES = ["/settings"];
-const NO_STORE_PREFIXES = ["/auth", "/group", "/settings", "/solo"];
+const NO_STORE_PREFIXES = ["/auth", "/group", "/settings", "/solo", "/oauth"];
 
 function buildCsp(nonce: string) {
   // ホワイトリスト方式: NODE_ENV が "development" のとき "だけ" 緩和する。

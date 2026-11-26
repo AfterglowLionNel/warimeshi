@@ -320,7 +320,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
     if (!order) return NextResponse.json({ error: "注文が削除されています" }, { status: 404 })
     const [member] = await tx.select().from(tableMembers).where(eq(tableMembers.id, order.memberId))
     if (order.createdByUserId !== userId && !canManageMember(userId, table.ownerUserId, member)) return NextResponse.json({ error: "注文を変更する権限がありません" }, { status: 403 })
-    if (options.rejectShared && order.sharedGroupId) return NextResponse.json({ error: "共有注文はアプリの画面で全体を選んで編集してください", code: "shared_order" }, { status: 409 })
+    if (options.rejectShared && order.sharedGroupId) return NextResponse.json({ error: "シェアした料理は update_shared_order で全体を直すか、アプリの画面で編集してください", code: "shared_order" }, { status: 409 })
     if (options.expectedUpdatedAt !== undefined && new Date(options.expectedUpdatedAt).getTime() !== order.updatedAt.getTime()) {
       return NextResponse.json({ error: "注文が更新されています。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
     }

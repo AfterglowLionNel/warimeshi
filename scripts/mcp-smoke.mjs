@@ -100,7 +100,7 @@ try {
   check("mcp: initialize (2025-11-25 client)", init.status === 200 && init.data.result?.serverInfo?.name === "warimeshi" && /list_bills/.test(init.data.result?.instructions || "") , { protocolVersion: init.data.result?.protocolVersion })
   const list = await rpc(access, "tools/list", {})
   const names = (list.data.result?.tools ?? []).map(t => t.name)
-  check("mcp: tools/list has 16 tools with annotations", names.length === 16 && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  check("mcp: tools/list has 17 tools with annotations", names.length === 17 && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
   const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
@@ -110,7 +110,9 @@ try {
   const search = await tool(access, "list_bills", { query: `${run}` })
   const searchFri = await tool(access, "list_bills", { query: `${run} 金曜` })
   const searchDate = await tool(access, "list_bills", { eventDate: "2026-11-28", query: run })
-  check("list_bills: search by name/date and flag ambiguity", search.data?.matched === 2 && search.data?.needsChoice === true && searchFri.data?.matched === 1 && searchFri.data?.bills[0].billId === billId && searchDate.data?.matched === 1)
+  const searchRange = await tool(access, "list_bills", { query: run, dateFrom: "2026-11-28", dateTo: "2026-11-30" })
+  const searchOwner = await tool(access, "list_bills", { query: run, role: "organizer" })
+  check("list_bills: search by name/date/range/role, today, and flag ambiguity", search.data?.matched === 2 && search.data?.needsChoice === true && searchFri.data?.matched === 1 && searchFri.data?.bills[0].billId === billId && searchDate.data?.matched === 1 && searchRange.data?.matched === 1 && searchOwner.data?.matched === 2 && /^\d{4}-\d{2}-\d{2}$/.test(search.data?.today || ""))
 
   const added = await tool(access, "add_members", { billId, displayNames: ["田中", "佐藤"] })
   const addedAgain = await tool(access, "add_members", { billId, displayNames: ["田中"] })
@@ -137,13 +139,21 @@ try {
   const upd = await tool(access, "update_order", { orderId: beer.orderId, expectedUpdatedAt: beer.updatedAt, quantity: 3, memberId: tanaka.memberId })
   const updStale = await tool(access, "update_order", { orderId: beer.orderId, expectedUpdatedAt: beer.updatedAt, quantity: 4 })
   check("update_order: change quantity/owner, stale update rejected", upd.data?.quantity === 3 && upd.data?.memberId === tanaka.memberId && updStale.isError)
-  const sharedRow = orders.data.orders.find(o => o.sharedGroupId)
-  const delShared = await tool(access, "delete_order", { orderId: sharedRow.orderId, expectedUpdatedAt: sharedRow.updatedAt, expectedLineTotal: sharedRow.lineTotal })
+  const group = orders.data.orders.filter(o => o.sharedGroupId)
+  const sharedEdit = await tool(access, "update_shared_order", { billId, sharedGroupId: group[0].sharedGroupId, expected: group.map(o => ({ orderId: o.orderId, updatedAt: o.updatedAt })), itemName: "唐揚げ大盛り", unitPrice: 700, quantity: 2 })
+  const sharedStale = await tool(access, "update_shared_order", { billId, sharedGroupId: group[0].sharedGroupId, expected: group.map(o => ({ orderId: o.orderId, updatedAt: o.updatedAt })), quantity: 3 })
+  const sharedSum = (sharedEdit.data?.perMember ?? []).reduce((s2, o) => s2 + o.lineTotal, 0)
+  check("update_shared_order: re-split 700x2 exactly among 3, stale edit rejected", sharedEdit.data?.totalAmount === 1400 && sharedSum === 1400 && sharedEdit.data?.itemName === "唐揚げ大盛り" && sharedStale.isError, { perMember: sharedEdit.data?.perMember?.map(o => o.lineTotal) })
+  const recentList = await tool(access, "list_bills", {})
+  check("list_bills: recently used bill comes first", recentList.data?.bills?.[0]?.billId === billId && recentList.data?.bills?.[0]?.recentlyUsed === true)
+  const refreshed = await tool(access, "list_orders", { billId })
+  const sharedRow2 = refreshed.data.orders.find(o => o.sharedGroupId)
+  const delShared = await tool(access, "delete_order", { orderId: sharedRow2.orderId, expectedUpdatedAt: sharedRow2.updatedAt, expectedLineTotal: sharedRow2.lineTotal })
   check("delete_order: shared dish must be edited in the app", delShared.isError && delShared.data?.code === "shared_order")
 
   const ps = await tool(access, "preview_bill_settings", { billId, taxMode: "excluded", taxRate: 8, coverCount: 2, coverUnitPrice: 300 })
   const us = await tool(access, "update_bill_settings", { billId, taxMode: "excluded", taxRate: 8, coverCount: 2, coverUnitPrice: 300, confirmCode: ps.data.confirmCode })
-  check("bill settings: preview then update (10% -> 8%)", ps.data?.after?.taxRate === 8 && us.data?.totals?.taxRate === 8 && us.data?.totals?.totalAmount === Math.floor((2100 + 600) * 1.08), { totals: us.data?.totals })
+  check("bill settings: preview then update (10% -> 8%)", ps.data?.after?.taxRate === 8 && us.data?.totals?.taxRate === 8 && us.data?.totals?.totalAmount === Math.floor((2900 + 600) * 1.08), { totals: us.data?.totals })
 
   const settleArgs = { billId, payerMemberId: self.memberId, splitMode: "weighted", weights: [{ memberId: tanaka.memberId, weight: "more" }], exemptMemberId: null }
   const pv = await tool(access, "preview_settlement", settleArgs)

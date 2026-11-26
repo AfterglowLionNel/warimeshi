@@ -1,16 +1,16 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import { z } from "zod"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm"
 import { McpServer } from "@modelcontextprotocol/server"
 import { db } from "@/lib/db"
-import { tableMembers, tables, orders } from "@/lib/db/schema"
+import { mcpAuditLog, tableMembers, tables, orders } from "@/lib/db/schema"
 import { canManageMember } from "@/lib/auth/table-policy"
 import { billingSettingsSchema, calculateBill, type BillingSettings } from "@/lib/utils/billing"
 import { orderTotal } from "@/lib/utils/money"
 import { calculateTaxi } from "@/lib/utils/taxi-calculation"
 import { createTable, getTable, listTables, updateTable } from "@/lib/services/tables"
-import { createOrders, listOrders, mutateOrder } from "@/lib/services/orders"
+import { createOrders, listOrders, mutateOrder, updateSharedOrder } from "@/lib/services/orders"
 import { getSettlement, settleTable } from "@/lib/services/settlement"
 import { joinOrAddMember, listMembers } from "@/lib/services/members"
 import { siteOrigin, type Scope } from "@/lib/oauth/config"
@@ -84,6 +84,18 @@ async function activeOrderSubtotal(tableId: string) {
   return rows.reduce((s, r) => s + r.total, 0)
 }
 
+function todayInJapan() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date())
+}
+
+// 監査ログから、この利用者が直近 14 日に AI 経由で操作した会計を新しい順に出す（選択の状態は保存しない）。
+async function recentlyUsedBills(userId: string) {
+  const rows = await db.select({ tableId: mcpAuditLog.tableId }).from(mcpAuditLog)
+    .where(and(eq(mcpAuditLog.userId, userId), isNotNull(mcpAuditLog.tableId), gt(mcpAuditLog.createdAt, new Date(Date.now() - 14 * 86400000))))
+    .orderBy(desc(mcpAuditLog.createdAt)).limit(200)
+  return [...new Set(rows.map(r => r.tableId as string))].slice(0, 5)
+}
+
 const orderLine = z.object({
   itemName: noUrl(200).describe("item name as printed or as the user said"),
   unitPrice: z.number().int().min(0).max(10_000_000).describe("unit price in integer yen, in the bill's price mode (tax included or excluded)"),
@@ -130,21 +142,35 @@ export function createWarimeshiServer(actor: Actor) {
   if (has(actor, "bills.read")) {
     server.registerTool("list_bills", {
       title: "会計の一覧・検索",
-      description: "List the caller's bills (group tables), newest event first. Filter by part of the name and/or event date. When more than one bill matches, show the candidates (name, date, members, total) and ask the user which one to use.",
-      inputSchema: z.object({ query: z.string().trim().max(100).optional().describe("part of the bill name, e.g. '金曜'"), eventDate: ymd.optional(), includeArchived: z.boolean().default(false), limit: z.number().int().min(1).max(50).default(20) }),
+      description: "List the caller's bills (group tables), newest event first. Filter by part of the name, an exact date, a date range and the caller's role. Bills recently used through this connector come first with recentlyUsed=true. 'today' is the current date in Japan, for turning words like 今日 or 昨日 into dates. When more than one bill matches, show the candidates (name, date, members, total) and ask the user which one to use; never pick one by guessing.",
+      inputSchema: z.object({
+        query: z.string().trim().max(100).optional().describe("part of the bill name, e.g. '金曜'"),
+        eventDate: ymd.optional(), dateFrom: ymd.optional(), dateTo: ymd.optional(),
+        role: z.enum(["any", "organizer"]).default("any"),
+        includeArchived: z.boolean().default(false), limit: z.number().int().min(1).max(50).default(20),
+      }),
       annotations: { ...RO, title: "会計の一覧・検索" },
     }, async (args) => run("list_bills", null, async () => {
       const r = await read(await listTables(actor.userId))
       if (!r.ok) return serviceFail(r)
       const all = (r.data.tables as Record<string, unknown>[]) ?? []
       const q = args.query ? normalize(args.query) : null
-      const bills = all
+      const recent = await recentlyUsedBills(actor.userId)
+      const filtered = all
         .filter(t => args.includeArchived || !t.is_archived)
         .filter(t => !q || normalize(String(t.name)).includes(q))
         .filter(t => !args.eventDate || t.event_date === args.eventDate)
-        .slice(0, args.limit)
-        .map(t => ({ billId: t.id, name: t.name, eventDate: t.event_date, memberCount: t.member_count, orderCount: t.order_count, totalAmount: t.total_amount, isOrganizer: t.is_owner, isLocked: t.is_locked, isArchived: t.is_archived }))
-      return ok({ bills, matched: bills.length, needsChoice: bills.length > 1 && !!(args.query || args.eventDate) }, bills.length === 0 ? "該当する会計はありません。" : bills.length > 1 ? "候補が複数あります。利用者に選んでもらってください。" : undefined)
+        .filter(t => !args.dateFrom || String(t.event_date) >= args.dateFrom)
+        .filter(t => !args.dateTo || String(t.event_date) <= args.dateTo)
+        .filter(t => args.role === "any" || t.is_owner)
+      const rank = (t: Record<string, unknown>) => { const i = recent.indexOf(String(t.id)); return i < 0 ? Number.MAX_SAFE_INTEGER : i }
+      const bills = [...filtered].sort((a, b) => rank(a) - rank(b)).slice(0, args.limit)
+        .map(t => ({ billId: t.id, name: t.name, eventDate: t.event_date, memberCount: t.member_count, orderCount: t.order_count, totalAmount: t.total_amount, isOrganizer: t.is_owner, isLocked: t.is_locked, isArchived: t.is_archived, recentlyUsed: recent.includes(String(t.id)) }))
+      const narrowed = !!(args.query || args.eventDate || args.dateFrom || args.dateTo || args.role !== "any")
+      return ok({ today: todayInJapan(), bills, matched: filtered.length, needsChoice: bills.length > 1 && narrowed },
+        bills.length === 0 ? "該当する会計はありません。条件を変えるか、create_bill で作るかを利用者に尋ねてください。"
+          : bills.length > 1 ? "候補が複数あります。会計名と日付を示して利用者に選んでもらってください。"
+          : "会計名と日付を利用者に伝えてから進めてください。")
     }))
 
     server.registerTool("get_bill", {
@@ -369,7 +395,7 @@ export function createWarimeshiServer(actor: Actor) {
 
     server.registerTool("update_order", {
       title: "注文を直す",
-      description: "Change one order's item name, unit price, quantity or who ordered it. Read updatedAt from list_orders first; if someone changed the order in the meantime the update is rejected. Shared dishes must be edited in the app.",
+      description: "Change one order's item name, unit price, quantity or who ordered it. Read updatedAt from list_orders first; if someone changed the order in the meantime the update is rejected. For shared dishes use update_shared_order.",
       inputSchema: z.object({ orderId: uuid, expectedUpdatedAt: z.string().datetime({ offset: true }), itemName: noUrl(200).optional(), unitPrice: z.number().int().min(0).max(10_000_000).optional(), quantity: z.number().int().min(1).max(10000).optional(), memberId: uuid.optional() }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false, title: "注文を直す" },
     }, async (args) => {
@@ -395,6 +421,40 @@ export function createWarimeshiServer(actor: Actor) {
         return ok({ orderId: args.orderId, deleted: true }, "注文を消しました。")
       })
     })
+
+    server.registerTool("update_shared_order", {
+      title: "シェアした料理を直す",
+      description: "Change a shared dish (rows with the same sharedGroupId in list_orders): item name, unit price and quantity, or the total. The total is re-split evenly in exact yen among the same members. Pass every row's orderId and updatedAt from list_orders; if any row changed in the meantime nothing is saved. Changing who shares the dish is not supported here; tell the user to do it in the app.",
+      inputSchema: z.object({
+        billId: uuid, sharedGroupId: uuid,
+        expected: z.array(z.object({ orderId: uuid, updatedAt: z.string().datetime({ offset: true }) })).min(1).max(100),
+        itemName: noUrl(200).optional(),
+        unitPrice: z.number().int().min(0).max(10_000_000).optional(),
+        quantity: z.number().int().min(1).max(10000).optional(),
+        totalAmount: z.number().int().min(0).max(100_000_000).optional().describe("use only when the receipt shows a total without unit price"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false, title: "シェアした料理を直す" },
+    }, async (args) => run("update_shared_order", args.billId, async () => {
+      const group = await db.select().from(orders).where(and(eq(orders.tableId, args.billId), eq(orders.sharedGroupId, args.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.id)
+      if (!group.length) return fail("シェアした料理が見つかりません。list_orders で確かめてください。", "not_found")
+      if (args.totalAmount !== undefined && (args.unitPrice !== undefined || args.quantity !== undefined)) return fail("合計か単価・数量のどちらか一方を指定してください。", "invalid")
+      const first = group[0]
+      const currentTotal = group.reduce((s, o) => s + o.lineTotal, 0)
+      const unit = args.unitPrice ?? first.sourceUnitPrice ?? undefined
+      const qty = args.quantity ?? first.sourceQuantity ?? undefined
+      const useSource = args.totalAmount === undefined && unit !== undefined && qty !== undefined
+      if (args.totalAmount === undefined && (args.unitPrice !== undefined || args.quantity !== undefined) && !useSource) return fail("元の単価と数量が分からないため、合計（totalAmount）で指定してください。", "invalid")
+      const totalAmount = args.totalAmount ?? (useSource ? orderTotal(unit!, qty!) : currentTotal)
+      const r = await read(await updateSharedOrder(actor.userId, {
+        tableId: args.billId, sharedGroupId: args.sharedGroupId,
+        expected: args.expected.map(e => ({ id: e.orderId, updatedAt: e.updatedAt })),
+        itemName: args.itemName ?? first.itemName ?? "", totalAmount,
+        ...(useSource ? { sourceUnitPrice: unit, sourceQuantity: qty } : {}),
+      }))
+      if (!r.ok) return serviceFail(r)
+      const rows = (r.data.data as Record<string, unknown>[]) ?? []
+      return ok({ billId: args.billId, sharedGroupId: args.sharedGroupId, itemName: rows[0]?.itemName ?? null, totalAmount, perMember: rows.map(o => ({ orderId: o.id, memberId: o.memberId, lineTotal: o.lineTotal, updatedAt: o.updatedAt })) }, "シェアした料理を直しました。")
+    }))
 
     server.registerTool("preview_bill_settings", {
       title: "税・お通しの変更をプレビュー",

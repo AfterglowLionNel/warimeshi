@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { resolveDbUserId } from "@/lib/auth/permissions"
 import { db } from "@/lib/db"
-import { users } from "@/lib/db/schema"
+import { accounts, users } from "@/lib/db/schema"
 import { loadAuthRequest } from "@/lib/oauth/server"
 import { SCOPE_LABELS, mcpEnabled, parseScopes, userAllowed } from "@/lib/oauth/config"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -11,6 +11,8 @@ import { ConsentActions } from "@/components/oauth/consent-actions"
 
 export const metadata = { title: "AI アプリとの連携", robots: { index: false, follow: false } }
 export const dynamic = "force-dynamic"
+
+const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE" }
 
 // AI アプリ（Claude・ChatGPT など）に warimeshi の操作を許可するかを、ログイン中の会員に確認する画面。
 export default async function ConsentPage({ params }: { params: Promise<{ requestId: string }> }) {
@@ -22,6 +24,7 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
   if (!userId) redirect(`/auth/login?redirect=/oauth/consent/${requestId}`)
   const loaded = await loadAuthRequest(requestId)
   const [user] = await db.select().from(users).where(eq(users.id, userId))
+  const providers = (await db.select({ provider: accounts.provider }).from(accounts).where(eq(accounts.userId, userId))).map(a => a.provider)
   const scopes = loaded ? parseScopes(loaded.request.scope) ?? [] : []
   const redirectHost = loaded ? new URL(loaded.request.redirectUri).host : ""
 
@@ -43,6 +46,13 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
             <CardHeader>
               <CardTitle>このアカウントでは連携できません</CardTitle>
               <CardDescription>AI アプリとの連携は、いまは限られたアカウントだけで使えます。</CardDescription>
+              {user && (
+                <div className="space-y-3 pt-2 text-sm">
+                  <p className="break-all">ログイン中: {user.nickname || user.name || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}{user.email ? `、${user.email}` : ""}）</p>
+                  <p className="text-muted-foreground">別のアカウントで使う場合は、ログアウトして使えるアカウントでログインし直してから、AI アプリでもう一度「接続」を押してください。</p>
+                  <a href="/auth/logout" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">ログアウトする</a>
+                </div>
+              )}
             </CardHeader>
           ) : (
             <>

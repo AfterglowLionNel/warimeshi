@@ -1,8 +1,8 @@
 // バージョンを bump すると activate イベントで古い cache が一掃される。
 // デザインリプレースなど大きな UI 変更時に必ず番号を上げること。
-const CACHE_NAME = "warimeshi-v7-billing"
+const CACHE_NAME = "warimeshi-v8-oauth"
 const STATIC_ASSETS = ["/offline.html"]
-const NETWORK_ONLY_PREFIXES = ["/api/", "/auth", "/group", "/settings"]
+const NETWORK_ONLY_PREFIXES = ["/api/", "/auth", "/group", "/settings", "/oauth", "/.well-known/"]
 
 function isNetworkOnlyPath(pathname) {
   return NETWORK_ONLY_PREFIXES.some((prefix) => {

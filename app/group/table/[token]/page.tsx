@@ -10,6 +10,7 @@ import { ArchivedTableNotice } from "@/components/group/archived-table-notice";
 
 // 動的URLは検索エンジンにインデックスさせない
 export const metadata: Metadata = {
+  alternates: { canonical: null },
   robots: {
     index: false,
     follow: false,

@@ -1,21 +1,20 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, useRef } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Minus, Plus, Copy, Check, Sparkles, X, ChevronDown } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Minus, Plus, Copy, Check, Sparkles, Radio, X, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
-import styles from "./calculator.module.css"
-import { CALC_AMOUNT_MAX, CALC_PERSON_MIN, CALC_PERSON_MAX } from "@/lib/utils/calc-input"
 import {
   useFunAdjustmentRoulette,
   type RouletteResult,
 } from "@/components/group/use-fun-adjustment-roulette"
 
-const PERSON_MIN = CALC_PERSON_MIN
-const PERSON_MAX = CALC_PERSON_MAX
-const AMOUNT_MAX = CALC_AMOUNT_MAX
+const PERSON_MIN = 1
+const PERSON_MAX = 30
+const AMOUNT_MAX = 100_000_000
 
 type SplitMode = "equal" | "weighted"
 type WeightTier = "less" | "normal" | "more"
@@ -34,6 +33,16 @@ type FunAdjustment =
 
 type Person = { id: string; name: string }
 
+const MEMBER_COLORS = [
+  "#FFE5D9",
+  "#E2F0CB",
+  "#CDE7F0",
+  "#FFD1DC",
+  "#FFF3B0",
+  "#E0CDF0",
+  "#D4F0E1",
+  "#FFE0B5",
+] as const
 
 function clampPersonCount(n: number) {
   if (!Number.isFinite(n)) return PERSON_MIN
@@ -62,27 +71,28 @@ function PersonStepper({
   onChange: (next: number) => void
 }) {
   return (
-    <div className={styles.stepper} role="group" aria-label="人数の変更">
+    <div className="inline-flex items-stretch overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
       <button
         type="button"
         onClick={() => onChange(clampPersonCount(value - 1))}
         disabled={value <= PERSON_MIN}
         className="inline-flex h-12 w-12 items-center justify-center text-[var(--wm-ink-2)] transition active:bg-[var(--wm-surface)] disabled:opacity-30"
-        aria-label="人数を1人減らす"
+        aria-label="人数を減らす"
       >
-        <Minus aria-hidden="true" className="h-5 w-5" />
+        <Minus className="h-5 w-5" />
       </button>
-      <select id="calc-people" name="people" value={value} onChange={(event) => onChange(Number(event.target.value))} className="wm-num min-h-12 min-w-20 border-x border-[var(--wm-line)] bg-card px-2 text-base font-semibold text-foreground" autoComplete="off">
-        {Array.from({ length: PERSON_MAX }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}人</option>)}
-      </select>
+      <div className="flex min-w-[80px] items-center justify-center border-x border-[var(--wm-line)] px-3">
+        <span role="status" aria-label={`${value}人`} className="wm-num text-[22px] font-bold tabular-nums leading-none">{value}</span>
+        <span className="ml-0.5 text-[12px] text-[var(--wm-ink-3)]">人</span>
+      </div>
       <button
         type="button"
         onClick={() => onChange(clampPersonCount(value + 1))}
         disabled={value >= PERSON_MAX}
         className="inline-flex h-12 w-12 items-center justify-center text-[var(--wm-ink-2)] transition active:bg-[var(--wm-surface)] disabled:opacity-30"
-        aria-label="人数を1人増やす"
+        aria-label="人数を増やす"
       >
-        <Plus aria-hidden="true" className="h-5 w-5" />
+        <Plus className="h-5 w-5" />
       </button>
     </div>
   )
@@ -94,21 +104,20 @@ function makePerson(): Person {
   return { id: `p-${Date.now()}-${_personIdSeq}`, name: "" }
 }
 
-export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: { initialAmount?: string; initialPersonCount?: number }) {
-  const [amount, setAmount] = useState(initialAmount)
-  const [allPersons, setPersons] = useState<Person[]>(() => Array.from({ length: PERSON_MAX }, makePerson))
-  const [personCount, setActivePersonCount] = useState(() => clampPersonCount(initialPersonCount))
-  const persons = useMemo(() => allPersons.slice(0, personCount), [allPersons, personCount])
+export function SplitCalculator() {
+  const [amount, setAmount] = useState("")
+  const [personDrafts, setPersons] = useState<Person[]>(() => [makePerson(), makePerson()])
+  const [personCount, setVisibleCount] = useState(2)
+  const persons = useMemo(() => personDrafts.slice(0, personCount), [personDrafts, personCount])
   const [showNamesEditor, setShowNamesEditor] = useState(false)
   const [splitMode, setSplitMode] = useState<SplitMode>("equal")
   const [weights, setWeights] = useState<Record<string, WeightTier>>({})
   const [funAdjustment, setFunAdjustment] = useState<FunAdjustment>({ type: "none" })
   const [showFun, setShowFun] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState(false)
-  const [showCopyText, setShowCopyText] = useState(false)
-  const copyTextRef = useRef<HTMLTextAreaElement>(null)
-  const copyResetRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const [copyText, setCopyText] = useState<string | null>(null)
+  const copyRef = useRef<HTMLTextAreaElement>(null)
 
   const displayNameFor = useCallback(
     (p: Person, idx: number) => p.name.trim() || `${idx + 1}人目`,
@@ -116,8 +125,16 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
   )
 
   const setPersonCount = (next: number) => {
-    // 人数を戻したとき、入力済みの名前と比率も復元する。計算対象はpersonsだけ。
-    setActivePersonCount(clampPersonCount(next))
+    const target = clampPersonCount(next)
+    setVisibleCount(target)
+    setPersons((prev) => {
+      if (target === prev.length) return prev
+      if (target > prev.length) {
+        const adding = Array.from({ length: target - prev.length }, () => makePerson())
+        return [...prev, ...adding]
+      }
+      return prev
+    })
   }
 
   // ターゲットが存在しなくなったら funAdjustment を解除
@@ -135,8 +152,8 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
 
   const memberColorMap = useMemo(() => {
     const map: Record<string, string> = {}
-    persons.forEach((p) => {
-      map[p.id] = "var(--wm-surface)"
+    persons.forEach((p, i) => {
+      map[p.id] = MEMBER_COLORS[i % MEMBER_COLORS.length]
     })
     return map
   }, [persons])
@@ -174,9 +191,6 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
 
   const total = Number(amount)
   const validTotal = /^\d+$/.test(amount) && Number.isSafeInteger(total) && total >= 0 && total <= AMOUNT_MAX
-  const amountError = amount !== "" && !validTotal
-    ? `0〜${AMOUNT_MAX.toLocaleString()}円の整数を入力してください`
-    : null
 
   const result = useMemo(() => {
     if (!validTotal) return null
@@ -277,7 +291,7 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
       persons.findIndex((p) => p.id === targetPerson.id),
     )
     if (funAdjustment.type === "remainder_roulette") return `${name} が100円未満の端数を担当`
-    if (funAdjustment.type === "lucky_discount") return `${name} が最大500円引き（担当額まで）`
+    if (funAdjustment.type === "lucky_discount") return `${name} が500円引き`
     return `${name} が全額担当`
   }, [funAdjustment, targetPerson, displayNameFor, persons])
 
@@ -285,7 +299,7 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
     spinningAdjustmentType === "remainder_roulette"
       ? "端数だけルーレット"
       : spinningAdjustmentType === "lucky_discount"
-      ? "1人だけ最大500円引き"
+      ? "1人だけ500円引き"
       : spinningAdjustmentType === "full_burden_roulette"
       ? "全額負担ルーレット"
       : ""
@@ -294,7 +308,7 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
     funAdjustment.type === "remainder_roulette"
       ? "が100円未満の端数を担当"
       : funAdjustment.type === "lucky_discount"
-      ? "が最大500円引き（担当額まで）"
+      ? "が500円引き"
       : funAdjustment.type === "full_burden_roulette"
       ? "が全額担当"
       : ""
@@ -303,13 +317,13 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
     ? virtualMembers.find((m) => m.id === roulettePreviewMemberId)
     : null
 
-  const shareText = (() => {
-    if (!result || !breakdown) return ""
+  const handleCopy = async (manual = false) => {
+    if (!result || !breakdown) return
     const hasCustom = persons.some((p) => p.name.trim() !== "")
     const lines: string[] = []
     lines.push(`合計 ¥${total.toLocaleString()} を ${personCount} 人で割り勘`)
     if (funSummary) lines.push(`★ ${funSummary}`)
-    if (hasCustom || splitMode === "weighted" || funAdjustment.type !== "none" || new Set(breakdown.map(b => b.amount)).size > 1) {
+    if (hasCustom || funAdjustment.type !== "none" || new Set(breakdown.map(b => b.amount)).size > 1) {
       breakdown.forEach((b) => {
         lines.push(`${b.displayName}: ¥${b.amount.toLocaleString()}${b.isTarget ? " ★" : ""}`)
       })
@@ -317,233 +331,225 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
       const per = breakdown[0]?.amount ?? 0
       lines.push(`1人あたり ¥${per.toLocaleString()}`)
     }
-    return lines.join("\n")
-  })()
-
-  const handleCopy = async () => {
-    if (!shareText) return
+    if (manual) { setCopyText(lines.join("\n")); return }
     try {
-      await navigator.clipboard.writeText(shareText)
+      await navigator.clipboard.writeText(lines.join("\n"))
       setCopied(true)
-      setCopyError(false)
-      toast.success("結果をコピーしました", { id: "calc-copy" })
-      if (copyResetRef.current) clearTimeout(copyResetRef.current)
-      copyResetRef.current = setTimeout(() => setCopied(false), 2000)
+      toast.success("結果をコピーしました")
+      setTimeout(() => setCopied(false), 2000)
     } catch {
-      setCopyError(true)
-      setShowCopyText(true)
-      toast.error("コピーできませんでした。表示されたテキストを選択してコピーしてください。", { id: "calc-copy" })
+      setCopyText(lines.join("\n"))
+      requestAnimationFrame(() => { copyRef.current?.focus(); copyRef.current?.select() })
+      toast.error("下の結果を選択して手動でコピーしてください")
     }
   }
-
-  useEffect(() => {
-    if (showCopyText) {
-      copyTextRef.current?.focus()
-      copyTextRef.current?.select()
-    }
-  }, [showCopyText])
 
   const hasCustomNames = persons.some((p) => p.name.trim() !== "")
   const hasAdjustment = funAdjustment.type !== "none"
   const isWeighted = splitMode === "weighted"
   const showBreakdown = hasCustomNames || hasAdjustment || isWeighted
-  const equalAmounts = breakdown
-    ? Array.from(new Set(breakdown.map((person) => person.amount))).sort((a, b) => a - b)
-    : []
-
-  useEffect(() => {
-    setCopied(false)
-    return () => { if (copyResetRef.current) clearTimeout(copyResetRef.current) }
-  }, [amount, persons, splitMode, weights, funAdjustment])
 
   return (
-    <div className={styles.calculator}>
-      <section aria-label="金額と人数" className={styles.fields}>
-        <div className={styles.amountRow}>
-          <Label htmlFor="calc-amount" className="text-base font-semibold">合計金額</Label>
-          <div className={styles.amountInput}>
+    <div className="space-y-3">
+      {/* 割り方 (合計金額の上に配置) */}
+      <div className="wm-card p-3 space-y-2">
+        <Label className="text-base font-semibold tracking-wider text-[var(--wm-ink-3)]">
+          割り方
+        </Label>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSplitMode("equal")}
+            className={`rounded-[10px] py-2 text-[12.5px] font-semibold transition ${
+              splitMode === "equal"
+                ? "bg-[var(--wm-accent)] text-white"
+                : "bg-[var(--wm-surface)] text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]/80"
+            }`}
+            aria-pressed={splitMode === "equal"}
+          >
+            均等に割る
+          </button>
+          <button
+            type="button"
+            onClick={() => setSplitMode("weighted")}
+            className={`rounded-[10px] py-2 text-[12.5px] font-semibold transition ${
+              splitMode === "weighted"
+                ? "bg-[var(--wm-accent)] text-white"
+                : "bg-[var(--wm-surface)] text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]/80"
+            }`}
+            aria-pressed={splitMode === "weighted"}
+          >
+            金額に差をつける
+          </button>
+        </div>
+        <p className="text-[14px] leading-relaxed text-[var(--wm-ink-3)]">
+          {splitMode === "weighted"
+            ? "「多め (×1.5)」「普通 (×1.0)」「少なめ (×0.5)」を各人に設定。よく飲む人を多めにできます。"
+            : "全員を均等に割ります。"}
+        </p>
+      </div>
+
+      <p className="text-sm">この画面の入力は保存されません。結果を残すにはコピーしてください。</p>
+      <p id="calc-amount-help" role="status">{amount && !validTotal ? "金額は0〜100,000,000円の整数で入力してください" : "円単位の合計金額を入力してください"}</p>
+      {/* 金額・人数入力 */}
+      <div className="wm-card p-4 space-y-4">
+        <div>
+          <Label htmlFor="calc-amount" className="text-base font-semibold text-[var(--wm-ink-2)]">合計金額</Label>
+          <div className="relative mt-1.5">
+            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
             <Input
-              id="calc-amount"
-              name="amount"
-              aria-label="合計金額（円）"
+              id="calc-amount" name="amount" autoComplete="off" aria-describedby="calc-amount-help"
               type="text"
               inputMode="numeric"
-              autoComplete="off"
-              aria-invalid={Boolean(amountError)}
-              aria-describedby={amountError ? "calc-amount-hint calc-amount-error" : "calc-amount-hint"}
-              placeholder="例：12800"
-              className="wm-num h-14 border-[var(--wm-ink-3)] pr-12 text-right text-2xl font-semibold md:text-2xl"
+              min="0"
+              max={AMOUNT_MAX}
+              placeholder="例: 12800"
+              className="wm-num h-14 pl-10 pr-4 text-right text-[26px] font-bold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
+              aria-invalid={amount !== "" && !validTotal}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value)
+              }}
             />
-            <span aria-hidden="true" className={styles.unit}>円</span>
           </div>
-          <p id="calc-amount-hint" className="sr-only">0〜99,999,999円で入力できます。</p>
-          {amountError && <p id="calc-amount-error" role="alert" className={styles.error}>{amountError}</p>}
         </div>
-        <div className={styles.peopleRow}>
-          <Label htmlFor="calc-people" className="text-base font-semibold">人数</Label>
+        <div className="flex items-center justify-between">
+          <Label className="text-base font-semibold text-[var(--wm-ink-2)]">人数</Label>
           <PersonStepper value={personCount} onChange={setPersonCount} />
         </div>
-      </section>
 
-      <section aria-label="割り方の選択" className={styles.splitChooser}>
-            <fieldset>
-              <legend className="mb-2 text-base font-semibold">割り方</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {(["equal", "weighted"] as const).map((mode) => (
-                  <button key={mode} type="button" onClick={() => setSplitMode(mode)} aria-pressed={splitMode === mode} className={`min-h-12 rounded-lg border px-3 py-2 text-base font-semibold transition-colors ${splitMode === mode ? "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]" : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]"}`}>
-                    {mode === "equal" ? "均等に割る" : "金額に差をつける"}
-                  </button>
-                ))}
-              </div>
-              {isWeighted && <p className="mt-2 text-sm leading-relaxed text-[var(--wm-ink-2)]">多めは1.5倍、普通は1倍、少なめは0.5倍の比率で分けます。</p>}
-            </fieldset>
-      </section>
-      <section className={styles.options} aria-labelledby="calc-options-heading">
-        <h2 id="calc-options-heading">
-          <button type="button" onClick={() => setShowNamesEditor((open) => !open)} aria-expanded={showNamesEditor} aria-controls="calc-participants" className={styles.optionsButton}>
-            <span>{isWeighted ? "参加者ごとの負担を変更する" : "名前を入力・編集する"}</span>
-            <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 transition-transform ${showNamesEditor ? "rotate-180" : ""}`} />
-          </button>
-        </h2>
+        {/* 名前を入力する */}
+        <button
+          type="button"
+          onClick={() => setShowNamesEditor((v) => !v)}
+          className="flex w-full items-center justify-between rounded-[10px] border border-[var(--wm-line)] bg-[var(--wm-surface)]/40 px-3 py-2 text-left transition hover:bg-[var(--wm-surface)]"
+        >
+          <span className="text-[12.5px] font-semibold text-[var(--wm-ink-2)]">
+            {hasCustomNames ? "参加者の名前 (入力済)" : "参加者の名前を入れる (任意)"}
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 text-[var(--wm-ink-3)] transition-transform ${showNamesEditor ? "rotate-180" : ""}`}
+          />
+        </button>
         {showNamesEditor && (
-          <div id="calc-participants" className="mt-5 space-y-5">
-
-            <div className="grid gap-4 md:grid-cols-2">
-              {persons.map((p, i) => {
-                const weight = weights[p.id] || "normal"
-                return (
-                  <div key={p.id} className="min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <Label htmlFor={`calc-person-${p.id}`} className="text-base">{i + 1}人目の名前 <span className="text-sm text-[var(--wm-ink-3)]">（任意）</span></Label>
-                      {result && <span className="wm-num text-base font-semibold">¥{result.amounts[p.id].toLocaleString()}</span>}
-                    </div>
-                    <Input id={`calc-person-${p.id}`} name={`person-${i + 1}`} aria-label={`${i + 1}人目の名前（任意）`} autoComplete="off" className="h-12 border-[var(--wm-ink-3)] text-base md:text-base" placeholder={`例：${i === 0 ? "たかし" : "はなこ"}`} value={p.name} onChange={(e) => { const value = e.target.value; setPersons((prev) => prev.map((person) => person.id === p.id ? { ...person, name: value } : person)) }} maxLength={20} />
-                    {isWeighted && (
-                      <div role="group" aria-label={`${displayNameFor(p, i)}の配分`} className="flex gap-2">
-                        {(["less", "normal", "more"] as const).map((tier) => (
-                          <button key={tier} type="button" aria-pressed={weight === tier} onClick={() => setWeights((prev) => ({ ...prev, [p.id]: tier }))} className={`min-h-11 flex-1 rounded-lg border px-2 py-2 text-sm font-semibold transition-colors ${weight === tier ? "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]" : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-2)] hover:bg-[var(--wm-surface)]"}`}>
-                            {tier === "more" ? "多め" : tier === "less" ? "少なめ" : "普通"}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+          <div className="space-y-2">
+            {persons.map((p, i) => {
+              const w = weights[p.id] || "normal"
+              return (
+                <div key={p.id} className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold"
+                      style={{ background: memberColorMap[p.id], color: "var(--wm-ink)" }}
+                    >
+                      {i + 1}
+                    </span>
+                    <Input
+                      className="h-9 flex-1 text-[13.5px]"
+                      aria-label={`${i + 1}人目の名前`}
+                      placeholder={`${i + 1}人目 (例: たかし)`}
+                      value={p.name}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        setPersons((prev) =>
+                          prev.map((pp) => (pp.id === p.id ? { ...pp, name: value } : pp)),
+                        )
+                      }}
+                      maxLength={20}
+                    />
                   </div>
-                )
-              })}
-            </div>
-            <a href="#calc-result" className="inline-flex min-h-11 items-center text-base text-[var(--wm-accent-pressed)] underline underline-offset-4">結果とコピーに戻る</a>
-          </div>
-        )}
-      </section>
-
-      <section id="calc-result" tabIndex={-1} aria-label="計算結果" className={styles.result}>
-        <p role="status" className="sr-only">
-          {result && breakdown ? `合計${total.toLocaleString()}円、${personCount}人。1人あたり${equalAmounts[0].toLocaleString()}${equalAmounts.length > 1 ? `〜${equalAmounts[equalAmounts.length - 1].toLocaleString()}` : ""}円です。${funSummary || ""}` : "金額を入力すると結果が表示されます。"}
-        </p>
-        {result && breakdown ? (
-          <>
-            <div className={styles.resultPanel}>
-              <h2 className={styles.resultHeading}>{showBreakdown ? "1人ごとの支払い" : "1人あたりの支払い"}</h2>
-              {!showBreakdown ? (
-                <ul className={`wm-num ${styles.equalPayments}`}>
-                  {[...equalAmounts].reverse().map((value) => (
-                    <li key={value} className={styles.equalPayment}>
-                      <span className={styles.paymentAmount}>{value.toLocaleString()}<span className={styles.paymentUnit}>円</span></span>
-                      <span className={styles.paymentCount}>× {breakdown.filter((person) => person.amount === value).length}人</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <dl className={styles.payments}>
-                  {breakdown.map((b) => (
-                    <div key={b.id} className={styles.payment}>
-                      <dt className="min-w-0 break-words text-base [overflow-wrap:anywhere]">{b.displayName}{b.isTarget && <span className="ml-2 text-sm">（調整）</span>}</dt>
-                      <dd className="wm-num shrink-0 text-xl font-semibold">¥{b.amount.toLocaleString()}</dd>
+                  {isWeighted && (
+                    <div className="flex gap-1 pl-9">
+                      {(["less", "normal", "more"] as const).map((tier) => {
+                        const active = w === tier
+                        const label = tier === "more" ? "多め" : tier === "less" ? "少なめ" : "普通"
+                        return (
+                          <button
+                            key={tier}
+                            type="button"
+                            onClick={() =>
+                              setWeights((prev) => ({ ...prev, [p.id]: tier }))
+                            }
+                            className={`flex-1 rounded-[8px] border px-2 py-1.5 text-[11.5px] font-bold transition ${
+                              active
+                                ? tier === "more"
+                                  ? "border-orange-400 bg-orange-100 text-orange-700"
+                                  : tier === "less"
+                                  ? "border-blue-400 bg-blue-100 text-blue-700"
+                                  : "border-[var(--wm-accent)] bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]"
+                                : "border-[var(--wm-line)] bg-card text-[var(--wm-ink-3)] hover:bg-[var(--wm-surface)]"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
                     </div>
-                  ))}
-                </dl>
-              )}
-              {funSummary && <p className="mt-3 break-words text-sm leading-relaxed">{funSummary}</p>}
-              <Button type="button" onClick={handleCopy} className={styles.copyButton}>
-                {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
-                {copied ? "コピーしました" : "結果をコピーする"}
-              </Button>
-            </div>
-            <p className={styles.saveNote}>入力は保存されません。結果を残すにはコピーしてください。</p>
-            <button type="button" aria-expanded={showCopyText} aria-controls="calc-copy-text" onClick={() => setShowCopyText((open) => !open)} className={styles.manualCopy}>
-              {showCopyText ? "コピーテキストを閉じる" : "コピーできない場合"}
-            </button>
-            {showCopyText && (
-              <div id="calc-copy-text" className="space-y-2">
-                {copyError && <p role="alert" className="text-sm leading-relaxed text-destructive">自動でコピーできませんでした。下のテキストを選択してコピーしてください。</p>}
-                <Label htmlFor="calc-share-text" className="text-sm">共有する結果</Label>
-                <textarea ref={copyTextRef} id="calc-share-text" name="calculation-result" readOnly value={shareText} rows={Math.min(8, shareText.split("\n").length + 1)} className="w-full rounded-lg border border-[var(--wm-ink-3)] bg-card p-3 text-base leading-relaxed" onFocus={(event) => event.currentTarget.select()} />
-              </div>
+                  )}
+                </div>
+              )
+            })}
+            {isWeighted && (
+              <p className="text-[11px] text-[var(--wm-ink-3)]">
+                比率: 多め × 1.5 / 普通 × 1.0 / 少なめ × 0.5
+              </p>
             )}
-          </>
-        ) : (
-          <div className={styles.empty}>
-            <h2 className="text-base font-semibold">{amountError ? "金額を修正すると計算できます" : "ここに計算結果が表示されます"}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--wm-ink-2)]">金額と人数に合わせて自動で計算します。結果はコピーして共有できます。</p>
           </div>
         )}
-      </section>
+      </div>
 
       {/* お楽しみ調整 */}
-      <div className={styles.fun}>
+      <div className="rounded-[14px] border border-[var(--wm-line)] bg-card p-3">
         <button
           type="button"
           onClick={() => setShowFun((v) => !v)}
-          aria-expanded={showFun}
-          aria-controls="calc-fun-adjustments"
-          className={`${styles.optionsButton} flex-wrap`}
+          className="flex w-full items-center justify-between gap-2 text-left"
         >
-          <span className="flex items-center gap-1.5 text-base font-semibold text-foreground">
+          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+            <Radio className="h-4 w-4 text-[var(--wm-accent)]" />
             お楽しみ調整
-            <span className="font-normal text-[var(--wm-ink-3)]">（任意）</span>
+            <Badge variant="secondary" className="text-[10px]">任意</Badge>
           </span>
-          <span className="text-sm text-[var(--wm-ink-3)]">
+          <span className="text-[11.5px] text-[var(--wm-ink-3)]">
             {showFun ? "閉じる" : funSummary || "ルーレットを試す"}
           </span>
         </button>
 
         {showFun && (
-          <div id="calc-fun-adjustments" className="mt-3 space-y-3">
+          <div className="mt-3 space-y-3">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
-                disabled={!validTotal || spinningAdjustmentType !== null || rouletteCandidates.length < 2}
+                disabled={spinningAdjustmentType !== null || rouletteCandidates.length < 2}
                 onClick={() => runRandomFunAdjustment("remainder_roulette")}
                 className={`rounded-[10px] border bg-card p-3 text-left transition hover:bg-[var(--wm-surface)] disabled:cursor-not-allowed disabled:opacity-60 ${
                   funAdjustment.type === "remainder_roulette" ? "border-[var(--wm-accent)] ring-1 ring-[var(--wm-accent)]" : "border-[var(--wm-line)]"
                 }`}
               >
-                <span className="block text-sm font-semibold">端数だけルーレット</span>
-                <span className="mt-1 block text-sm text-[var(--wm-ink-3)]">100円未満を1人に寄せる</span>
+                <span className="block text-[12.5px] font-semibold">端数だけルーレット</span>
+                <span className="mt-1 block text-[10.5px] text-[var(--wm-ink-3)]">100円未満を1人に寄せる</span>
               </button>
               <button
                 type="button"
-                disabled={!validTotal || spinningAdjustmentType !== null || rouletteCandidates.length < 2}
+                disabled={spinningAdjustmentType !== null || rouletteCandidates.length < 2}
                 onClick={() => runRandomFunAdjustment("lucky_discount")}
                 className={`rounded-[10px] border bg-card p-3 text-left transition hover:bg-[var(--wm-surface)] disabled:cursor-not-allowed disabled:opacity-60 ${
                   funAdjustment.type === "lucky_discount" ? "border-[var(--wm-accent)] ring-1 ring-[var(--wm-accent)]" : "border-[var(--wm-line)]"
                 }`}
               >
-                <span className="block text-sm font-semibold">1人だけ最大500円引き</span>
-                <span className="mt-1 block text-sm text-[var(--wm-ink-3)]">担当額まで割引し、ほかの人で分担</span>
+                <span className="block text-[12.5px] font-semibold">1人だけ500円引き</span>
+                <span className="mt-1 block text-[10.5px] text-[var(--wm-ink-3)]">ランダムでラッキー割</span>
               </button>
               <button
                 type="button"
-                disabled={!validTotal || spinningAdjustmentType !== null || rouletteCandidates.length < 1}
+                disabled={spinningAdjustmentType !== null || rouletteCandidates.length < 1}
                 onClick={() => runRandomFunAdjustment("full_burden_roulette")}
                 className={`rounded-[10px] border bg-card p-3 text-left transition hover:bg-[var(--wm-surface)] disabled:cursor-not-allowed disabled:opacity-60 ${
                   funAdjustment.type === "full_burden_roulette" ? "border-[var(--wm-accent)] ring-1 ring-[var(--wm-accent)]" : "border-[var(--wm-line)]"
                 }`}
               >
-                <span className="block text-sm font-semibold">全額負担ルーレット</span>
-                <span className="mt-1 block text-sm text-[var(--wm-ink-3)]">止まった人が全額担当</span>
+                <span className="block text-[12.5px] font-semibold">全額負担ルーレット</span>
+                <span className="mt-1 block text-[10.5px] text-[var(--wm-ink-3)]">止まった人が全額担当</span>
               </button>
             </div>
 
@@ -555,31 +561,31 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
                 disabled={funAdjustment.type === "none" || spinningAdjustmentType !== null}
                 onClick={() => setFunAdjustment({ type: "none" })}
               >
-                <X aria-hidden="true" className="mr-1 h-4 w-4" />
+                <X className="mr-1 h-4 w-4" />
                 解除
               </Button>
             </div>
 
             {/* ルーレット演出 */}
             {spinningAdjustmentType && rouletteMembers.length > 0 && (
-              <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-label="抽選中">
+              <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-live="off">
                 <div className="relative z-10 flex items-center justify-between gap-2 text-sm">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                    <Sparkles aria-hidden="true" className="h-4 w-4 text-[#F2C14E]" />
+                    <Sparkles className="h-4 w-4 text-[#F2C14E]" />
                     {spinningLabel}
                   </span>
-                  <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {roulettePreview && (
-                      <span className="hidden max-w-[8rem] truncate rounded-full border border-white/15 bg-white/10 px-2 py-1 text-sm font-bold text-white/80 sm:inline-flex">
+                      <span className="hidden max-w-[8rem] truncate rounded-full border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-bold text-white/80 sm:inline-flex">
                         {roulettePreview.display_name}
                       </span>
                     )}
-                    <span className="rounded-full border border-white/15 bg-white/10 px-2 py-1 text-sm font-bold text-white/80">
+                    <span className="rounded-full border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-bold text-white/80">
                       抽選中
                     </span>
                   </div>
                 </div>
-                <div className="wm-roulette-window relative z-10 overflow-hidden rounded-lg py-8" aria-hidden="true">
+                <div className="wm-roulette-window relative z-10 overflow-hidden rounded-lg py-8">
                   <div
                     className="wm-roulette-marker pointer-events-none absolute inset-y-2 left-1/2 z-30 w-[2px] -translate-x-1/2 rounded-full bg-[#F2C14E]"
                     style={{ boxShadow: "0 0 10px rgba(242, 193, 78, 0.85), 0 0 18px rgba(242, 193, 78, 0.45)" }}
@@ -610,7 +616,7 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
 
             {/* ルーレット結果 */}
             {!spinningAdjustmentType && funSummary && targetPerson && (
-              <div role="status" className="wm-roulette-result relative flex flex-col gap-2 overflow-hidden rounded-lg bg-background px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <div className="wm-roulette-result relative flex flex-col gap-2 overflow-hidden rounded-lg bg-background px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 {rouletteConfettiBurst && (
                   <div className="wm-roulette-confetti" aria-hidden="true">
                     {Array.from({ length: 22 }).map((_, index) => (
@@ -626,7 +632,7 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
                   </div>
                 )}
                 <span className="relative z-10 flex min-w-0 flex-wrap items-center gap-1.5 font-medium">
-                  <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--wm-accent)]" />
+                  <Sparkles className="h-4 w-4 shrink-0 text-[var(--wm-accent)]" />
                   <span
                     className="max-w-full rounded-full px-2.5 py-1 text-xs font-black text-foreground sm:max-w-[9rem] sm:truncate"
                     style={{ backgroundColor: memberColorMap[targetPerson.id] || "var(--wm-surface)" }}
@@ -652,6 +658,116 @@ export function SplitCalculator({ initialAmount = "", initialPersonCount = 2 }: 
         )}
       </div>
 
+      {/* 結果カード */}
+      {result && breakdown && (
+        <>
+          {!showBreakdown ? (
+            <div
+              className="rounded-2xl p-5"
+              style={{ background: "var(--wm-ink)", color: "#fff" }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">1人あたり</div>
+                  <div className="wm-num mt-1 text-[36px] font-bold leading-none tracking-tight">
+                    ¥{Math.min(...breakdown.map(b => b.amount)).toLocaleString()}
+                    {(breakdown[0]?.amount ?? 0) !== (breakdown[breakdown.length - 1]?.amount ?? 0) && (
+                      <span className="ml-2 text-[14px] font-semibold opacity-70">
+                        〜¥{Math.max(...breakdown.map(b => b.amount)).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy()}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold transition hover:bg-white/[0.14] active:scale-95"
+                  aria-label={copied ? "コピー済み" : "結果をコピー"}
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? "コピー済み" : "コピー"}
+                </button>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-white/[0.1] pt-3 text-[11.5px] opacity-80">
+                <span>
+                  合計 <span className="wm-num font-bold">¥{total.toLocaleString()}</span>
+                </span>
+                <span>
+                  <span className="wm-num font-bold">{personCount}</span> 人で割り勘
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div
+              className="rounded-2xl p-5"
+              style={{ background: "var(--wm-ink)", color: "#fff" }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計</div>
+                  <div className="wm-num mt-1 text-[28px] font-bold leading-none tracking-tight">
+                    ¥{total.toLocaleString()}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy()}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold transition hover:bg-white/[0.14] active:scale-95"
+                  aria-label={copied ? "コピー済み" : "結果をコピー"}
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? "コピー済み" : "コピー"}
+                </button>
+              </div>
+              {funSummary && (
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/[0.1] px-2.5 py-1 text-[11px] font-semibold">
+                  <Sparkles className="h-3 w-3" />
+                  {funSummary}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 内訳 (per-person) */}
+          {showBreakdown && (
+            <div className="wm-card p-3 space-y-1.5">
+              <div className="mb-1 text-[11px] font-bold tracking-wider text-[var(--wm-ink-3)]">
+                1人ごとの金額
+              </div>
+              {breakdown.map((b) => (
+                <div
+                  key={b.id}
+                  className={`flex items-center justify-between rounded-[10px] px-3 py-2.5 ${
+                    b.isTarget ? "ring-1 ring-[var(--wm-accent)]" : ""
+                  }`}
+                  style={{ background: memberColorMap[b.id] }}
+                >
+                  <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
+                    {b.isTarget && <Sparkles className="h-3.5 w-3.5 text-[var(--wm-accent-pressed)]" />}
+                    {b.displayName}
+                  </span>
+                  <span className="wm-num text-[16px] font-bold text-foreground">
+                    ¥{b.amount.toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {!result && (
+        <div className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] bg-[var(--wm-surface)]/40 px-4 py-8 text-center">
+          <div className="text-[13.5px] font-medium text-[var(--wm-ink-2)]">
+            合計金額を入力してください
+          </div>
+          <div className="mt-1 text-[12px] text-[var(--wm-ink-3)]">
+            人数と単位を選ぶと、1人あたりの金額がすぐに表示されます
+          </div>
+        </div>
+      )}
+      {result && <Button variant="outline" onClick={() => handleCopy(true)}>結果の全文を表示</Button>}
+      {copyText !== null && <textarea ref={copyRef} aria-label="手動コピー用の結果" readOnly value={copyText} className="w-full min-h-40 border rounded p-3" onFocus={e => e.currentTarget.select()} />}
     </div>
   )
 }

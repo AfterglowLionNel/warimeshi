@@ -74,7 +74,7 @@ describe("origin-check", () => {
       expect(isSameOriginRequest(req)).toBe(false);
     });
 
-    it("設定済み公開Originをproxy経由でも許可する", () => {
+    it("設定されたoriginだけを許可し、forwarded hostは許可元にしない", () => {
       process.env.AUTH_URL = "https://warimeshi.com";
       // 内部接続は http://localhost:3001 だが、外から見ると https://warimeshi.com
       const req = makeRequest("http://localhost:3001/api/orders", {
@@ -104,12 +104,14 @@ describe("origin-check", () => {
     });
   });
 
-  it("偽造したforwarded hostを許可リストへ加えない", () => {
+  it("production rejects forged host, URL origin, and forwarded headers", () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     process.env.AUTH_URL = "https://warimeshi.com";
-    expect(isSameOriginRequest(makeRequest("https://warimeshi.com/api/orders", {
-      origin: "https://evil.com", "x-forwarded-host": "evil.com", "x-forwarded-proto": "https",
-    }))).toBe(false);
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    const headers = { origin: "https://evil.example", host: "evil.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" };
+    expect(isSameOriginRequest(makeRequest("https://evil.example/api/x", headers))).toBe(false);
+    expect(isSameOriginRequest(makeRequest("https://internal/api/x", { ...headers, origin: "null" }))).toBe(false);
+    expect(isSameOriginRequest(makeRequest("https://internal/api/x", { referer: "https://evil.example/path" }))).toBe(false);
   });
 
   describe("requireSameOrigin", () => {

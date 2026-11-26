@@ -73,12 +73,19 @@ describe("rate-limit (in-memory backend)", () => {
 });
 
 describe("clientKey", () => {
-  it("x-forwarded-for の最初の IP を返す", async () => {
+  beforeEach(() => vi.stubEnv("TRUST_PROXY_HEADERS", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+  it("ignores spoofable headers unless the proxy is explicitly trusted", async () => {
+    vi.stubEnv("TRUST_PROXY_HEADERS", "0");
+    const { clientKey } = await import("@/lib/security/rate-limit");
+    expect(clientKey(new Request("https://x", { headers: { "x-forwarded-for": "203.0.113.1", "x-real-ip": "1.2.3.4" } }), "p")).toBe("p:unknown");
+  });
+  it("信頼するproxyの追加した最後の IP を返す", async () => {
     const { clientKey } = await import("@/lib/security/rate-limit");
     const req = new Request("https://x", {
       headers: { "x-forwarded-for": "203.0.113.1, 10.0.0.1" },
     });
-    expect(clientKey(req, "pref")).toBe("pref:203.0.113.1");
+    expect(clientKey(req, "pref")).toBe("pref:10.0.0.1");
   });
 
   it("x-real-ip にフォールバックする", async () => {

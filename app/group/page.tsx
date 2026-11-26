@@ -1,3 +1,5 @@
+import { calculateBill } from "@/lib/utils/billing";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -9,9 +11,11 @@ export const metadata: Metadata = {
   title: "グループ割り勘 | リンク共有・リアルタイム同期",
   description: "飲み会や旅行のグループで割り勘計算。招待リンクを共有するだけで参加可能。注文をリアルタイムで共有し、誰が何を頼んだか一目で分かる。幹事の負担を軽減。",
   alternates: {
-    canonical: null,
+    canonical: "https://warimeshi.com/group",
   },
+  robots: { index: false, follow: false },
   openGraph: {
+    images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
     title: "グループ割り勘 | リンク共有・リアルタイム同期",
     description: "飲み会や旅行のグループで割り勘計算。招待リンクを共有するだけで参加可能。",
   },
@@ -25,8 +29,14 @@ export default async function GroupPage() {
     return <GroupPageClient serverUser={null} serverTables={[]} />;
   }
 
-  const [dbUser] = await db.select().from(users).where(eq(users.id, session.user.id)).limit(1);
-  if (!dbUser) return <GroupPageClient serverUser={null} serverTables={[]} />;
+  // OAuth account creation belongs to the Auth.js adapter. Page reads never recreate identities.
+  const [dbUser] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, session.user.id))
+    .limit(1);
+
+  if (!dbUser) return <main className="p-6"><h1>再ログインが必要です</h1><p>アカウントを確認できません。ログアウトしてから再度ログインしてください。</p><Link href="/api/auth/signout" prefetch={false}>ログアウト</Link></main>;
 
   // Get tables where user is a member
   const memberships = await db
@@ -95,7 +105,7 @@ export default async function GroupPage() {
           is_master: membership?.isMaster || false,
           member_count: countData?.count || 0,
           order_count: Number(summary?.count ?? 0),
-          total_amount: Number(summary?.total ?? 0),
+          total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
         };
       });
     }

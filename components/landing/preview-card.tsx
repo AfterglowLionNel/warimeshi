@@ -21,7 +21,7 @@ export function PreviewCard() {
         </div>
         <span className="wm-chip wm-chip-success">
           <Radio className="h-3 w-3" />
-          同期中
+          利用例
         </span>
       </div>
       {members.map((m, i) => (

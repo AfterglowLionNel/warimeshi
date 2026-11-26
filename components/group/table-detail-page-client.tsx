@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import type { Order, TableMember, User } from "@/lib/types/group";
 import { ArrowLeft, Loader2, Archive } from "lucide-react";
 import { TableDetailClient } from "./table-detail-client";
-import { getGuestToken } from "@/lib/guest/guest-session";
 import { fetchClientUser } from "@/lib/auth/client-user";
+import { getGuestToken } from "@/lib/guest/guest-session";
 
 interface TableData {
   billing_settings?: import("@/lib/utils/billing").BillingSettings | null;
@@ -83,8 +83,8 @@ function mapUserFromApi(user: ApiUser): User {
     email: user.email,
     nickname: user.nickname,
     is_admin: user.isAdmin ?? false,
-    created_at: user.createdAt ?? "",
-    updated_at: user.updatedAt ?? "",
+    created_at: user.createdAt ?? new Date().toISOString(),
+    updated_at: user.updatedAt ?? new Date().toISOString(),
   };
 }
 
@@ -126,7 +126,6 @@ function mapOrderFromApi(order: ApiOrder): Order & { member?: TableMember } {
 
 export function TableDetailPageClient({ table, token, ownerName = "作成者", error }: TableDetailPageClientProps) {
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const [membership, setMembership] = useState<TableMember | null>(null);
@@ -134,10 +133,11 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   const [orders, setOrders] = useState<(Order & { member?: TableMember })[]>([]);
   const [dbUser, setDbUser] = useState<User | null>(null);
   const router = useRouter();
+  const [loadError, setLoadError] = useState(false);
 
   const fetchData = useCallback(async () => {
+    setLoadError(false);
     setIsLoading(true);
-    setLoadError(null);
     if (!table) {
       setIsLoading(false);
       return;
@@ -151,24 +151,29 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
     }
 
     try {
+      // First check authentication
       const identity = await fetchClientUser();
-      if (!identity) {
-        router.replace(`/group/join/${token}`);
+      const currentUserId = identity?.id;
+      const isGuestUser = identity?.isGuest ?? false;
+      const currentUser = identity ? mapUserFromApi(identity) : null;
+
+      if (!currentUserId) {
+        router.push(`/group/join/${token}`);
         return;
       }
-      const currentUserId = identity.id;
-      setUserId(identity.id);
-      setIsGuest(identity.isGuest);
-      setDbUser(mapUserFromApi(identity));
+
+      setUserId(currentUserId);
+      setIsGuest(isGuestUser);
+      setDbUser(currentUser);
 
       // Fetch members
-      const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) });
+      const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers });
       if (!membersRes.ok) {
         if (membersRes.status === 403) {
           router.push(`/group/join/${token}`);
           return;
         }
-        throw new Error("参加者を読み込めません。通信を確認して再試行してください。");
+        throw new Error("Failed to fetch members");
       }
 
       const membersData = (await membersRes.json()) as { data?: ApiMember[] };
@@ -195,15 +200,14 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
       });
 
       // Fetch orders
-      const ordersRes = await fetch(`/api/orders?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) });
-      if (!ordersRes.ok) throw new Error("注文を読み込めません。通信を確認して再試行してください。");
+      const ordersRes = await fetch(`/api/orders?tableId=${table.id}`, { headers });
       if (ordersRes.ok) {
         const ordersData = (await ordersRes.json()) as { data?: ApiOrder[] };
         const ordersFormatted = (ordersData.data ?? []).map(mapOrderFromApi);
         setOrders(ordersFormatted);
       }
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "会計を読み込めません。通信を確認して再試行してください。");
+    } catch {
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
@@ -212,6 +216,8 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  if (loadError) return <main role="alert">読み込めませんでした。<Button onClick={fetchData}>再試行</Button></main>;
 
   if (error === "table_not_found" || !table) {
     return (
@@ -242,7 +248,7 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
     );
   }
 
-  if (!isLoading && !loadError && table.is_archived && table.owner_user_id !== userId) {
+  if (table.is_archived && table.owner_user_id !== userId) {
     return (
       <main className="min-h-screen flex flex-col">
         <header className="border-b bg-card">
@@ -278,12 +284,10 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   if (isLoading) {
     return (
       <main className="min-h-screen flex items-center justify-center">
-        <p role="status" className="flex items-center gap-2"><Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-primary" />会計を読み込み中…</p>
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </main>
     );
   }
-
-  if (loadError) return <main className="mx-auto max-w-lg space-y-4 px-4 py-12"><h1 className="text-xl font-bold">会計を読み込めませんでした</h1><p role="alert">{loadError}</p><Button onClick={fetchData}>再試行</Button><p><Link href="/group">グループ一覧へ戻る</Link></p></main>;
 
   if (!membership || !dbUser) {
     return null;

@@ -1,5 +1,7 @@
-import { z } from "zod";
+import { readJson } from "@/lib/security/read-json";
 import { tableWrite } from "@/lib/db/table-write";
+import { tableEvents } from "@/lib/events/table-events";
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
@@ -36,7 +38,7 @@ export async function DELETE(
   }
 
   const { id: tableId } = await params;
-  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
+  if (!z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "Table id is required" }, { status: 400 });
   }
 
@@ -47,8 +49,9 @@ export async function DELETE(
   }
 
   try {
-    const removed = await db.delete(tables).where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId))).returning({ id: tables.id });
-    if (!removed.length) return NextResponse.json({ error: "会計が変更されています" }, { status: 409 });
+    const deleted = await db.delete(tables).where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId))).returning({ id: tables.id });
+    if (!deleted.length) return NextResponse.json({ error: "会計の状態が変更されました" }, { status: 409 });
+    tableEvents.emitTableEvent(tableId, "member:left", {});
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Table deletion error:", { type: error instanceof Error ? error.name : "UnknownError" });
@@ -74,6 +77,13 @@ export async function PATCH(
     return NextResponse.json({ error: "Table id is required" }, { status: 400 });
   }
 
+  const parsed = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional() }).strict().refine(value => Object.keys(value).length > 0).safeParse(await readJson(request));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+
+  const body = parsed.data;
+
   return tableWrite(tableId, "table:updated", async (db) => {
     // Check ownership
     const [current] = await db.select().from(tables).where(eq(tables.id, tableId));
@@ -82,12 +92,6 @@ export async function PATCH(
       return NextResponse.json({ error: "この操作を行う権限がありません" }, { status: 403 });
     }
 
-    const parsed = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.literal(true).optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional() }).strict().refine(value => Object.keys(value).length > 0).safeParse(await request.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    }
-
-    const body = parsed.data;
     try {
       const updates: Record<string, unknown> = {};
       if (body.billingSettings) {
@@ -155,7 +159,7 @@ export async function PATCH(
       console.error("Table update error:", { type: error instanceof Error ? error.name : "UnknownError" });
       return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
     }
-  });
+  }, userId);
 }
 
 export async function GET(
@@ -169,7 +173,7 @@ export async function GET(
   }
 
   const { id: tableId } = await params;
-  if (!tableId || !z.string().uuid().safeParse(tableId).success) {
+  if (!z.string().uuid().safeParse(tableId).success) {
     return NextResponse.json({ error: "Table id is required" }, { status: 400 });
   }
 
@@ -203,9 +207,8 @@ export async function GET(
     // tableId しか知らない第三者に渡すべき情報ではない。
     const isOwner = table.ownerUserId === userId;
     const isMember = isOwner ? true : await isUserTableMember(userId, tableId);
-    if (!isMember || (table.isArchived && !isOwner)) {
-      return NextResponse.json({ error: "この会計を閲覧する権限がありません" }, { status: 403 });
-    }
+
+    if (!isMember || (table.isArchived && !isOwner)) return NextResponse.json({ error: "アクセス権限がありません" }, { status: 403 });
 
     return NextResponse.json({
       id: table.id,

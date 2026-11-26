@@ -21,7 +21,7 @@ export function InviteQRCode({ inviteUrl, tableName }: InviteQRCodeProps) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="招待QRコードを表示">
+        <Button variant="outline" size="icon" aria-label="招待QRコードを表示" className="h-11 w-11">
           <QrCode className="h-4 w-4" />
         </Button>
       </DialogTrigger>
@@ -32,12 +32,9 @@ export function InviteQRCode({ inviteUrl, tableName }: InviteQRCodeProps) {
             このQRコードをスキャンして「{tableName}」に参加できます
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-center justify-center py-3">
-          <div className="max-w-full rounded-lg bg-white p-3">
+        <div className="flex items-center justify-center p-6">
+          <div className="bg-white p-4 rounded-lg">
             <QRCodeSVG
-              role="img"
-              aria-label="この会計に参加するためのQRコード"
-              className="h-auto w-full max-w-[200px]"
               value={inviteUrl}
               size={200}
               level="H"
@@ -48,7 +45,6 @@ export function InviteQRCode({ inviteUrl, tableName }: InviteQRCodeProps) {
         <p className="text-center text-sm text-muted-foreground">
           カメラアプリやQRコードリーダーでスキャンしてください
         </p>
-        <a href={inviteUrl} className="text-center text-sm font-semibold text-primary underline underline-offset-4">招待リンクを開く</a>
       </DialogContent>
     </Dialog>
   )

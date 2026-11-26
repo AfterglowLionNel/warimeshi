@@ -9,18 +9,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Users, Calendar, Loader2, Lock, Archive } from "lucide-react";
 import { toast } from "sonner";
-import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session";
-
 import { fetchClientUser } from "@/lib/auth/client-user";
+import { getGuestToken, setGuestSession } from "@/lib/guest/guest-session";
 
 interface TableData {
   id: string;
+  owner_user_id: string | null;
   name: string;
   event_date: string;
   invite_token: string;
   is_archived: boolean;
+  archived_at: string | null;
   is_locked: boolean;
   auto_lock_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 interface JoinTablePageClientProps {
@@ -43,42 +46,36 @@ export function JoinTablePageClient({ table, token, memberCount = 0, ownerName =
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const [authAttempt, setAuthAttempt] = useState(0);
   const router = useRouter();
 
   useEffect(() => {
     const checkAuth = async () => {
       setIsCheckingAuth(true);
       setAuthError(false);
-      try {
       if (!table) {
         setIsCheckingAuth(false);
         return;
       }
 
-      const identity = await fetchClientUser();
-      setIsAuthenticated(!!identity);
-      if (identity) {
-        setDisplayName(identity.nickname || identity.email?.split("@")[0] || "");
-        const token = getGuestToken();
-        const headers: Record<string, string> = token ? { "X-Guest-Token": token } : {};
-        const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers, signal: AbortSignal.timeout(15000) });
-        if (!membersRes.ok && membersRes.status !== 403) throw new Error("参加状態を確認できません");
-        if (membersRes.ok) {
-          const membersData = (await membersRes.json()) as { data?: MemberLookup[] };
-          if (membersData.data?.some((m) => m.userId === identity.id)) {
-            router.replace(`/group/table/${table.invite_token}`);
-            return;
+      try {
+        const identity = await fetchClientUser();
+        if (identity) {
+          setIsAuthenticated(true);
+          setDisplayName(value => value || identity.nickname || "");
+          const guestToken = getGuestToken();
+          const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers: guestToken ? { "X-Guest-Token": guestToken } : {} });
+          if (membersRes.ok) {
+            const membersData = await membersRes.json() as { data?: MemberLookup[] };
+            if (membersData.data?.some(m => m.userId === identity.id)) router.push(`/group/table/${token}`);
           }
         }
-      }
-      } catch {
-        setAuthError(true);
-      } finally { setIsCheckingAuth(false); }
+      } catch { setAuthError(true); }
+      setIsCheckingAuth(false);
     };
 
-    void checkAuth();
-  }, [table, token, router, retry]);
+    checkAuth();
+  }, [table, token, router, authAttempt]);
 
   if (error === "invalid_invite" || error === "invite_expired" || !table) {
     const errorMessage = error === "invite_expired"
@@ -200,8 +197,21 @@ export function JoinTablePageClient({ table, token, memberCount = 0, ownerName =
       let guestToken = getGuestToken();
 
       if (!isAuthenticated) {
-        const guest = await getOrCreateGuestSession(displayName.trim());
-        guestToken = guest.token;
+        const guestRes = await fetch("/api/auth/guest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ displayName: displayName.trim() }),
+        });
+
+        if (!guestRes.ok) {
+          toast.error("セッションの作成に失敗しました");
+          setIsLoading(false);
+          return;
+        }
+
+        const guestData = await guestRes.json();
+        setGuestSession(guestData.guestToken, guestData.userId);
+        guestToken = guestData.guestToken;
       }
 
       if (guestToken) {
@@ -209,11 +219,11 @@ export function JoinTablePageClient({ table, token, memberCount = 0, ownerName =
       }
 
       const res = await fetch("/api/table-members", {
-        signal: AbortSignal.timeout(15000),
         method: "POST",
         headers,
         body: JSON.stringify({
           tableId: table.id,
+          inviteToken: token,
           displayName: displayName.trim(),
           invitePassword: requiresPassword ? invitePassword.trim() : undefined,
         }),
@@ -244,8 +254,6 @@ export function JoinTablePageClient({ table, token, memberCount = 0, ownerName =
       setIsLoading(false);
     }
   };
-
-  if (authError) return <main className="mx-auto max-w-md p-6 space-y-4"><h1 className="text-xl font-bold">参加の確認ができませんでした</h1><p role="alert">通信を確認して再試行してください。保存したゲスト情報は保持しています。</p><Button onClick={() => setRetry(v => v + 1)}>再試行</Button><Link className="block underline" href="/group">グループ一覧に戻る</Link></main>;
 
   if (isCheckingAuth) {
     return (
@@ -286,7 +294,7 @@ export function JoinTablePageClient({ table, token, memberCount = 0, ownerName =
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleJoin} className="space-y-4">
+            {authError ? <div role="alert" className="space-y-3"><p>認証状態を確認できません。通信が戻ってから再試行してください。</p><Button onClick={() => setAuthAttempt(value => value + 1)}>認証を再確認</Button></div> : <form onSubmit={handleJoin} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="displayName">あなたの表示名 *</Label>
                 <Input
@@ -338,7 +346,7 @@ export function JoinTablePageClient({ table, token, memberCount = 0, ownerName =
                   </Button>
                 </div>
               )}
-            </form>
+            </form>}
           </CardContent>
         </Card>
       </div>

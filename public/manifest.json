@@ -2,10 +2,11 @@
   "name": "warimeshi - 割り勘計算",
   "short_name": "warimeshi",
   "description": "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援するアプリ",
-  "start_url": "/",
+  "start_url": "/group",
   "display": "standalone",
-  "background_color": "#FFFBF5",
-  "theme_color": "#F97316",
+  "background_color": "#ffffff",
+  "theme_color": "#d97706",
+  "orientation": "portrait-primary",
   "icons": [
     {
       "src": "/icon-192.png",

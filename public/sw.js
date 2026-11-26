@@ -1,6 +1,6 @@
 // バージョンを bump すると activate イベントで古い cache が一掃される。
 // デザインリプレースなど大きな UI 変更時に必ず番号を上げること。
-const CACHE_NAME = "warimeshi-v6-offline"
+const CACHE_NAME = "warimeshi-v7-billing"
 const STATIC_ASSETS = ["/offline.html"]
 const NETWORK_ONLY_PREFIXES = ["/api/", "/auth", "/group", "/settings"]
 
@@ -57,8 +57,8 @@ self.addEventListener("fetch", (event) => {
   // Auth-sensitive pages/API and RSC payloads must be network-only.
   if (isNetworkOnlyPath(url.pathname) || isNextRouterRequest(request, url)) {
     event.respondWith(fetch(request).catch(async () => {
-      if (request.mode === "navigate") return (await caches.match("/offline.html")) || new Response("オフラインです。通信を確認して再読み込みしてください。", { status: 503 });
-      return new Response("Offline", { status: 503 });
+      if (request.mode === "navigate") return (await caches.match("/offline.html")) || new Response("オフラインです。接続後に再試行してください。", { status: 503 })
+      return new Response("Offline", { status: 503 })
     }))
     return
   }
@@ -83,7 +83,7 @@ self.addEventListener("fetch", (event) => {
   // HTML pages: network-first with offline fallback
   if (request.headers.get("accept")?.includes("text/html")) {
     event.respondWith(
-      fetch(request).catch(async () => (await caches.match("/offline.html")) || new Response("オフラインです。通信を確認して再読み込みしてください。", { status: 503 }))
+      fetch(request).catch(() => caches.match("/offline.html"))
     )
     return
   }
@@ -94,12 +94,12 @@ self.addEventListener("fetch", (event) => {
       const fetchPromise = fetch(request).then((response) => {
         if (shouldCacheResponse(response)) {
           const clone = response.clone()
-          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)))
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
         }
         return response
-      }).catch(() => cached || new Response("Offline", { status: 503 }))
-      event.waitUntil(fetchPromise)
-      return cached || fetchPromise
+      })
+      if (cached) { event.waitUntil(fetchPromise.catch(() => undefined)); return cached }
+      return fetchPromise
     })
   )
 })

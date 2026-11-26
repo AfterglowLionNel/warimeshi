@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+export const metadata: Metadata = {
+  alternates: { canonical: null }, robots: { index: false, follow: false } };
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requestUserId } from "@/lib/auth/request-user";
@@ -28,6 +31,7 @@ export default async function TableTaxiPage({
 
   const userId = await requestUserId();
   if (!userId) redirect(`/group/join/${token}`);
+  if (table.isArchived && table.ownerUserId !== userId) return <ArchivedTableNotice tableName="この会計" eventDate="" ownerName="幹事" />;
 
   // Check if user is a member
   const [membership] = await db
@@ -38,23 +42,6 @@ export default async function TableTaxiPage({
 
   if (!membership) {
     redirect(`/group/join/${token}`);
-  }
-
-  // Archived tables are only accessible by the owner
-  if (table.isArchived && table.ownerUserId !== userId) {
-    const [ownerMember] = await db
-      .select({ displayName: tableMembers.displayName })
-      .from(tableMembers)
-      .where(and(eq(tableMembers.tableId, table.id), eq(tableMembers.isMaster, true)))
-      .limit(1);
-
-    return (
-      <ArchivedTableNotice
-        tableName={table.name}
-        eventDate={table.eventDate.toISOString().split("T")[0]}
-        ownerName={ownerMember?.displayName || "作成者"}
-      />
-    );
   }
 
   // Get member count
@@ -91,7 +78,7 @@ export default async function TableTaxiPage({
       </header>
 
       <div className="flex-1 container mx-auto px-4 py-4 max-w-lg">
-        <TaxiCalculator showBackLink={false} tableId={table.id} currentUserId={userId} readOnly={!!table.isArchived} />
+        <TaxiCalculator showBackLink={false} tableId={table.id} currentUserId={userId} />
       </div>
     </main>
   );

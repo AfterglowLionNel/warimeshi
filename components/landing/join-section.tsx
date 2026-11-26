@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,22 +8,17 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogDescription,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { QrCode, Link2, Camera, X, Loader2 } from "lucide-react"
 import { useQrScanner } from "@/lib/hooks/use-qr-scanner"
-import styles from "./landing.module.css"
 
 export function JoinSection() {
   const [isOpen, setIsOpen] = useState(false)
   const [inviteInput, setInviteInput] = useState("")
   const [isProcessing, setIsProcessing] = useState(false)
-  const [inviteError, setInviteError] = useState<string | null>(null)
-  const inviteErrorId = useId()
-  const inviteInputRef = useRef<HTMLInputElement>(null)
-  const scanButtonRef = useRef<HTMLButtonElement>(null)
+  const [inviteError, setInviteError] = useState("")
   const router = useRouter()
 
   const extractToken = (input: string): string | null => {
@@ -49,21 +44,7 @@ export function JoinSection() {
     return null
   }
 
-  const handleJoin = () => {
-    const token = extractToken(inviteInput)
-    if (!token) {
-      setInviteError("招待リンクまたはコードを確認してください。招待した人から届いた内容を、そのまま貼り付けてください。")
-      inviteInputRef.current?.focus()
-      return
-    }
-
-    stopCamera()
-    setIsProcessing(true)
-    setIsOpen(false)
-    router.push(`/group/join/${token}`)
-  }
-
-  const { videoRef, canvasRef, isScanning, cameraLoading, cameraError, startCamera, stopCamera } = useQrScanner(value => {
+  const { isScanning, cameraLoading, cameraError, videoRef, canvasRef, startCamera, stopCamera } = useQrScanner(value => {
     const token = extractToken(value)
     if (!token) return false
     setIsOpen(false)
@@ -71,10 +52,20 @@ export function JoinSection() {
     return true
   })
 
+  const handleJoin = () => {
+    const token = extractToken(inviteInput)
+    if (!token) {
+      setInviteError("有効な招待リンクまたはコードを入力してください")
+      return
+    }
+
+    setIsProcessing(true)
+    setIsOpen(false)
+    router.push(`/group/join/${token}`)
+  }
+
   const handleDialogChange = (open: boolean) => {
     setIsOpen(open)
-    setIsProcessing(false)
-    setInviteError(null)
     if (!open) {
       stopCamera()
       setInviteInput("")
@@ -82,26 +73,25 @@ export function JoinSection() {
   }
 
   return (
-    <div className={styles.join}>
-      <div className={styles.joinInner}>
-        <p>招待を受け取ったら、ここから参加できます。</p>
+    <div className="container mx-auto px-4 pb-8">
+      <div className="max-w-md mx-auto">
         <Dialog open={isOpen} onOpenChange={handleDialogChange}>
           <DialogTrigger asChild>
-            <button className={styles.joinButton}>
-              <QrCode aria-hidden="true" className="h-5 w-5" />
+            <button className="w-full flex items-center justify-center gap-2 py-3 px-4 text-sm text-muted-foreground hover:text-foreground border border-dashed border-muted-foreground/30 hover:border-muted-foreground/50 rounded-xl transition-colors">
+              <QrCode className="h-4 w-4" />
               <span>招待リンク・QRコードで参加</span>
             </button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>テーブルに参加</DialogTitle>
-              <DialogDescription>招待リンク・コードを入力するか、カメラでQRコードを読み取ります。</DialogDescription>
             </DialogHeader>
+            <p id="invite-error" role="status">{inviteError || cameraError}</p>
+            {cameraLoading && <Button type="button" variant="outline" onClick={stopCamera}>カメラの開始をキャンセル</Button>}
 
             <div className="space-y-4 py-4">
               {/* QR Scanner */}
-              {cameraError && <p role="alert" className="text-sm text-destructive">{cameraError}</p>}
-              {(isScanning || cameraLoading) ? (
+              {isScanning ? (
                 <div className="relative">
                       <video
                     ref={videoRef}
@@ -115,11 +105,7 @@ export function JoinSection() {
                     variant="secondary"
                     size="sm"
                     className="absolute top-2 right-2"
-                    onClick={() => {
-                      stopCamera()
-                      requestAnimationFrame(() => scanButtonRef.current?.focus())
-                    }}
-                    aria-label="カメラを停止"
+                    onClick={stopCamera}
                   >
                     <X className="h-4 w-4" />
                   </Button>
@@ -127,15 +113,14 @@ export function JoinSection() {
                     <div className="w-48 h-48 border-2 border-primary rounded-lg" />
                   </div>
                   <p className="text-xs text-center text-muted-foreground mt-2">
-                    {cameraLoading ? "カメラの許可を確認しています。中止するには停止ボタンを押してください。" : "QRコードを枠内に合わせてください"}
+                    QRコードを枠内に合わせてください
                   </p>
                 </div>
               ) : (
                 <Button
-                  ref={scanButtonRef}
                   variant="outline"
                   className="w-full h-24 flex-col gap-2"
-                  onClick={startCamera}
+                  disabled={cameraLoading} onClick={startCamera}
                 >
                   <Camera className="h-6 w-6" />
                   <span>QRコードをスキャン</span>
@@ -157,21 +142,12 @@ export function JoinSection() {
                   <Link2 className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm font-medium">招待リンク・コードを入力</span>
                 </div>
-                <Input aria-label="招待リンクまたはコード"
-                  ref={inviteInputRef}
-                  aria-invalid={Boolean(inviteError)}
-                  aria-describedby={inviteError ? inviteErrorId : undefined}
+                <Input
                   placeholder="https://... または招待コード"
-                  value={inviteInput}
-                  onChange={(e) => { setInviteInput(e.target.value); setInviteError(null) }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                      e.preventDefault()
-                      handleJoin()
-                    }
-                  }}
+                  aria-label="招待リンクまたはコード" aria-describedby="invite-error" aria-invalid={!!inviteError} value={inviteInput}
+                  onChange={(e) => setInviteInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) handleJoin() }}
                 />
-                {inviteError && <p id={inviteErrorId} role="alert" className="text-sm text-destructive">{inviteError}</p>}
                 <Button
                   className="w-full"
                   onClick={handleJoin}

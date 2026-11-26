@@ -5,10 +5,10 @@ import { useState, useMemo, useEffect, useRef } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useSoloSession } from "@/lib/hooks/use-solo-session"
+import { toast } from "sonner"
+import { orderTotal } from "@/lib/utils/money"
 import { formatCurrency } from "@/lib/utils/format"
-import { searchKey } from "@/lib/utils/search"
-import type { SoloOrder, SortField, SortDirection } from "@/lib/types/solo"
-import type { SoloOrderChanges } from "@/lib/utils/solo-order"
+import type { SortField, SortDirection } from "@/lib/types/solo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -47,7 +47,6 @@ import {
   Loader2,
   MoreHorizontal,
   Calculator,
-  Pencil,
 } from "lucide-react"
 
 const ITEMS_PER_PAGE = 10
@@ -57,22 +56,15 @@ type Tab = "orders" | "split" | "memo"
 export default function SoloSessionPage() {
   const params = useParams()
   const sessionId = params.sessionId as string
-  const { session, isLoading, storageError, reload, addOrder, updateOrder, deleteOrder, clearAllOrders, updateMemo } = useSoloSession(sessionId)
+  const { session, isLoading, storageError, reload, addOrder, deleteOrder, clearAllOrders, updateMemo } = useSoloSession(sessionId)
 
   const [tab, setTab] = useState<Tab>("orders")
 
   // form
   const [addOrderOpen, setAddOrderOpen] = useState(false)
-  const [editingOrder, setEditingOrder] = useState<SoloOrder | null>(null)
-  const orderReturnFocus = useRef<HTMLButtonElement | null>(null)
-  const addOrderButton = useRef<HTMLButtonElement>(null)
-  const orderEditButtons = useRef(new Map<string, HTMLButtonElement>())
   const [itemName, setItemName] = useState("")
   const [unitPrice, setUnitPrice] = useState("")
   const [quantity, setQuantity] = useState("1")
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [orderError, setOrderError] = useState<string | null>(null)
-  const submitBusy = useRef(false)
 
   // filter / sort
   const [searchQuery, setSearchQuery] = useState("")
@@ -83,56 +75,47 @@ export default function SoloSessionPage() {
   // split
   const [splitCount, setSplitCount] = useState("4")
 
+  // memo (autosave)
   const [memoDraft, setMemoDraft] = useState("")
-  const [memoStatus, setMemoStatus] = useState<"idle" | "saving" | "saved">("idle")
-  const storedMemo = session?.memo
-  useEffect(() => { setMemoDraft(storedMemo ?? "") }, [storedMemo])
-  const saveMemoDraft = (value: string) => {
+  const [memoStatus, setMemoStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
+  const memoHydrated = useRef(false)
+  const memoDirty = useRef(false)
+  const savingOrder = useRef(false)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!session || memoDirty.current) return
+    setMemoDraft(session.memo ?? "")
+    memoHydrated.current = true
+  }, [session])
+  const saveMemo = (value: string) => {
     setMemoDraft(value)
-    setMemoStatus(updateMemo(value) ? "saved" : "idle")
+    memoDirty.current = !updateMemo(value)
+    setMemoStatus(memoDirty.current ? "error" : "saved")
   }
+  const subtotal = (() => {
+    if (!/^\d+$/.test(unitPrice) || !/^\d+$/.test(quantity)) return null
+    try { return orderTotal(Number(unitPrice), Number(quantity)) } catch { return null }
+  })()
 
   // clear confirm
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
 
-  const orderPrice = Number(unitPrice)
-  const orderQuantity = Number(quantity)
-  const orderNumbersValid = /^\d+$/.test(unitPrice.trim()) && /^\d+$/.test(quantity.trim()) && Number.isInteger(orderPrice) && orderPrice >= 0 && orderPrice <= 10_000_000 && Number.isInteger(orderQuantity) && orderQuantity >= 1 && orderQuantity <= 10000 && orderPrice * orderQuantity <= 100_000_000
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (submitBusy.current) return
-    const price = orderPrice
-    const qty = orderQuantity
-    if (!orderNumbersValid) {
-      setOrderError("単価は0〜1,000万円、数量は1〜10,000の整数、1品の合計は1億円以内で入力してください。")
-      return
-    }
-    submitBusy.current = true
-    setIsSubmitting(true)
-    setOrderError(null)
+    if (savingOrder.current || subtotal === null || itemName.length > 200) { toast.error("単価・数量・品名を確認してください"); return }
+    savingOrder.current = true
     try {
-      const values = { itemName: itemName.trim(), unitPrice: price, quantity: qty }
-      if (editingOrder) {
-        const updates: SoloOrderChanges = {}
-        if (values.itemName !== editingOrder.itemName) updates.itemName = values.itemName
-        if (price !== editingOrder.unitPrice) updates.unitPrice = price
-        if (qty !== editingOrder.quantity) updates.quantity = qty
-        if (!await updateOrder(editingOrder.id, updates, editingOrder)) return
-      } else if (!await addOrder(values)) return
-      setItemName("")
-      setUnitPrice("")
-      setQuantity("1")
-      setAddOrderOpen(false)
-    } finally { submitBusy.current = false; setIsSubmitting(false) }
+      if (!await addOrder({ itemName: itemName.trim(), unitPrice: Number(unitPrice), quantity: Number(quantity) })) return
+      setItemName(""); setUnitPrice(""); setQuantity("1"); setAddOrderOpen(false)
+    } finally { savingOrder.current = false }
   }
 
   const processedOrders = useMemo(() => {
     if (!session) return []
     let orders = [...session.orders]
     if (searchQuery) {
-      const q = searchKey(searchQuery)
-      orders = orders.filter((o) => searchKey(o.itemName).includes(q))
+      const q = searchQuery.normalize("NFKC").trim().toLowerCase()
+      orders = orders.filter((o) => o.itemName.normalize("NFKC").toLowerCase().includes(q))
     }
     orders.sort((a, b) => {
       let c = 0
@@ -155,8 +138,9 @@ export default function SoloSessionPage() {
     return orders
   }, [session, searchQuery, sortField, sortDirection])
 
-  const totalPages = Math.ceil(processedOrders.length / ITEMS_PER_PAGE)
-  const visiblePage = Math.min(currentPage, Math.max(1, totalPages))
+  const totalPages = Math.max(1, Math.ceil(processedOrders.length / ITEMS_PER_PAGE))
+  const visiblePage = Math.min(currentPage, totalPages)
+  useEffect(() => { setCurrentPage(p => Math.min(p, totalPages)) }, [totalPages])
   const paginatedOrders = processedOrders.slice(
     (visiblePage - 1) * ITEMS_PER_PAGE,
     visiblePage * ITEMS_PER_PAGE,
@@ -171,10 +155,10 @@ export default function SoloSessionPage() {
     return { ...t, count: session.orders.length }
   }, [session])
 
-  const splitValid = /^\d+$/.test(splitCount.trim()) && Number.isInteger(Number(splitCount)) && Number(splitCount) >= 1 && Number(splitCount) <= 99
-  const splitN = splitValid ? Number(splitCount) : null
-  const splitAmount = splitN === null ? null : Math.floor(totals.amount / splitN)
-  const splitRemainder = splitN === null ? 0 : totals.amount % splitN
+  const splitN = /^\d+$/.test(splitCount) && Number(splitCount) >= 1 && Number(splitCount) <= 99 ? Number(splitCount) : 0
+  const splitAmount = splitN ? Math.floor(totals.amount / splitN) : 0
+  const remainder = splitN ? totals.amount % splitN : 0
+  const splitLabel = splitN ? `${formatCurrency(splitAmount)}${remainder ? `〜${formatCurrency(splitAmount + 1)}（${remainder}人は+1円）` : ""}` : "人数は1〜99の整数で入力してください"
 
   const dateLabel = useMemo(() => {
     if (!session) return ""
@@ -193,8 +177,8 @@ export default function SoloSessionPage() {
 
   return (
     <main className="min-h-screen bg-background pb-36">
+      {storageError && <div role="alert" className="p-4">{storageError}<Button onClick={() => { if (memoDirty.current) saveMemo(memoDraft); else reload() }}>再試行</Button></div>}
       <div className="mx-auto w-full max-w-md px-4 pt-5">
-        {storageError && <div role="alert" className="mb-4 space-y-2 text-sm text-destructive"><p>{storageError}</p><Button variant="outline" onClick={reload}>再読み込み</Button></div>}
         {/* header */}
         <div className="flex items-center gap-2">
           <Link
@@ -206,7 +190,7 @@ export default function SoloSessionPage() {
           </Link>
           <div className="flex-1">
             <div className="text-[12px] text-[var(--wm-ink-3)]">ソロモード · 自動保存</div>
-            <h1 className="mt-0.5 text-[18px] font-semibold leading-tight">{dateLabel || "注文の記録"}</h1>
+            <h1 className="mt-0.5 text-xl font-semibold leading-tight">{dateLabel}</h1>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -245,7 +229,7 @@ export default function SoloSessionPage() {
           <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計金額</div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="text-[13px] opacity-70">¥</span>
-            <span className="wm-num min-w-0 break-words text-[clamp(1.5rem,9vw,2.375rem)] font-bold leading-none tracking-tight">
+            <span className="wm-num text-[clamp(24px,8vw,38px)] font-bold leading-none tracking-tight">
               {totals.amount.toLocaleString()}
             </span>
           </div>
@@ -258,14 +242,12 @@ export default function SoloSessionPage() {
             </span>
             <span className="ml-auto inline-flex items-center gap-1">
               <Calculator className="h-3 w-3" />
-              {splitN === null ? "人数を確認" : `${splitN}人で割り勘`}
+              {splitN}人で割り勘
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between rounded-[10px] bg-white/[0.06] p-3">
-            {splitAmount === null ? <span className="text-sm">人数を1〜99の整数で入力してください。</span> : <>
-              <span className="text-[12px] opacity-70">1人あたり</span>
-              <span className="wm-num text-[22px] font-bold">¥{splitAmount.toLocaleString()}{splitRemainder > 0 && <span className="block text-sm font-normal">うち{splitRemainder}人は +1円</span>}</span>
-            </>}
+            <span className="text-[12px] opacity-70">1人あたり</span>
+            <span className="wm-num text-base font-bold">{splitLabel}</span>
           </div>
         </div>
 
@@ -275,21 +257,18 @@ export default function SoloSessionPage() {
             <button
               className={`wm-tab ${tab === "orders" ? "is-active" : ""}`}
               onClick={() => setTab("orders")}
-              aria-pressed={tab === "orders"}
             >
               注文 ({totals.count})
             </button>
             <button
               className={`wm-tab ${tab === "split" ? "is-active" : ""}`}
               onClick={() => setTab("split")}
-              aria-pressed={tab === "split"}
             >
               割り勘
             </button>
             <button
               className={`wm-tab ${tab === "memo" ? "is-active" : ""}`}
               onClick={() => setTab("memo")}
-              aria-pressed={tab === "memo"}
             >
               メモ
             </button>
@@ -304,8 +283,9 @@ export default function SoloSessionPage() {
               <div className="mb-2 flex items-center gap-2">
                 <div className="relative flex-1">
                   <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--wm-ink-3)]" />
-                  <Input aria-label="注文を検索"
-                    placeholder="検索"
+                  <Input
+                    placeholder="商品名で検索"
+                    aria-label="商品名で検索"
                     className="h-9 pl-8 text-[13px]"
                     value={searchQuery}
                     onChange={(e) => {
@@ -349,63 +329,31 @@ export default function SoloSessionPage() {
                   {searchQuery ? "検索結果がありません" : "まだ注文がありません"}
                 </div>
                 <div className="mt-1 text-[12px] text-[var(--wm-ink-3)]">
-                  {searchQuery ? "商品名の一部で検索するか、検索を解除してください" : "右下の「+ 注文を追加」から登録できます"}
+                  {searchQuery ? "検索語を変更するか、検索を解除してください" : "右下の「+ 注文を追加」から登録できます"}
                 </div>
-                {searchQuery && <Button type="button" variant="outline" className="mt-3" onClick={() => { setSearchQuery(""); setCurrentPage(1) }}>検索を解除</Button>}
               </div>
             ) : (
               <div className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
                 {paginatedOrders.map((order, i) => (
                   <div
                     key={order.id}
-                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 min-[480px]:grid-cols-[minmax(0,1fr)_auto_auto] ${i ? "border-t border-[var(--wm-line)]" : ""}`}
+                    className={`flex flex-wrap items-center gap-3 px-4 py-3 ${i ? "border-t border-[var(--wm-line)]" : ""}`}
                   >
-                    <button
-                      type="button"
-                      ref={(element) => {
-                        if (element) orderEditButtons.current.set(order.id, element)
-                        else orderEditButtons.current.delete(order.id)
-                      }}
-                      className="col-start-1 row-start-1 min-w-0 rounded-lg py-1 text-left hover:bg-[var(--wm-surface)]"
-                      aria-label={`${order.itemName || "名称未入力の注文"}を編集`}
-                      aria-describedby={`solo-order-details-${order.id}`}
-                      onClick={(event) => {
-                        orderReturnFocus.current = event.currentTarget
-                        setEditingOrder(order)
-                        setItemName(order.itemName)
-                        setUnitPrice(String(order.unitPrice))
-                        setQuantity(String(order.quantity))
-                        setOrderError(null)
-                        setAddOrderOpen(true)
-                      }}
-                    >
-                      <div className="flex items-start gap-1.5 text-[14.5px] font-medium">
-                        <span className="min-w-0 break-words">
-                          {order.itemName || <span className="text-[var(--wm-ink-3)]">(名称なし)</span>}
-                        </span>
-                        <Pencil className="mt-1 h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div className="break-all text-[14.5px] font-medium">
+                        {order.itemName || <span className="text-[var(--wm-ink-3)]">(名称なし)</span>}
                       </div>
-                      <div id={`solo-order-details-${order.id}`} className="wm-num mt-0.5 text-[12px] text-[var(--wm-ink-3)]">
+                      <div className="wm-num mt-0.5 text-[12px] text-[var(--wm-ink-3)]">
                         ¥{order.unitPrice.toLocaleString()} × {order.quantity}
                       </div>
-                    </button>
-                    <span className="wm-num col-start-1 row-start-2 min-w-0 break-words text-[14px] font-semibold min-[480px]:col-start-2 min-[480px]:row-start-1 min-[480px]:text-right">
+                    </div>
+                    <span className="wm-num min-w-[64px] text-right text-[14px] font-semibold">
                       {formatCurrency(order.lineTotal)}
                     </span>
                     <button
-                      className="col-start-2 row-start-1 row-span-2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition hover:bg-[var(--wm-surface)] hover:text-destructive min-[480px]:col-start-3 min-[480px]:row-span-1"
-                      onClick={async (event) => {
-                        const trigger = event.currentTarget
-                        const nextId = paginatedOrders[i + 1]?.id ?? paginatedOrders[i - 1]?.id
-                        if (!await deleteOrder(order.id)) return
-                        requestAnimationFrame(() => {
-                          if (document.activeElement !== document.body && document.activeElement !== trigger) return
-                          const next = nextId ? orderEditButtons.current.get(nextId) : undefined
-                          const target = next ?? orderEditButtons.current.values().next().value ?? addOrderButton.current
-                          target?.focus()
-                        })
-                      }}
-                      aria-label={`${order.itemName || "名称未入力の注文"}を削除`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition hover:bg-[var(--wm-surface)] hover:text-destructive"
+                      onClick={async (event) => { const trigger = event.currentTarget; if (await deleteOrder(order.id)) { if (!document.activeElement || document.activeElement === document.body || document.activeElement === trigger) addButtonRef.current?.focus() } }}
+                      aria-label={`${order.itemName || "名称なし"}の注文を削除`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -420,20 +368,20 @@ export default function SoloSessionPage() {
                   variant="outline"
                   size="sm"
                   className="bg-card"
-                  disabled={visiblePage === 1}
-                  onClick={() => setCurrentPage(Math.max(1, visiblePage - 1))}
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage((p) => p - 1)}
                 >
                   前へ
                 </Button>
                 <span className="wm-num text-[13px] text-[var(--wm-ink-2)]">
-                  {visiblePage} / {totalPages}
+                  {currentPage} / {totalPages}
                 </span>
                 <Button
                   variant="outline"
                   size="sm"
                   className="bg-card"
-                  disabled={visiblePage === totalPages}
-                  onClick={() => setCurrentPage(Math.min(totalPages, visiblePage + 1))}
+                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage((p) => p + 1)}
                 >
                   次へ
                 </Button>
@@ -450,9 +398,8 @@ export default function SoloSessionPage() {
             <div className="mt-2 flex items-center gap-3">
               <Input
                 id="splitCount"
-                aria-invalid={!splitValid}
-                aria-describedby={!splitValid ? "solo-split-error" : undefined}
                 type="text"
+                min="1"
                 inputMode="numeric"
                 className="wm-num h-11 w-28 text-center text-lg font-semibold"
                 value={splitCount}
@@ -460,14 +407,14 @@ export default function SoloSessionPage() {
               />
               <span className="text-[var(--wm-ink-2)]">人で割る</span>
             </div>
-            {splitAmount !== null ? <div className="mt-4 rounded-[12px] bg-[var(--wm-accent-soft)] p-4">
+            <div className="mt-4 rounded-[12px] bg-[var(--wm-accent-soft)] p-4">
               <div className="text-[11px] font-semibold text-[var(--wm-accent-pressed)]">
                 1人あたり
               </div>
               <div className="wm-num mt-1 text-[28px] font-bold text-[var(--wm-accent-pressed)]">
-                {formatCurrency(splitAmount)}{splitRemainder > 0 && <span className="block text-sm font-normal">うち{splitRemainder}人は +1円</span>}
+                {splitLabel}
               </div>
-            </div> : <p id="solo-split-error" role="alert" className="mt-3 text-sm text-destructive">人数は1〜99の整数で入力してください。</p>}
+            </div>
             <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
               <div className="rounded-[10px] bg-[var(--wm-surface)] p-3">
                 <div className="text-[11px] text-[var(--wm-ink-3)]">合計</div>
@@ -497,12 +444,13 @@ export default function SoloSessionPage() {
                 >
                   {memoStatus === "saving" && "保存中…"}
                   {memoStatus === "saved" && "✓ 保存しました"}
+                  {memoStatus === "error" && "保存できませんでした。入力は保持しています"}
                 </span>
               </div>
               <textarea
                 id="memo"
                 value={memoDraft}
-                onChange={(e) => saveMemoDraft(e.target.value)}
+                onChange={(e) => saveMemo(e.target.value)}
                 placeholder="お店の名前、参加メンバー、合意した割り勘ルールなどを自由に記録できます"
                 rows={10}
                 className="w-full resize-none rounded-[10px] border border-[var(--wm-line)] bg-card px-3 py-2.5 text-[14px] leading-relaxed text-foreground outline-none transition focus:border-[var(--wm-ink)] focus:ring-2 focus:ring-[var(--wm-accent-soft)]"
@@ -531,7 +479,7 @@ export default function SoloSessionPage() {
                     type="button"
                     onClick={() => {
                       const prefix = memoDraft.length === 0 || memoDraft.endsWith("\n") ? "" : "\n"
-                      saveMemoDraft(memoDraft + prefix + t.text)
+                      saveMemo(memoDraft + prefix + t.text)
                     }}
                     className="rounded-full border border-[var(--wm-line-strong)] bg-card px-3 py-1 text-[12px] font-medium text-[var(--wm-ink-2)] transition hover:bg-[var(--wm-surface)]"
                   >
@@ -547,15 +495,9 @@ export default function SoloSessionPage() {
       {/* フローティング「+ 注文を追加」CTA (注文タブのみ表示) */}
       {tab === "orders" && (
         <button
-          ref={addOrderButton}
           type="button"
-          onClick={(event) => {
-            orderReturnFocus.current = event.currentTarget
-            if (editingOrder) { setItemName(""); setUnitPrice(""); setQuantity("1") }
-            setEditingOrder(null)
-            setOrderError(null)
-            setAddOrderOpen(true)
-          }}
+          ref={addButtonRef}
+          onClick={() => setAddOrderOpen(true)}
           aria-label="注文を追加"
           className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-50 inline-flex items-center gap-1.5 rounded-full bg-[var(--wm-accent)] px-5 py-3.5 text-[14px] font-semibold text-white transition hover:bg-[var(--wm-accent-pressed)] active:scale-95 md:bottom-6"
           style={{ boxShadow: "0 8px 22px rgba(200, 85, 61, 0.32)" }}
@@ -567,60 +509,52 @@ export default function SoloSessionPage() {
 
       {/* 注文追加 Dialog */}
       <Dialog open={addOrderOpen} onOpenChange={setAddOrderOpen}>
-        <DialogContent className="max-w-md" onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          const target = orderReturnFocus.current
-          if (target?.isConnected) target.focus()
-          else addOrderButton.current?.focus()
-        }}>
+        <DialogContent className="max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
-            <DialogTitle>{editingOrder ? "注文を編集" : "注文を追加"}</DialogTitle>
-            <DialogDescription>{editingOrder ? "商品名・金額・数量を変更して保存します。" : "商品名・金額・数量を入力"}</DialogDescription>
+            <DialogTitle>注文を追加</DialogTitle>
+            <DialogDescription>商品名・金額・数量を入力</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit} noValidate className="space-y-3">
-            {(orderError || storageError) && <p id="solo-order-error" role="alert" className="text-sm text-destructive">{orderError || storageError}</p>}
+          <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <Label className="text-sm">商品名（任意）</Label>
-              <Input aria-label="商品名"
+              <Label htmlFor="solo-item" className="text-sm">商品名（任意）</Label>
+              <Input
                 placeholder="例: ビール"
-                value={itemName}
+                id="solo-item" maxLength={200} value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-sm">金額 *</Label>
-                <Input aria-label="単価（円）"
+                <Label htmlFor="solo-price" className="text-sm">金額 *</Label>
+                <Input
                   type="text"
                   placeholder="500"
                   required
-                  aria-invalid={Boolean(orderError)}
-                  aria-describedby={orderError || storageError ? "solo-order-error" : undefined}
+                  min="1"
                   inputMode="numeric"
-                  value={unitPrice}
+                  id="solo-price" value={unitPrice}
                   onChange={(e) => setUnitPrice(e.target.value)}
                 />
               </div>
               <div>
-                <Label className="text-sm">数量</Label>
-                <Input aria-label="数量"
+                <Label htmlFor="solo-quantity" className="text-sm">数量</Label>
+                <Input
                   type="text"
-                  aria-invalid={Boolean(orderError)}
-                  aria-describedby={orderError || storageError ? "solo-order-error" : undefined}
+                  min="1"
                   inputMode="numeric"
-                  value={quantity}
+                  id="solo-quantity" value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                 />
               </div>
             </div>
-            {orderNumbersValid && (
+            {unitPrice && (
               <p className="wm-num text-xs text-muted-foreground">
-                小計: {formatCurrency(orderPrice * orderQuantity)}
+                小計: {subtotal === null ? "単価・数量を確認してください" : formatCurrency(subtotal)}
               </p>
             )}
-            <Button disabled={isSubmitting} type="submit" className="w-full">
-              {editingOrder ? <Pencil className="mr-1 h-4 w-4" /> : <Plus className="mr-1 h-4 w-4" />}
-              {isSubmitting ? "保存中…" : editingOrder ? "変更を保存" : "追加"}
+            <Button type="submit" disabled={subtotal === null} className="w-full">
+              <Plus className="mr-1 h-4 w-4" />
+              追加
             </Button>
           </form>
         </DialogContent>
@@ -637,9 +571,9 @@ export default function SoloSessionPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>キャンセル</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                clearAllOrders()
-                setConfirmClearOpen(false)
+              onClick={async (event) => {
+                event.preventDefault()
+                if (await clearAllOrders()) setConfirmClearOpen(false)
               }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >

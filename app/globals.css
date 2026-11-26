@@ -3,59 +3,56 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Orange/amber identity; bright brand surfaces and readable action colors. */
+/* warimeshi リデザイン — 和紙基調 + 朱アクセント */
 :root {
   /* shadcn 互換トークン (新パレットへマップ) */
-  --background: #FFFBF5;
-  --foreground: #303238;
+  --background: #FAFAF7;
+  --foreground: #1A1A1A;
   --card: #FFFFFF;
-  --card-foreground: #303238;
+  --card-foreground: #1A1A1A;
   --popover: #FFFFFF;
-  --popover-foreground: #303238;
-  --primary: #BE500D;
+  --popover-foreground: #1A1A1A;
+  --primary: #B74630;
   --primary-foreground: #FFFFFF;
-  --secondary: #FFF0DB;
-  --secondary-foreground: #303238;
-  --muted: #FFF0DB;
-  --muted-foreground: #56595D;
-  --accent: #FFF0DB;
-  --accent-foreground: #8F3708;
+  --secondary: #F2F1EC;
+  --secondary-foreground: #1A1A1A;
+  --muted: #F2F1EC;
+  --muted-foreground: #52524E;
+  --accent: #F6E4DE;
+  --accent-foreground: #A93E2A;
   --destructive: #B23A2E;
   --destructive-foreground: #FFFFFF;
-  --border: #E9D8C7;
-  --input: #E9D8C7;
-  --ring: #BE500D;
-  --chart-1: #F97316;
+  --border: #E7E5DF;
+  --input: #E7E5DF;
+  --ring: #B74630;
+  --chart-1: #B74630;
   --chart-2: #3F6B4E;
   --chart-3: #3D5C7C;
   --chart-4: #A47B3D;
   --chart-5: #B8843D;
   --radius: 0.75rem;
-  --sidebar: #FFFBF5;
-  --sidebar-foreground: #303238;
-  --sidebar-primary: #BE500D;
+  --sidebar: #FAFAF7;
+  --sidebar-foreground: #1A1A1A;
+  --sidebar-primary: #B74630;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #FFF0DB;
-  --sidebar-accent-foreground: #303238;
-  --sidebar-border: #E9D8C7;
-  --sidebar-ring: #BE500D;
+  --sidebar-accent: #F2F1EC;
+  --sidebar-accent-foreground: #1A1A1A;
+  --sidebar-border: #E7E5DF;
+  --sidebar-ring: #B74630;
 
   /* warimeshi 拡張トークン (デザイン由来) */
-  --wm-bg: #FFFBF5;
-  --wm-surface: #FFF0DB;
+  --wm-bg: #FAFAF7;
+  --wm-surface: #F2F1EC;
   --wm-card: #FFFFFF;
-  --wm-line: #E9D8C7;
-  --wm-line-strong: #DCC2A9;
-  --wm-ink: #303238;
-  --wm-ink-2: #56595D;
-  --wm-ink-3: #676A6E;
-  --wm-ink-4: #6C6F73;
-  --wm-brand: #F97316;
-  --wm-brand-hover: #FB8A36;
-  --wm-brand-ink: #2D1606;
-  --wm-accent: #BE500D;
-  --wm-accent-pressed: #8F3708;
-  --wm-accent-soft: #FFF0DB;
+  --wm-line: #E7E5DF;
+  --wm-line-strong: #D9D6CE;
+  --wm-ink: #1A1A1A;
+  --wm-ink-2: #52524E;
+  --wm-ink-3: #6F6D67;
+  --wm-ink-4: #C2BFB7;
+  --wm-accent: #B74630;
+  --wm-accent-pressed: #A93E2A;
+  --wm-accent-soft: #F6E4DE;
   --wm-success: #3F6B4E;
   --wm-success-soft: #E1ECDF;
   --wm-warning: #B8843D;
@@ -70,36 +67,36 @@
   --card-foreground: #F2F1EC;
   --popover: #1C1B17;
   --popover-foreground: #F2F1EC;
-  --primary: #FB923C;
-  --primary-foreground: #2D1606;
+  --primary: #D86D55;
+  --primary-foreground: #FFFFFF;
   --secondary: #28261F;
   --secondary-foreground: #F2F1EC;
   --muted: #28261F;
   --muted-foreground: #B5B2A8;
-  --accent: #3D291C;
-  --accent-foreground: #FDBA74;
+  --accent: #3D2620;
+  --accent-foreground: #E8B5A8;
   --destructive: #C24A3D;
   --destructive-foreground: #FFFFFF;
   --border: #2E2C25;
   --input: #2E2C25;
-  --ring: #FB923C;
-  --chart-1: #FB923C;
+  --ring: #D86D55;
+  --chart-1: #D86D55;
   --chart-2: #6B9B7A;
   --chart-3: #6F8AAA;
   --chart-4: #C19D5F;
   --chart-5: #D8A35A;
   --sidebar: #14130F;
   --sidebar-foreground: #F2F1EC;
-  --sidebar-primary: #FB923C;
-  --sidebar-primary-foreground: #2D1606;
+  --sidebar-primary: #D86D55;
+  --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #28261F;
   --sidebar-accent-foreground: #F2F1EC;
   --sidebar-border: #2E2C25;
-  --sidebar-ring: #FB923C;
+  --sidebar-ring: #D86D55;
 }
 
 @theme inline {
-  --font-sans: "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif;
+  --font-sans: var(--font-zen-kaku), "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
   --font-mono: var(--font-inter), "SF Pro Text", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -146,7 +143,7 @@
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: normal;
+    font-feature-settings: "palt";
   }
 }
 
@@ -332,8 +329,8 @@
 }
 
 .wm-roulette-result {
-  border: 1px dashed rgba(190, 80, 13, 0.45);
-  box-shadow: 0 8px 18px rgba(190, 80, 13, 0.12);
+  border: 1px dashed rgba(200, 85, 61, 0.45);
+  box-shadow: 0 8px 18px rgba(200, 85, 61, 0.12);
   animation: wm-roulette-result-pop 0.56s cubic-bezier(0.2, 1.25, 0.2, 1);
 }
 
@@ -420,21 +417,3 @@
     animation: none;
   }
 }
-
-/* Reading and input baseline. */
-html { scroll-padding-block: 5rem; }
-button, [role="button"], input:not([type="hidden"]), select { min-height: 44px; }
-button, [role="button"] { min-width: 24px; }
-input, select, textarea { font-size: 16px; }
-:where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--wm-accent-pressed); outline-offset: 3px;
-}
-:where(p, h1, h2, h3, label) { overflow-wrap: anywhere; }
-.wm-tabs { flex-wrap: wrap; }
-.wm-skip-link { position: fixed; z-index: 100; left: 1rem; top: -6rem; padding: .8rem 1rem; background: white; color: #1a1a1a; border: 2px solid var(--wm-accent); }
-.wm-skip-link:focus { top: 1rem; }
-.wm-receipt { border: 1px solid var(--wm-line-strong); border-radius: 3px 3px 16px 16px; box-shadow: 0 12px 32px rgb(26 26 26 / .06); }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-}
-@media (forced-colors: active) { button, input, select, textarea, .wm-card, .wm-receipt { border: 1px solid CanvasText; } }

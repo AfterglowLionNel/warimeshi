@@ -36,6 +36,13 @@
       "when": 1790498346253,
       "tag": "0004_menu_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795704563247,
+      "tag": "0005_money_checks",
+      "breakpoints": true
     }
   ]
 }

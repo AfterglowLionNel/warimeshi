@@ -1,7 +1,7 @@
 import { defineConfig } from "drizzle-kit";
-import { existsSync } from "node:fs";
+import { loadEnvConfig } from "@next/env";
 
-if (!process.env.DATABASE_URL && existsSync(".env.local")) process.loadEnvFile(".env.local");
+loadEnvConfig(process.cwd());
 
 export default defineConfig({
   schema: "./lib/db/schema.ts",

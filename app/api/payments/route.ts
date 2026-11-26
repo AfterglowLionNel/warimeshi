@@ -1,15 +1,16 @@
+import { readJson } from "@/lib/security/read-json";
 import { NextResponse } from "next/server"
 import { requestUserId } from "@/lib/auth/request-user"
 import { db } from "@/lib/db"
 import { orders, tableMembers, payments, tables } from "@/lib/db/schema"
 import { eq, and, isNull } from "drizzle-orm"
-import { tableEvents } from "@/lib/events/table-events"
+import { tableWrite } from "@/lib/db/table-write"
 import { requireSameOrigin } from "@/lib/security/origin-check"
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit"
 import { MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
 import { calculateBill, splitBill, type Bill } from "@/lib/utils/billing"
 import { z } from "zod"
-import { settlementSnapshot } from "@/lib/utils/settlement-snapshot"
+import { matchesSettlementSnapshot, settlementSnapshot } from "@/lib/utils/settlement-snapshot"
 
 const WEIGHT_MULTIPLIERS = {
   less: 0.5,
@@ -149,14 +150,14 @@ export async function POST(request: Request) {
     memberWeights: z.record(z.string().uuid(), z.enum(["less", "normal", "more"])).default({}),
     exemptMemberId: z.string().uuid().nullable().optional(),
     funAdjustment: z.object({ type: z.enum(FUN_ADJUSTMENT_TYPES), targetMemberId: z.string().uuid().optional(), amount: z.number().int().min(1).max(10000).optional() }).default({ type: "none" }),
-  }).strict().safeParse(await request.json().catch(() => null))
+  }).strict().safeParse(await readJson(request))
   if (!parsed.success) return NextResponse.json({ error: "分け方の入力が不正です。参加者と金額を確認してください。" }, { status: 400 })
   const body = parsed.data
   const { tableId, payerId, splitMode, memberWeights, funAdjustment } = body
 
   // Serialize settlement changes for this table; payment status is read under
   // the same lock so concurrent calculations never delete/recreate each other.
-  const response = await db.transaction(async (tx) => {
+  return tableWrite(tableId, "payment:updated", async (tx) => {
     const db = tx
     const [lockedTable] = await db.select().from(tables).where(eq(tables.id, tableId!)).for("update")
     if (!lockedTable) return NextResponse.json({ error: "テーブルが見つかりません" }, { status: 404 })
@@ -199,7 +200,7 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_PAYMENT_AMOUNT || totalAmount < 0) {
       return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 })
     }
-    if (totalAmount === 0) {
+    if (allOrders.length === 0 && bill.coverSubtotal === 0) {
       return NextResponse.json({ error: "注文がありません" }, { status: 400 })
     }
 
@@ -246,6 +247,7 @@ export async function POST(request: Request) {
       }))
 
     const existing = await db.select().from(payments).where(eq(payments.tableId, tableId)).for("update")
+    if (new Set(existing.map(p => p.fromMemberId)).size !== existing.length) return NextResponse.json({ error: "重複した支払い履歴があります。管理者による照合が必要です。" }, { status: 409 })
     const byMember = new Map(existing.map(p => [p.fromMemberId, p]))
     const nextByMember = new Map(paymentValues.map(p => [p.fromMemberId, p]))
     if (existing.some(p => p.isPaid && (
@@ -279,9 +281,7 @@ export async function POST(request: Request) {
       splitMode,
       settings,
     })
-  })
-  if (response.ok) tableEvents.emitTableEvent(tableId!, "payment:updated", {})
-  return response
+  }, userId)
 }
 
 export async function GET(request: Request) {
@@ -390,7 +390,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     data: enriched,
-    needsRecalculation: !!payerMemberId && settings.snapshot !== settlementSnapshot(memberNames, allOrders, tableRow?.billingSettings),
+    needsRecalculation: !!payerMemberId && !matchesSettlementSnapshot(settings.snapshot, memberNames, allOrders, tableRow?.billingSettings),
     memberAmounts,
     totalAmount,
     bill: settings.bill ?? (settings.totalAmount !== undefined ? calculateBill(settings.totalAmount) : currentBill),

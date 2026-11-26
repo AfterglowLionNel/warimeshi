@@ -40,4 +40,5 @@ const globalForEvents = globalThis as unknown as { tableEvents?: TableEventEmitt
 
 export const tableEvents = globalForEvents.tableEvents ?? new TableEventEmitter()
 
+// Route bundles in the same worker share this emitter in production too.
 globalForEvents.tableEvents = tableEvents

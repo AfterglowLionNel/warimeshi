@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import styles from "./group-workspace.module.css";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { UserSummary } from "@/lib/types/group";
@@ -42,6 +41,8 @@ import {
   ArrowLeft,
   Plus,
   UserPlus,
+  Users,
+  Crown,
   MoreVertical,
   Archive,
   ArchiveRestore,
@@ -56,11 +57,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQrScanner } from "@/lib/hooks/use-qr-scanner";
+import { fetchClientUser } from "@/lib/auth/client-user";
 import {
   getGuestToken,
-  getOrCreateGuestSession,
+  setGuestSession,
   endGuestSession,
-  clearGuestSession,
 } from "@/lib/guest/guest-session";
 
 interface TableData {
@@ -85,52 +86,24 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
   const [tables, setTables] = useState<TableData[]>(serverTables);
   const [isLoading, setIsLoading] = useState(!serverUser);
   const [isGuest, setIsGuest] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchGuestData = useCallback(async () => {
-    setLoadError(null);
-    const guestToken = getGuestToken();
-
     try {
-      const response = await fetch("/api/auth/guest", { headers: guestToken ? { "X-Guest-Token": guestToken } : {}, signal: AbortSignal.timeout(15000) });
-      if (!response.ok) {
-        if (response.status !== 401) throw new Error("通信を確認できません。ゲスト情報は保持しています。");
-        clearGuestSession();
-        setIsLoading(false);
-        return;
-      }
-
-      const guestData = await response.json();
-
-      setUser({
-        id: guestData.userId,
-        email: null,
-        nickname: guestData.nickname || "ゲスト",
-      });
-      setIsGuest(true);
-
-      const tablesResponse = await fetch("/api/tables", {
-        headers: guestToken ? { "X-Guest-Token": guestToken } : {},
-        signal: AbortSignal.timeout(15000),
-      });
-
-      if (tablesResponse.ok) {
-        const tablesData = await tablesResponse.json();
-        setTables(tablesData.tables || []);
-      } else throw new Error("保存した会計を読み込めません。再試行してください。");
-    } catch {
-      setLoadError("会計を読み込めません。保存したゲスト情報は保持しています。通信が戻ってから再試行してください。");
-    } finally {
-      setIsLoading(false);
-    }
+      const identity = await fetchClientUser();
+      if (!identity) return;
+      setUser(identity);
+      setIsGuest(identity.isGuest);
+      const guestToken = getGuestToken();
+      const response = await fetch("/api/tables", { headers: guestToken ? { "X-Guest-Token": guestToken } : {} });
+      if (!response.ok) throw new Error("fetch");
+      setTables((await response.json()).tables || []);
+    } catch { toast.error("情報を読み込めません。ゲスト情報は保持しています。再読み込みしてください。"); }
+    finally { setIsLoading(false); }
   }, []);
 
   useEffect(() => {
-    if (!serverUser) {
-      fetchGuestData();
-    } else {
-      setIsLoading(false);
-    }
+    if (!serverUser) void fetchGuestData();
+    else setIsLoading(false);
   }, [serverUser, fetchGuestData]);
 
   const activeTables = tables.filter((t) => !t.is_archived);
@@ -180,7 +153,7 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
   };
 
   const handleGuestLogout = async () => {
-    try { await endGuestSession(); } catch { toast.error("終了できませんでした。再試行してください。"); return; }
+    try { await endGuestSession(); } catch { toast.error("ログアウトできませんでした。再試行してください。"); return; }
     setUser(null);
     setTables([]);
     setIsGuest(false);
@@ -194,18 +167,14 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
     );
   }
 
-  if (loadError) {
-    return <main className="mx-auto max-w-lg px-4 py-12 space-y-4"><h1 className="text-xl font-bold">グループの会計</h1><p role="alert">{loadError}</p><Button onClick={() => { setIsLoading(true); void fetchGuestData(); }}>再試行</Button></main>;
-  }
-
   if (!user) {
     return <GuestLoginPrompt />;
   }
 
   return (
-    <main className={styles.page}>
+    <main className="min-h-screen flex flex-col">
       {/* Header */}
-      <header className={styles.header}>
+      <header className="border-b bg-card">
         <div className="container mx-auto px-4 py-4">
           <Link
             href="/"
@@ -214,17 +183,17 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
             <ArrowLeft className="h-4 w-4" />
             トップに戻る
           </Link>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 basis-64">
-              <h1 className="text-2xl font-semibold text-foreground">グループの会計</h1>
-              <p className="text-sm leading-relaxed text-muted-foreground">テーブルを作成して、注文と会計を参加者で共有できます。</p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-bold text-primary">グループモード</h1>
+              <p className="text-sm text-muted-foreground">テーブルを管理</p>
             </div>
             <div className="flex items-center gap-2">
               <JoinTableButton />
               <Button asChild size="sm">
                 <Link href="/group/create">
                   <Plus className="h-4 w-4 mr-1" />
-                  会計を作る
+                  新規作成
                 </Link>
               </Button>
             </div>
@@ -232,25 +201,76 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
         </div>
       </header>
 
-      <div className={styles.body}>
+      <div className="flex-1 container mx-auto px-4 py-4 space-y-4">
+        {/* User Info */}
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                  <span className="text-lg font-bold text-primary">
+                    {user.nickname?.charAt(0) || user.email?.charAt(0) || "G"}
+                  </span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium">{user.nickname || "ユーザー"}</p>
+                    {isGuest && (
+                      <Badge variant="secondary" className="text-xs">
+                        ゲスト
+                      </Badge>
+                    )}
+                  </div>
+                  {user.email ? (
+                    <p className="text-xs text-muted-foreground">{user.email}</p>
+                  ) : isGuest ? (
+                    <p className="text-xs text-muted-foreground">ログインすると履歴を保存できます</p>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {isGuest ? (
+                  <>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/auth/login?redirect=/group">ログイン</Link>
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={handleGuestLogout}>
+                      <LogOut className="h-4 w-4" />
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/settings">
+                        <Settings className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                    <LogoutButton variant="outline" size="sm" iconOnly />
+                  </>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Tables */}
         <Tabs defaultValue="active">
-          <TabsList className="w-full min-h-14 p-1 bg-[var(--wm-surface)]">
+          <TabsList className="w-full h-11 p-1 bg-[var(--wm-surface)]">
             <TabsTrigger
               value="active"
-              className="flex-1 min-h-12 gap-1.5 text-base font-semibold data-[state=active]:bg-card data-[state=active]:shadow-sm"
+              className="flex-1 h-9 gap-1.5 text-[13px] font-semibold data-[state=active]:bg-card data-[state=active]:shadow-sm"
             >
-              参加中の会計
+              参加中
               <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1 rounded-full bg-[var(--wm-accent)] text-white text-[10px] font-bold wm-num">
                 {activeTables.length}
               </span>
             </TabsTrigger>
             <TabsTrigger
               value="archived"
-              className="flex-1 min-h-12 gap-1.5 text-base font-semibold data-[state=active]:bg-card data-[state=active]:shadow-sm"
+              className="flex-1 h-9 gap-1.5 text-[13px] font-semibold data-[state=active]:bg-card data-[state=active]:shadow-sm"
             >
               アーカイブ
-              <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1 rounded-full bg-[var(--wm-ink-2)] text-white text-[10px] font-bold wm-num">
+              <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1 rounded-full bg-[var(--wm-ink-4)] text-white text-[10px] font-bold wm-num">
                 {archivedTables.length}
               </span>
             </TabsTrigger>
@@ -287,58 +307,6 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
             )}
           </TabsContent>
         </Tabs>
-        <details className={styles.account}><summary>{user.nickname || "ユーザー"}のアカウント</summary>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                  <span className="text-lg font-bold text-primary">
-                    {user.nickname?.charAt(0) || user.email?.charAt(0) || "G"}
-                  </span>
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium">{user.nickname || "ユーザー"}</p>
-                    {isGuest && (
-                      <Badge variant="secondary" className="text-xs">
-                        ゲスト
-                      </Badge>
-                    )}
-                  </div>
-                  {user.email ? (
-                    <p className="text-xs text-muted-foreground">{user.email}</p>
-                  ) : isGuest ? (
-                    <p className="text-xs text-muted-foreground">ログインすると別の端末でも記録を確認できます</p>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {isGuest ? (
-                  <>
-                    <Button asChild variant="outline" size="sm">
-                      <Link href="/auth/login?redirect=/group">ログイン</Link>
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={handleGuestLogout} aria-label="ゲストの利用を終了">
-                      <LogOut className="h-4 w-4" />
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button asChild variant="outline" size="sm">
-                      <Link href="/settings" aria-label="アカウント設定">
-                        <Settings className="h-4 w-4" />
-                      </Link>
-                    </Button>
-                    <LogoutButton variant="outline" size="sm" iconOnly />
-                  </>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-</details>
       </div>
     </main>
   );
@@ -351,7 +319,19 @@ function GuestLoginPrompt() {
   const handleStartAsGuest = async () => {
     setIsCreatingGuest(true);
     try {
-      await getOrCreateGuestSession(guestName || "ゲスト");
+      const response = await fetch("/api/auth/guest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName: guestName || "ゲスト" }),
+      });
+
+      if (!response.ok) {
+        toast.error("ゲストセッションの作成に失敗しました");
+        return;
+      }
+
+      const data = await response.json();
+      setGuestSession(data.guestToken, data.userId);
       window.location.reload();
     } catch {
       toast.error("エラーが発生しました");
@@ -361,8 +341,8 @@ function GuestLoginPrompt() {
   };
 
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
+    <main className="min-h-screen flex flex-col">
+      <header className="border-b bg-card">
         <div className="container mx-auto px-4 py-4">
           <Link
             href="/"
@@ -371,18 +351,39 @@ function GuestLoginPrompt() {
             <ArrowLeft className="h-4 w-4" />
             トップに戻る
           </Link>
-          <h1 className="text-2xl font-semibold text-foreground">グループの会計</h1>
-          <p className="text-sm text-muted-foreground">参加者の注文をまとめ、負担額と支払いを確認できます。</p>
+          <h1 className="text-xl font-bold text-primary">グループモード</h1>
+          <p className="text-sm text-muted-foreground">複数人での割り勘計算</p>
         </div>
       </header>
 
-      <div className={styles.body}>
+      <div className="flex-1 container mx-auto px-4 py-8">
         <div className="max-w-md mx-auto space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>ログインして始める</CardTitle>
+              <CardDescription>アカウントでログインすると、履歴が保存されます</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button asChild className="w-full">
+                <Link href="/auth/login?redirect=/group">ログイン / 新規登録</Link>
+              </Button>
+            </CardContent>
+          </Card>
+
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-background px-2 text-muted-foreground">または</span>
+            </div>
+          </div>
+
           <Card>
             <CardHeader>
               <CardTitle>ゲストで始める</CardTitle>
               <CardDescription>
-                ログインなしで使えます。注文や会計はサーバーに保存し、参加者と共有します。この端末のゲスト情報を消すと、同じ記録に戻れなくなる場合があります。
+                ログインなしで使えます（ゲスト認証情報は端末に、共有する会計データはサーバーに保存されます）
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -396,7 +397,8 @@ function GuestLoginPrompt() {
                 />
               </div>
               <Button
-                className="w-full min-h-12 text-base"
+                variant="outline"
+                className="w-full"
                 onClick={handleStartAsGuest}
                 disabled={isCreatingGuest}
               >
@@ -411,18 +413,6 @@ function GuestLoginPrompt() {
               </Button>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>ログインして始める</CardTitle>
-              <CardDescription>ログインすると、別の端末でも同じアカウントの会計を確認できます</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button asChild className="w-full">
-                <Link href="/auth/login?redirect=/group">ログイン / 新規登録</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
         </div>
       </div>
     </main>
@@ -432,6 +422,7 @@ function GuestLoginPrompt() {
 function JoinTableButton() {
   const [open, setOpen] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
+  const [inviteError, setInviteError] = useState("")
   const router = useRouter();
 
   const extractToken = (input: string): string | null => {
@@ -444,25 +435,24 @@ function JoinTableButton() {
     return null;
   };
 
+  const { isScanning, cameraLoading, cameraError, videoRef, canvasRef, startCamera, stopCamera } = useQrScanner(value => {
+    const token = extractToken(value)
+    if (!token) return false
+    setOpen(false)
+    router.push(`/group/join/${token}`)
+    return true
+  })
+
   const handleJoin = () => {
     const token = extractToken(inviteCode);
     if (!token) {
-      toast.error("有効な招待リンクまたはコードを入力してください");
+      setInviteError("有効な招待リンクまたはコードを入力してください");
       return;
     }
-    stopCamera();
     setOpen(false);
     setInviteCode("");
     router.push(`/group/join/${token}`);
   };
-
-  const { videoRef, canvasRef, isScanning, cameraLoading, cameraError, startCamera, stopCamera } = useQrScanner(value => {
-    const token = extractToken(value);
-    if (!token) return false;
-    setOpen(false);
-    router.push(`/group/join/${token}`);
-    return true;
-  });
 
   const handleDialogChange = (isOpen: boolean) => {
     setOpen(isOpen);
@@ -487,10 +477,11 @@ function JoinTableButton() {
             QRコードをスキャンまたは招待コードを入力
           </DialogDescription>
         </DialogHeader>
+            <p id="invite-error" role="status">{inviteError || cameraError}</p>
+            {cameraLoading && <Button type="button" variant="outline" onClick={stopCamera}>カメラの開始をキャンセル</Button>}
         <div className="space-y-4">
           {/* QR Scanner */}
-          {cameraError && <p role="alert" className="text-sm text-destructive">{cameraError}</p>}
-          {(isScanning || cameraLoading) ? (
+          {isScanning ? (
             <div className="relative">
               <video
                 ref={videoRef}
@@ -505,7 +496,6 @@ function JoinTableButton() {
                 size="sm"
                 className="absolute top-2 right-2"
                 onClick={stopCamera}
-                aria-label="カメラを停止"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -513,14 +503,14 @@ function JoinTableButton() {
                 <div className="w-48 h-48 border-2 border-primary rounded-lg" />
               </div>
               <p className="text-xs text-center text-muted-foreground mt-2">
-                {cameraLoading ? "カメラの許可を確認しています。停止ボタンで中止できます。" : "QRコードを枠内に合わせてください"}
+                QRコードを枠内に合わせてください
               </p>
             </div>
           ) : (
             <Button
               variant="outline"
               className="w-full h-20 flex-col gap-2"
-              onClick={startCamera}
+              disabled={cameraLoading} onClick={startCamera}
             >
               <Camera className="h-6 w-6" />
               <span className="text-sm">QRコードをスキャン</span>
@@ -542,11 +532,11 @@ function JoinTableButton() {
               <Link2 className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-medium">招待リンク・コードを入力</span>
             </div>
-            <Input aria-label="招待リンクまたはコード"
+            <Input
               placeholder="https://... または招待コード"
-              value={inviteCode}
+              aria-label="招待リンクまたはコード" aria-describedby="invite-error" aria-invalid={!!inviteError} value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") handleJoin(); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) handleJoin(); }}
             />
             <Button
               className="w-full"
@@ -591,7 +581,16 @@ function TableCard({
   const month = eventDate.getMonth() + 1;
   const day = eventDate.getDate();
   const year = eventDate.getFullYear();
+  const currentYear = new Date().getFullYear();
+  const isOtherYear = year !== currentYear;
   const weekday = WEEKDAY_JP[eventDate.getDay()];
+
+  const dateBlockStyle =
+    relative.tone === "today"
+      ? "bg-[var(--wm-accent)] text-white"
+      : relative.tone === "near" || relative.tone === "future"
+      ? "bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]"
+      : "bg-[var(--wm-surface)] text-[var(--wm-ink-2)]";
 
   const hasTotals = table.order_count > 0;
 
@@ -599,11 +598,87 @@ function TableCard({
     <Card className="overflow-hidden border-[var(--wm-line)] transition-all hover:border-[var(--wm-accent)]/40 hover:shadow-md active:scale-[0.997]">
       <CardContent className="p-0">
         <div className="flex items-stretch">
-          <Link href={`/group/table/${table.invite_token}`} className={styles.tableLink}>
-            <div className={styles.tableTop}><span>{year}/{month}/{day}（{weekday}） · {relative.label}</span>{table.is_master && <span>幹事</span>}</div>
-            <h3 className={styles.tableName}>{table.name}</h3>
-            <div className={styles.tableBottom}><span>{table.member_count}人 · 注文{table.order_count}件</span><strong className="wm-num">{hasTotals ? `¥${table.total_amount.toLocaleString()}` : "注文を追加する"}</strong></div>
-            <span className={styles.resume}>会計を開く<ChevronRight aria-hidden="true" size={18} /></span>
+          <Link
+            href={`/group/table/${table.invite_token}`}
+            className="flex flex-1 items-stretch gap-3 min-w-0 group"
+          >
+            {/* 日付ブロック */}
+            <div
+              className={`flex flex-col items-center justify-center w-[72px] shrink-0 py-2.5 ${dateBlockStyle}`}
+            >
+              {isOtherYear ? (
+                <>
+                  <div className="wm-num text-[11px] font-bold leading-none tabular-nums opacity-90">
+                    {year}
+                  </div>
+                  <div className="wm-num mt-1 text-[20px] font-bold leading-none tabular-nums">
+                    {month}/{day}
+                  </div>
+                  <div className="text-[10px] font-semibold leading-none mt-1 opacity-80">({weekday})</div>
+                </>
+              ) : (
+                <>
+                  <div className="text-[10px] font-semibold leading-none opacity-80">{month}月</div>
+                  <div className="wm-num mt-0.5 text-[26px] font-bold leading-none tabular-nums">{day}</div>
+                  <div className="text-[10px] font-semibold leading-none mt-1 opacity-80">({weekday})</div>
+                </>
+              )}
+            </div>
+
+            {/* メイン情報 */}
+            <div className="flex-1 min-w-0 py-2.5 pr-2 flex flex-col justify-center">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {table.is_master && (
+                  <span
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
+                    style={{ background: "var(--wm-accent-soft)", color: "var(--wm-accent-pressed)" }}
+                    aria-label="主催者"
+                  >
+                    <Crown className="h-3 w-3" />
+                  </span>
+                )}
+                <h3 className="text-[15px] font-bold leading-tight text-foreground truncate">
+                  {table.name}
+                </h3>
+              </div>
+              <div className="mt-1 flex items-center gap-2 text-[11.5px] text-[var(--wm-ink-3)]">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${
+                    relative.tone === "today"
+                      ? "bg-[var(--wm-accent-soft)] text-[var(--wm-accent-pressed)]"
+                      : "bg-[var(--wm-surface)] text-[var(--wm-ink-2)]"
+                  }`}
+                >
+                  {relative.label}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Users className="h-3 w-3" />
+                  <span className="wm-num font-semibold text-[var(--wm-ink-2)]">{table.member_count}</span>
+                  <span>人</span>
+                </span>
+                {table.is_master && (
+                  <span className="text-[10px] font-bold tracking-wider text-[var(--wm-accent-pressed)]">
+                    主催
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* 合計金額・件数ブロック */}
+            {hasTotals && (
+              <div className="flex flex-col items-end justify-center pr-2 shrink-0">
+                <div className="wm-num text-[15px] font-bold leading-none tabular-nums text-foreground">
+                  ¥{table.total_amount.toLocaleString()}
+                </div>
+                <div className="mt-1 text-[10.5px] font-semibold text-[var(--wm-ink-3)] wm-num">
+                  {table.order_count}件
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center pr-2 transition-transform group-hover:translate-x-0.5">
+              <ChevronRight className="h-5 w-5 text-[var(--wm-ink-3)]" />
+            </div>
           </Link>
 
           {table.is_master && (

@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/security/read-json";
 import { NextResponse } from "next/server";
 import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
@@ -16,7 +17,7 @@ const createTableSchema = z
   .object({
     tableName: z.string().trim().min(1).max(100),
     // ISO 8601 形式の日時文字列
-    eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => { const date = new Date(value); return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value); }, "実在する日付を入力してください"),
+    eventDate: z.string().datetime({ offset: true }).or(z.string().min(8).max(40)),
     displayName: z.string().trim().min(1).max(50),
     usePassword: z.boolean().optional().default(false),
     billingSettings: billingSettingsSchema.default(DEFAULT_BILLING),
@@ -24,7 +25,7 @@ const createTableSchema = z
   })
   .strict();
 
-async function resolveUserId(request: Request): Promise<{ userId: string | null; isGuest: boolean }> {
+async function resolveUserId(request: Request) {
   const userId = await requestUserId(request);
   const [user] = userId ? await db.select({ isGuest: users.isGuestUser }).from(users).where(eq(users.id, userId)) : [];
   return { userId, isGuest: !!user?.isGuest };
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const rawBody = await request.json().catch(() => null);
+  const rawBody = await readJson(request);
   const parsed = createTableSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
@@ -108,12 +109,14 @@ export async function POST(request: Request) {
   // 招待トークンの有効期限（デフォルト7日間）
   const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   // 4 桁の英数字を生成。オーナーが共有ダイアログで再表示できるよう、
-  // DB には AES-256-GCM で暗号化して保存する (専用の INVITE_PASSWORD_SECRET から鍵を派生)。
+  // DB には AES-256-GCM で暗号化して保存する (鍵は AUTH_SECRET から派生)。
   const plainPassword = usePassword ? generateInvitePassword().toUpperCase() : null;
   const storedPassword = plainPassword ? encryptInvitePassword(plainPassword) : null;
 
   try {
-    return await db.transaction(async (db) => {
+    return await db.transaction(async db => {
+    const [identity] = await db.select().from(users).where(eq(users.id, userId)).for("share");
+    if (!identity || (identity.isGuestUser && identity.guestTokenExpiresAt && identity.guestTokenExpiresAt <= new Date())) return NextResponse.json({ error: "認証情報が変更されました。再読み込みしてください" }, { status: 401 });
     const [newTable] = await db
       .insert(tables)
       .values({

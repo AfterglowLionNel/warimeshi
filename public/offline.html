@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="robots" content="noindex, nofollow">
   <title>オフライン - warimeshi</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -13,7 +12,7 @@
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      background: #FFFBF5;
+      background: #fafafa;
       color: #333;
       padding: 1rem;
     }
@@ -34,9 +33,8 @@
       font-size: 0.875rem;
       margin-bottom: 1.5rem;
     }
-    a {
-      display: inline-flex; align-items: center; min-height: 44px; text-decoration: none;
-      background: #BE500D;
+    button {
+      background: #d97706;
       color: white;
       border: none;
       padding: 0.75rem 1.5rem;
@@ -44,15 +42,15 @@
       font-size: 0.875rem;
       cursor: pointer;
     }
-    a:hover { background: #8C3222; }
+    button:hover { background: #b45309; }
   </style>
 </head>
 <body>
   <div class="container">
-    <div class="icon" aria-hidden="true">&#128268;</div>
+    <div class="icon">&#128268;</div>
     <h1>オフラインです</h1>
     <p>インターネット接続を確認して、もう一度お試しください。</p>
-    <a href="">再読み込み</a>
+    <button onclick="window.location.reload()">再読み込み</button>
   </div>
 </body>
 </html>

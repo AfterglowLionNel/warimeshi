@@ -69,7 +69,11 @@ async function createOrReuseGuest(displayName?: string): Promise<GuestSession> {
   });
 
   if (!response.ok) {
-    throw new Error("Failed to create guest session");
+    const data = await response.json().catch(() => null);
+    const retryAfter = response.headers.get("Retry-After");
+    throw new Error(data?.error || (response.status === 429 && retryAfter
+      ? `${retryAfter}秒後にゲスト開始を再試行してください。`
+      : "ゲストを開始できません。通信が戻ってから再試行してください。"));
   }
 
   const data = await response.json();

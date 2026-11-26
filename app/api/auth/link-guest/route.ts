@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/security/read-json";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized - must be logged in" }, { status: 401 });
   }
 
-  const body = await request.json().catch(() => null);
+  const body = await readJson(request);
   const parsed = postSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -57,19 +58,11 @@ export async function POST(request: Request) {
   }
 
   // Find the authenticated user in DB
-  let [authenticatedUser] = await db
+  const [authenticatedUser] = await db
     .select({ id: users.id })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
-
-  if (!authenticatedUser && session.user.email) {
-    [authenticatedUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, session.user.email))
-      .limit(1);
-  }
 
   if (!authenticatedUser) {
     return NextResponse.json({ error: "Authenticated user not found" }, { status: 400 });
@@ -126,10 +119,16 @@ export async function POST(request: Request) {
       // Revalidate after locking: a concurrent link must not migrate twice.
       const lockedUsers = await tx.select().from(users).where(inArray(users.id, [guestUser.id, authenticatedUser.id])).orderBy(users.id).for("update");
       const guest = lockedUsers.find(user => user.id === guestUser.id);
-      if (!guest?.isGuestUser || guest.guestToken !== guestToken) throw new Error("LINK_ALREADY_CHANGED");
+      if (!guest?.isGuestUser || guest.guestToken !== guestToken || (guest.guestTokenExpiresAt && guest.guestTokenExpiresAt <= new Date())) throw new Error("LINK_ALREADY_CHANGED");
       const memberships = await tx.select().from(tableMembers).where(eq(tableMembers.userId, guest.id));
       const owned = await tx.select({ id: tables.id }).from(tables).where(eq(tables.ownerUserId, guest.id));
-      const tableIds = [...new Set([...memberships.map(m => m.tableId), ...owned.map(t => t.id)])].sort();
+      const references = await Promise.all([
+        tx.select({ tableId: tableMembers.tableId }).from(tableMembers).where(eq(tableMembers.addedByUserId, guest.id)),
+        tx.select({ tableId: orders.tableId }).from(orders).where(eq(orders.createdByUserId, guest.id)),
+        tx.select({ tableId: taxiRecords.tableId }).from(taxiRecords).where(eq(taxiRecords.createdByUserId, guest.id)),
+        tx.select({ tableId: orderRequests.tableId }).from(orderRequests).where(eq(orderRequests.createdByUserId, guest.id)),
+      ]);
+      const tableIds = [...new Set([...memberships.map(m => m.tableId), ...owned.map(t => t.id), ...references.flat().map(row => row.tableId)])].sort();
       const lockedTables = tableIds.length ? await tx.select().from(tables).where(inArray(tables.id, tableIds)).orderBy(tables.id).for("update") : [];
       const collisions = [];
       for (const membership of memberships) {

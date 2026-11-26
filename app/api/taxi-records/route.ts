@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/security/read-json";
 import { calculateTaxi, taxiCalculationSchema } from "@/lib/utils/taxi-calculation";
 import { tableWrite } from "@/lib/db/table-write";
 import { NextResponse } from "next/server";
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json().catch(() => null);
+  const body = await readJson(request);
   const parsed = postSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
       console.error("Taxi record creation failed");
       return NextResponse.json({ error: "Failed to create taxi record" }, { status: 400 });
     }
-  })
+  }, userId)
 
 }
 

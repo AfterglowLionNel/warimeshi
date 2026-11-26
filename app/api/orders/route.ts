@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/security/read-json";
 import { tableWrite } from "@/lib/db/table-write";
 import { NextResponse } from "next/server";
 import { requestUserId } from "@/lib/auth/request-user";
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const rawBody = await request.json().catch(() => null);
+  const rawBody = await readJson(request);
   const parsed = ordersBodySchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
@@ -203,7 +204,7 @@ export async function POST(request: Request) {
       console.error("Order creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
       return NextResponse.json({ error: "Failed to create orders" }, { status: 400 });
     }
-  })
+  }, userId)
 
 }
 
@@ -218,7 +219,7 @@ export async function PATCH(request: Request) {
     expected: z.array(z.object({ id: z.string().uuid(), updatedAt: z.string().datetime({ offset: true }) })).min(1).max(100),
     itemName: z.string().trim().max(200), totalAmount: z.number().int().min(0).max(MAX_ORDER_TOTAL),
     sourceUnitPrice: z.number().int().min(0).max(10_000_000).optional(), sourceQuantity: z.number().int().min(1).max(10000).optional(),
-  }).strict().safeParse(await request.json().catch(() => null));
+  }).strict().safeParse(await readJson(request));
   if (!parsed.success) return NextResponse.json({ error: "品名・金額・共有する注文を確認してください" }, { status: 400 });
   const data = parsed.data;
   if ((data.sourceUnitPrice === undefined) !== (data.sourceQuantity === undefined) || (data.sourceUnitPrice !== undefined && data.sourceUnitPrice * data.sourceQuantity! !== data.totalAmount)) return NextResponse.json({ error: "単価・数量・合計が一致していません" }, { status: 400 });
@@ -247,7 +248,7 @@ export async function PATCH(request: Request) {
       updated.push(row);
     }
     return NextResponse.json({ success: true, data: updated });
-  });
+  }, userId);
 }
 
 export async function GET(request: Request) {

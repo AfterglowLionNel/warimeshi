@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { createHash } from "node:crypto"
 import { billingSettingsSchema, calculateBill, DEFAULT_BILLING, splitBill } from "@/lib/utils/billing"
-import { settlementSnapshot } from "@/lib/utils/settlement-snapshot"
+import { matchesSettlementSnapshot, settlementSnapshot } from "@/lib/utils/settlement-snapshot"
 import { formatSettlement } from "@/lib/utils/format-settlement"
 
 describe("table billing", () => {
@@ -56,6 +56,14 @@ describe("table billing", () => {
     expect(settlementSnapshot(members, orders, DEFAULT_BILLING)).toBe(legacy)
     expect(settlementSnapshot(members, orders, { ...DEFAULT_BILLING, taxMode: "excluded" })).not.toBe(legacy)
     expect(settlementSnapshot(members, orders, { ...DEFAULT_BILLING, coverCount: 1, coverUnitPrice: 100 })).not.toBe(legacy)
+  })
+  it("accepts a receipt saved before billing was added only while its order revisions and charges still match", () => {
+    const members = [{ id: "m", displayName: "幹事" }]
+    const orders = [{ id: "o", memberId: "m", lineTotal: 500, updatedAt: new Date("2026-01-01") }]
+    const receipt = '{"members":["m"],"orders":[["o","m",500,"2026-01-01T00:00:00.000Z"]]}'
+    expect(matchesSettlementSnapshot(receipt, members, orders, DEFAULT_BILLING)).toBe(true)
+    expect(matchesSettlementSnapshot(receipt, members, orders, { ...DEFAULT_BILLING, taxMode: "excluded" })).toBe(false)
+    expect(matchesSettlementSnapshot(receipt, members, [], DEFAULT_BILLING)).toBe(false)
   })
   it("includes consistent tax and cover breakdown in shared text", () => {
     const bill = calculateBill(1000, { ...DEFAULT_BILLING, taxMode: "excluded", coverCount: 2, coverUnitPrice: 300 })

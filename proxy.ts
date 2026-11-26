@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
 const PROTECTED_PREFIXES = ["/settings"];
-const NO_STORE_PREFIXES = ["/auth", "/group", "/settings"];
+const NO_STORE_PREFIXES = ["/auth", "/group", "/settings", "/solo"];
 
 function buildCsp(nonce: string) {
   // ホワイトリスト方式: NODE_ENV が "development" のとき "だけ" 緩和する。
@@ -40,7 +40,6 @@ export const proxy = auth((req) => {
   const csp = buildCsp(nonce);
   const isProtected = PROTECTED_PREFIXES.some((p) => pathname.startsWith(p));
   const isNoStore = NO_STORE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-  const isPrivate = isNoStore || pathname.startsWith("/solo/");
   const isAuthenticated = !!req.auth?.user?.id;
 
   if (isProtected && !isAuthenticated) {
@@ -52,7 +51,6 @@ export const proxy = auth((req) => {
     const redirectRes = NextResponse.redirect(url.toString());
     redirectRes.headers.set("Content-Security-Policy", csp);
     redirectRes.headers.set("x-nonce", nonce);
-    redirectRes.headers.set("X-Robots-Tag", "noindex, nofollow");
     if (isNoStore) {
       redirectRes.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
     }
@@ -68,7 +66,6 @@ export const proxy = auth((req) => {
   });
   res.headers.set("Content-Security-Policy", csp);
   res.headers.set("x-nonce", nonce);
-  if (isPrivate) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   if (isNoStore) {
     res.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
   }

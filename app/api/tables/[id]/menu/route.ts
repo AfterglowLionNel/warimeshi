@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { db } from "@/lib/db"
 import { menuItems, menuRequests } from "@/lib/db/schema"
 import { requestUserId } from "@/lib/auth/request-user"
+import { readJson } from "@/lib/security/read-json"
 import { requireSameOrigin } from "@/lib/security/origin-check"
 import { tableWrite } from "@/lib/db/table-write"
 import { menuAccess } from "@/lib/menu/access"
@@ -37,7 +38,7 @@ async function mutate(request: Request, { params }: Context, operation: "create"
   if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   const { id } = await params
   if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: "テーブルが不正です" }, { status: 400 })
-  const raw: unknown = await request.json().catch(() => null)
+  const raw: unknown = await readJson(request)
   return tableWrite(id, "menu:updated", async tx => {
     const table = await menuAccess(id, userId, tx)
     if (!table) return forbidden()
@@ -66,7 +67,7 @@ async function mutate(request: Request, { params }: Context, operation: "create"
     if ("billingVersion" in data && data.billingVersion !== table.billingVersion) return NextResponse.json({ error: "税の設定が変わりました。最新の設定を確認してください。" }, { status: 409 })
     await tx.update(menuItems).set(operation === "delete" ? { deletedAt: new Date(), version: item.version + 1 } : { name: (data as z.infer<typeof editSchema>).name, unitPrice: (data as z.infer<typeof editSchema>).unitPrice, version: item.version + 1 }).where(inArray(menuItems.id, [item.id]))
     return NextResponse.json({ success: true })
-  })
+  }, userId)
 }
 
 export const POST = (request: Request, context: Context) => mutate(request, context, "create")

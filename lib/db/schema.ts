@@ -11,9 +11,10 @@ import {
   time,
   primaryKey,
   uniqueIndex,
+  check,
   index,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
 import type { BillingSettings } from "@/lib/utils/billing";
 import type { MenuExtraction } from "@/lib/menu/types";
@@ -169,9 +170,8 @@ export const orders = pgTable("orders", {
   deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (order) => [check("orders_money_valid", sql`${order.unitPrice} >= 0 AND ${order.quantity} BETWEEN 1 AND 10000 AND ${order.lineTotal} BETWEEN 0 AND 100000000 AND ${order.lineTotal}::bigint = ${order.unitPrice}::bigint * ${order.quantity}::bigint`)]);
 
-// Retain the operation even when an order is deleted, so a delayed retry cannot recreate it.
 export const orderRequests = pgTable("order_requests", {
   tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
   requestId: uuid("request_id").notNull(),
@@ -197,7 +197,7 @@ export const payments = pgTable("payments", {
   paidAt: timestamp("paid_at", { mode: "date", withTimezone: true }),
   splitMode: text("split_mode").notNull(),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-}, (payment) => [uniqueIndex("payments_table_from_unique").on(payment.tableId, payment.fromMemberId)]);
+}, (payment) => [uniqueIndex("payments_table_from_unique").on(payment.tableId, payment.fromMemberId), check("payments_amount_valid", sql`${payment.amount} >= 0 AND ${payment.fromMemberId} <> ${payment.toMemberId}`)]);
 
 export const taxiRecords = pgTable("taxi_records", {
   id: uuid("id").defaultRandom().primaryKey(),

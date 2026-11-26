@@ -87,6 +87,7 @@ export function calculateTaxi(value: unknown): TaxiResult | null {
   }
 
   if (mode === "same") {
+    if (!/^\d+(?:\.\d+)?$/.test(input.sameDistance)) return null
     const totalDistance = Number(input.sameDistance)
     if (!Number.isFinite(totalDistance) || totalDistance <= 0 || totalDistance > 10_000) return null
     const totalFare = fareForDistance(totalDistance)

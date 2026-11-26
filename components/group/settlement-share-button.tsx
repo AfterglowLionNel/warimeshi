@@ -1,11 +1,11 @@
 "use client"
 
-import Image from "next/image"
 import type { Bill } from "@/lib/utils/billing"
 import { BillBreakdown } from "./bill-breakdown"
 import { useRef, useState } from "react"
+import html2canvas from "html2canvas"
 import { Button } from "@/components/ui/button"
-import { Share2, Copy, Check, Download, Image as ImageIcon } from "lucide-react"
+import { Share2, Copy, Check, Download } from "lucide-react"
 import { toast } from "sonner"
 import {
   formatEventDate,
@@ -83,9 +83,9 @@ export function SettlementShareButton({
     textarea.style.left = "-9999px"
     document.body.appendChild(textarea)
     textarea.select()
-    try {
-      if (!document.execCommand("copy")) throw new Error("コピーできませんでした")
-    } finally { textarea.remove() }
+    const copied = document.execCommand("copy")
+    document.body.removeChild(textarea)
+    if (!copied) throw new Error("Copy rejected")
   }
 
   const handleShare = async () => {
@@ -120,16 +120,14 @@ export function SettlementShareButton({
     }
   }
 
-  const handleImageShare = async (saveOnly = false) => {
+  const handleImageShare = async () => {
     if (!imageRef.current || isImageSharing) return
     setIsImageSharing(true)
 
     try {
-      const { default: html2canvas } = await import("html2canvas")
-      await document.fonts.ready
       const canvas = await html2canvas(imageRef.current, {
         scale: 2,
-        backgroundColor: "#FFFBF5",
+        backgroundColor: "#FAFAF7",
         logging: false,
         useCORS: true,
       })
@@ -141,7 +139,6 @@ export function SettlementShareButton({
       const shareData = { files: [file], text }
 
       if (
-        !saveOnly &&
         typeof navigator !== "undefined" &&
         navigator.share &&
         typeof navigator.canShare === "function" &&
@@ -151,10 +148,7 @@ export function SettlementShareButton({
         return
       }
 
-      let copied = false
-      if (!saveOnly) {
-        try { await copyText(); copied = true } catch { /* The image download remains available. */ }
-      }
+      const copied = await copyText().then(() => true, () => false)
 
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
@@ -164,7 +158,9 @@ export function SettlementShareButton({
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      toast.success(saveOnly ? "画像のダウンロードを開始しました。" : copied ? "画像のダウンロードを開始しました。内訳もコピーしました。" : "画像のダウンロードを開始しました。内訳はコピーできませんでした。")
+      toast.success("画像のダウンロードを開始しました")
+      if (copied) toast.success("テキストをコピーしました")
+      else toast.error("テキストのコピーはできませんでした")
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
       console.error("Failed to share settlement image", error)
@@ -177,24 +173,20 @@ export function SettlementShareButton({
   return (
     <>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleShare} aria-label="割り勘の内訳を共有" title="内訳を共有">
+        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleShare} aria-label="LINEへテキスト共有" title="LINEへテキスト共有">
           <Share2 className="h-3 w-3" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleCopy} aria-label="割り勘の内訳をコピー" title="内訳つきでコピー">
+        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleCopy} aria-label="内訳つきでコピー" title="内訳つきでコピー">
           {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
         </Button>
         <Button
           variant="ghost"
           size="icon"
           className="h-11 w-11"
-          onClick={() => handleImageShare()}
+          onClick={handleImageShare}
           disabled={isImageSharing}
-          title="画像で共有"
-          aria-label="割り勘の内訳を画像で共有"
+          aria-label="画像で共有" title="画像で共有"
         >
-          <ImageIcon className="h-3 w-3" />
-        </Button>
-        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={() => handleImageShare(true)} disabled={isImageSharing} title="画像を保存" aria-label="割り勘の内訳を画像で保存">
           <Download className="h-3 w-3" />
         </Button>
       </div>
@@ -204,7 +196,7 @@ export function SettlementShareButton({
           ref={imageRef}
           style={{
             width: 720,
-            background: "#FFFBF5",
+            background: "#FAFAF7",
             color: "#1A1A1A",
             padding: 28,
             fontFamily: '"Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif',
@@ -214,7 +206,9 @@ export function SettlementShareButton({
             <div style={{ background: "#1A1A1A", color: "#FFFFFF", padding: 24 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <Image unoptimized
+                  {/* Raw img is required by html2canvas when exporting the off-screen receipt. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
                     src="/icon-light-32x32.png"
                     alt=""
                     width={32}
@@ -320,7 +314,7 @@ export function SettlementShareButton({
                     borderRadius: 12,
                     border: "1px dashed #D89380",
                     background: "#FFF4F0",
-                    color: "#BE500D",
+                    color: "#A93E2A",
                     padding: 12,
                     fontSize: 13,
                     fontWeight: 700,

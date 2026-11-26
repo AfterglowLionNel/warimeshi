@@ -1,0 +1,352 @@
+import "server-only"
+import { NextResponse } from "next/server"
+import { createHash } from "node:crypto"
+import { z } from "zod"
+import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { users, tables, tableMembers, orders, payments } from "@/lib/db/schema"
+import { tableWrite } from "@/lib/db/table-write"
+import { generateInviteToken } from "@/lib/utils/invite-token"
+import { encryptInvitePassword, decryptInvitePassword } from "@/lib/crypto/invite-password"
+import { billingSettingsSchema, DEFAULT_BILLING, calculateBill } from "@/lib/utils/billing"
+import { isUserTableMember } from "@/lib/auth/permissions"
+
+// Web の会計 API と MCP の会計ツールが同じ作成・一覧・設定変更を使うための処理。
+
+export const createTableSchema = z
+  .object({
+    tableName: z.string().trim().min(1).max(100),
+    // ISO 8601 形式の日時文字列
+    eventDate: z.string().datetime({ offset: true }).or(z.string().min(8).max(40)),
+    displayName: z.string().trim().min(1).max(50),
+    usePassword: z.boolean().optional().default(false),
+    billingSettings: billingSettingsSchema.default(DEFAULT_BILLING),
+    requestId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export type CreateTableBody = z.infer<typeof createTableSchema>
+
+function generateInvitePassword(length = 4): string {
+  // 紛らわしい文字 (I, L, O, 0, 1) を除外
+  const letters = "ABCDEFGHJKMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const all = letters + digits;
+
+  if (length < 4) throw new Error("Password length must be >= 4");
+
+  // CSPRNG でインデックスを引く (modulo bias を避けるため十分な範囲を引いてから余りを取る)
+  const pickIndex = (max: number): number => {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(0xffffffff / max) * max;
+    let value: number;
+    do {
+      crypto.getRandomValues(buf);
+      value = buf[0];
+    } while (value >= limit);
+    return value % max;
+  };
+
+  const chars: string[] = [];
+  // 最低 1 文字ずつ英字と数字を保証
+  chars.push(letters[pickIndex(letters.length)]);
+  chars.push(digits[pickIndex(digits.length)]);
+  for (let i = chars.length; i < length; i++) {
+    chars.push(all[pickIndex(all.length)]);
+  }
+
+  // Fisher-Yates シャッフル (CSPRNG)
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = pickIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join("");
+}
+
+// 「2026-02-31」のような存在しない日付を、翌月の日付に読み替えずに拒否する。
+export function parseEventDate(value: string): Date | null {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  const ymd = value.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (ymd) {
+    const [, y, m, d] = ymd.map(Number)
+    const check = new Date(Date.UTC(y, m - 1, d))
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null
+  }
+  return date
+}
+
+export async function createTable(userId: string, isGuest: boolean, data: CreateTableBody) {
+  const { tableName, eventDate, displayName, usePassword } = data;
+  const payloadHash = createHash("sha256").update(JSON.stringify({ tableName, eventDate, displayName, usePassword, billingSettings: data.billingSettings })).digest("hex");
+
+  // eventDate を Date に変換 (Invalid Date と存在しない日付を弾く)
+  const eventDateObj = parseEventDate(eventDate);
+  if (!eventDateObj) {
+    return NextResponse.json({ error: "eventDate が不正な日付です" }, { status: 400 });
+  }
+
+  const inviteToken = generateInviteToken();
+  const autoLockAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+  // 招待トークンの有効期限（デフォルト7日間）
+  const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  // 4 桁の英数字を生成。オーナーが共有ダイアログで再表示できるよう、
+  // DB には AES-256-GCM で暗号化して保存する (鍵は INVITE_PASSWORD_SECRET から派生)。
+  const plainPassword = usePassword ? generateInvitePassword().toUpperCase() : null;
+  const storedPassword = plainPassword ? encryptInvitePassword(plainPassword) : null;
+
+  try {
+    return await db.transaction(async db => {
+    const [identity] = await db.select().from(users).where(eq(users.id, userId)).for("share");
+    if (!identity || (identity.isGuestUser && identity.guestTokenExpiresAt && identity.guestTokenExpiresAt <= new Date())) return NextResponse.json({ error: "認証情報が変更されました。再読み込みしてください" }, { status: 401 });
+    const [newTable] = await db
+      .insert(tables)
+      .values({
+        ownerUserId: userId,
+        name: tableName,
+        eventDate: eventDateObj,
+        inviteToken,
+        inviteTokenExpiresAt,
+        invitePassword: storedPassword,
+        autoLockAt,
+        billingSettings: data.billingSettings,
+        creationRequestId: data.requestId,
+        creationPayloadHash: payloadHash,
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    if (!newTable) {
+      if (data.requestId) {
+        const [previous] = await db.select().from(tables).where(and(eq(tables.ownerUserId, userId), eq(tables.creationRequestId, data.requestId)));
+        if (previous?.creationPayloadHash === payloadHash) return NextResponse.json({ success: true, replayed: true, tableId: previous.id, inviteToken: previous.inviteToken, invitePassword: previous.invitePassword ? decryptInvitePassword(previous.invitePassword) : null });
+        return NextResponse.json({ error: "同じ作成操作の内容が変わっています。テーブル一覧を確認してください。" }, { status: 409 });
+      }
+      return NextResponse.json({ error: "Failed to create table" }, { status: 400 });
+    }
+
+    await db.insert(tableMembers).values({
+      tableId: newTable.id,
+      userId: userId,
+      displayName,
+      isMaster: true,
+      isGuest: isGuest,
+    });
+
+    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: plainPassword });
+    });
+  } catch (error) {
+    console.error("Table creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Failed to create table" }, { status: 400 });
+  }
+}
+
+export async function listTables(userId: string) {
+  try {
+    const memberships = await db
+      .select({
+        tableId: tableMembers.tableId,
+        isMaster: tableMembers.isMaster,
+      })
+      .from(tableMembers)
+      .where(eq(tableMembers.userId, userId));
+
+    const tableIds = memberships.map((m) => m.tableId);
+
+    if (tableIds.length === 0) {
+      return NextResponse.json({ tables: [] });
+    }
+
+    const tablesData = await db
+      .select()
+      .from(tables)
+      .where(and(inArray(tables.id, tableIds), or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))))
+      .orderBy(desc(tables.eventDate));
+
+    const memberCounts = await Promise.all(
+      tablesData.map(async (table) => {
+        const members = await db
+          .select({ id: tableMembers.id })
+          .from(tableMembers)
+          .where(eq(tableMembers.tableId, table.id));
+        return { tableId: table.id, count: members.length };
+      })
+    );
+
+    const orderSummaries = await db
+      .select({
+        tableId: orders.tableId,
+        count: sql<number>`count(*)::int`,
+        total: sql<number>`coalesce(sum(${orders.lineTotal}), 0)::int`,
+      })
+      .from(orders)
+      .where(and(inArray(orders.tableId, tableIds), isNull(orders.deletedAt)))
+      .groupBy(orders.tableId);
+
+    const tablesWithDetails = tablesData.map((table) => {
+      const membership = memberships.find((m) => m.tableId === table.id);
+      const countData = memberCounts.find((c) => c.tableId === table.id);
+      const summary = orderSummaries.find((s) => s.tableId === table.id);
+      return {
+        id: table.id,
+        name: table.name,
+        event_date: table.eventDate.toISOString().split("T")[0],
+        invite_token: table.inviteToken,
+        is_archived: table.isArchived,
+        is_master: membership?.isMaster || false,
+        is_owner: table.ownerUserId === userId,
+        is_locked: table.isLocked || (!!table.autoLockAt && table.autoLockAt < new Date()),
+        member_count: countData?.count || 0,
+        order_count: Number(summary?.count ?? 0),
+        total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
+        created_at: table.createdAt.toISOString(),
+      };
+    });
+
+    return NextResponse.json({ tables: tablesWithDetails });
+  } catch (error) {
+    console.error("Tables fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Failed to fetch tables" }, { status: 500 });
+  }
+}
+
+export async function getTable(userId: string, tableId: string) {
+  try {
+    const [table] = await db
+      .select({
+        id: tables.id,
+        ownerUserId: tables.ownerUserId,
+        billingSettings: tables.billingSettings,
+        billingVersion: tables.billingVersion,
+        name: tables.name,
+        eventDate: tables.eventDate,
+        inviteToken: tables.inviteToken,
+        inviteTokenExpiresAt: tables.inviteTokenExpiresAt,
+        invitePassword: tables.invitePassword,
+        isArchived: tables.isArchived,
+        archivedAt: tables.archivedAt,
+        isLocked: tables.isLocked,
+        autoLockAt: tables.autoLockAt,
+        createdAt: tables.createdAt,
+        updatedAt: tables.updatedAt,
+      })
+      .from(tables)
+      .where(eq(tables.id, tableId))
+      .limit(1);
+
+    if (!table) {
+      return NextResponse.json({ error: "Table not found" }, { status: 404 });
+    }
+
+    // invite_token はメンバー (またはオーナー) のみに返す。
+    // 招待URLは「URL を持っている人は参加できる」設計だが、
+    // tableId しか知らない第三者に渡すべき情報ではない。
+    const isOwner = table.ownerUserId === userId;
+    const isMember = isOwner ? true : await isUserTableMember(userId, tableId);
+
+    if (!isMember || (table.isArchived && !isOwner)) return NextResponse.json({ error: "アクセス権限がありません" }, { status: 403 });
+
+    return NextResponse.json({
+      id: table.id,
+      owner_user_id: table.ownerUserId,
+      billing_settings: table.billingSettings,
+      billing_version: table.billingVersion,
+      name: table.name,
+      event_date: table.eventDate.toISOString().split("T")[0],
+      invite_token: isMember ? table.inviteToken : null,
+      invite_token_expires_at: table.inviteTokenExpiresAt?.toISOString() ?? null,
+      has_invite_password: !!table.invitePassword,
+      is_archived: table.isArchived,
+      archived_at: table.archivedAt?.toISOString() ?? null,
+      is_locked: table.isLocked,
+      auto_lock_at: table.autoLockAt?.toISOString() ?? null,
+      created_at: table.createdAt.toISOString(),
+      updated_at: table.updatedAt.toISOString(),
+    });
+  } catch (error) {
+    console.error("Table fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Failed to fetch table" }, { status: 400 });
+  }
+}
+
+export const updateTableSchema = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional() }).strict().refine(value => Object.keys(value).length > 0)
+
+export async function updateTable(userId: string, tableId: string, body: z.infer<typeof updateTableSchema>) {
+  return tableWrite(tableId, "table:updated", async (db) => {
+    // Check ownership
+    const [current] = await db.select().from(tables).where(eq(tables.id, tableId));
+    const isOwner = current?.ownerUserId === userId;
+    if (!isOwner) {
+      return NextResponse.json({ error: "この操作を行う権限がありません" }, { status: 403 });
+    }
+
+    try {
+      const updates: Record<string, unknown> = {};
+      if (body.billingSettings) {
+        if (body.expectedBillingVersion !== current.billingVersion) return NextResponse.json({ error: "税・お通しの設定が更新されています。最新の設定を確認してください。" }, { status: 409 });
+        const [paid] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.tableId, tableId), eq(payments.isPaid, true))).limit(1);
+        if (paid) return NextResponse.json({ error: "支払済みの記録があります。支払いを未払いに戻してから設定を変更してください。" }, { status: 409 });
+        const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
+        calculateBill(active.reduce((sum, row) => sum + row.total, 0), body.billingSettings);
+        updates.billingSettings = body.billingSettings;
+        updates.billingVersion = current.billingVersion + 1;
+      }
+
+      // Handle lock toggle
+      if (typeof body.isLocked === "boolean") {
+        updates.isLocked = body.isLocked;
+        // If unlocking, also reset autoLockAt to 12 hours from now
+        if (!body.isLocked) {
+          updates.autoLockAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+        }
+      }
+
+      // Handle manual autoLockAt update
+      if (body.autoLockAt !== undefined) {
+        updates.autoLockAt = body.autoLockAt ? new Date(body.autoLockAt) : null;
+      }
+
+      // Handle invite token regeneration (invalidates old token)
+      let newInviteToken: string | undefined;
+      if (body.regenerateInviteToken === true) {
+        newInviteToken = generateInviteToken();
+        updates.inviteToken = newInviteToken;
+        // Reset expiration to 7 days from now
+        updates.inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      }
+
+      updates.updatedAt = new Date();
+
+      await db.update(tables).set(updates).where(eq(tables.id, tableId));
+
+      // Fetch updated table to return
+      const [updatedTable] = await db
+        .select({
+          id: tables.id,
+          billingSettings: tables.billingSettings,
+          billingVersion: tables.billingVersion,
+          isLocked: tables.isLocked,
+          autoLockAt: tables.autoLockAt,
+          inviteToken: tables.inviteToken,
+          inviteTokenExpiresAt: tables.inviteTokenExpiresAt,
+        })
+        .from(tables)
+        .where(eq(tables.id, tableId))
+        .limit(1);
+
+      return NextResponse.json({
+        success: true,
+        billing_settings: updatedTable.billingSettings,
+        billing_version: updatedTable.billingVersion,
+        isLocked: updatedTable.isLocked,
+        autoLockAt: updatedTable.autoLockAt?.toISOString() ?? null,
+        inviteToken: newInviteToken ? updatedTable.inviteToken : undefined,
+        inviteTokenExpiresAt: newInviteToken ? updatedTable.inviteTokenExpiresAt?.toISOString() : undefined,
+      });
+    } catch (error) {
+      console.error("Table update error:", { type: error instanceof Error ? error.name : "UnknownError" });
+      return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
+    }
+  }, userId);
+}

@@ -13,7 +13,10 @@ class RejectedWrite extends Error {
   constructor(readonly response: NextResponse) { super("Rejected write") }
 }
 
-export async function tableWrite(tableId: string, event: TableEventType, action: (tx: Transaction) => Promise<NextResponse>, userId?: string) {
+export type TableTransaction = Transaction
+
+// emit: false is for read-only previews that must see the same locked state as a write.
+export async function tableWrite(tableId: string, event: TableEventType, action: (tx: Transaction) => Promise<NextResponse>, userId?: string, options: { emit?: boolean } = {}) {
   let response: NextResponse
   try { response = await db.transaction(async tx => {
     // Same lock order as guest migration: identity, then parent table.
@@ -35,6 +38,6 @@ export async function tableWrite(tableId: string, event: TableEventType, action:
     console.error("Table write failed", { operation: event, type: error instanceof Error ? error.name : "UnknownError" })
     return NextResponse.json({ error: "保存を確認できません。通信が戻ってから再試行してください。" }, { status: 503 })
   }
-  if (response.ok) tableEvents.emitTableEvent(tableId, event, {})
+  if (response.ok && options.emit !== false) tableEvents.emitTableEvent(tableId, event, {})
   return response
 }

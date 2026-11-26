@@ -1,0 +1,356 @@
+import "server-only"
+import { NextResponse } from "next/server"
+import { createHash, randomUUID } from "crypto"
+import { z } from "zod"
+import { eq, and, isNull, desc, inArray } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema"
+import { tableWrite } from "@/lib/db/table-write"
+import { canManageMember } from "@/lib/auth/table-policy"
+import { MAX_ORDER_TOTAL, orderTotal, allocateYen } from "@/lib/utils/money"
+import { calculateBill } from "@/lib/utils/billing"
+
+// Web の注文 API と MCP の注文ツールが同じ検証・冪等・保存を使うための処理。
+
+// 入力検証: ad-hoc な Number(...) を避け、数値範囲・文字列長を Zod で固める。
+export const orderInsertSchema = z
+  .object({
+    table_id: z.string().uuid(),
+    member_id: z.string().uuid(),
+    member_ids: z.array(z.string().uuid()).max(100).optional(),
+    item_name: z.string().trim().max(200).nullable().optional().transform((v) => v ?? null),
+    unit_price: z.number().int("単価は整数円で入力してください").min(0).max(10_000_000),
+    quantity: z.number().int().min(1).max(10_000),
+    line_total: z.number().int().min(0).max(MAX_ORDER_TOTAL).optional(),
+    shared_group_id: z.string().uuid().optional(),
+    is_shared: z.boolean().optional(),
+    menu_item_id: z.string().uuid().optional(),
+    menu_version: z.number().int().min(1).optional(),
+    billing_version: z.number().int().min(0).optional(),
+  })
+  .strict()
+  .superRefine((order, ctx) => {
+    if (order.unit_price * order.quantity > MAX_ORDER_TOTAL) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["quantity"], message: "1品の合計は100,000,000円以下にしてください" });
+    }
+    if (order.member_ids && new Set(order.member_ids).size !== order.member_ids.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["member_ids"], message: "共有する参加者が重複しています" });
+    }
+  });
+
+export const ordersBodySchema = z.object({
+  requestId: z.string().uuid("画面を再読み込みしてから注文を追加してください"),
+  orders: z.array(orderInsertSchema).min(1).max(50),
+}).strict();
+
+export type OrderInsertPayload = z.infer<typeof orderInsertSchema>;
+export type OrdersBody = z.infer<typeof ordersBodySchema>;
+
+async function isUserTableMemberDirect(userId: string, tableId: string, queryDb: Pick<typeof db, "select"> = db): Promise<boolean> {
+  const [member] = await queryDb
+    .select({ id: tableMembers.id })
+    .from(tableMembers)
+    .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
+    .limit(1);
+  return !!member;
+}
+
+export type CreateOrdersOptions = {
+  // MCP 経由では、名義の参加者を管理できる場合だけ追加を許す。Web の挙動は変えない。
+  requireManageableMembers?: boolean
+  // MCP の確認コード用。プレビュー時の税設定の版と一致するときだけ保存する。
+  expectedBillingVersion?: number
+}
+
+export async function createOrders(userId: string, body: OrdersBody, options: CreateOrdersOptions = {}) {
+  const ordersList: OrderInsertPayload[] = body.orders;
+  const requestId = body.requestId;
+  const payloadHash = createHash("sha256").update(JSON.stringify(ordersList)).digest("hex");
+
+  const tableId = ordersList[0]?.table_id;
+  if (!tableId || ordersList.some((o) => o.table_id !== tableId)) {
+    return NextResponse.json({ error: "Invalid table id" }, { status: 400 });
+  }
+
+  return tableWrite(tableId, "order:created", async (db) => {
+    // Check table access
+    const [table] = await db
+      .select({ id: tables.id, ownerUserId: tables.ownerUserId, isArchived: tables.isArchived, billingSettings: tables.billingSettings, billingVersion: tables.billingVersion })
+      .from(tables)
+      .where(eq(tables.id, tableId))
+      .limit(1);
+
+    if (table?.isArchived) {
+      return NextResponse.json({ error: "This table is archived" }, { status: 403 });
+    }
+
+    // Check if user is member
+    const isMember = await isUserTableMemberDirect(userId, tableId, db);
+    if (!isMember) {
+      return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 });
+    }
+
+    const [previous] = await db.select().from(orderRequests).where(and(eq(orderRequests.tableId, tableId), eq(orderRequests.requestId, requestId)));
+    if (previous) {
+      if (previous.createdByUserId !== userId || previous.payloadHash !== payloadHash) {
+        return NextResponse.json({ error: "同じ送信の内容が変更されています。一覧を確認してから新しい注文として追加してください。" }, { status: 409 });
+      }
+      const saved = await db.select().from(orders).where(and(eq(orders.tableId, tableId), inArray(orders.id, previous.orderIds), isNull(orders.deletedAt)));
+      if (saved.length !== previous.orderIds.length) {
+        return NextResponse.json({ error: "この注文は送信後に削除されています。一覧を確認してください。再送による追加は行っていません。" }, { status: 409 });
+      }
+      return NextResponse.json({ success: true, replayed: true, data: saved });
+    }
+
+    if (options.expectedBillingVersion !== undefined && options.expectedBillingVersion !== table.billingVersion) {
+      return NextResponse.json({ error: "税・お通しの設定がプレビューのあとに変わりました。もう一度プレビューしてください。", code: "stale_preview" }, { status: 409 });
+    }
+
+    // 全ての member_id / member_ids が同じテーブルに属していることを保証する。
+    // これがないと、自分のメンバーで注文しているふりをして、他テーブルのメンバーに送金が回る。
+    const referencedMemberIds = Array.from(
+      new Set(
+        ordersList.flatMap((o) => [o.member_id, ...(o.member_ids ?? [])]).filter(Boolean),
+      ),
+    );
+    if (referencedMemberIds.length > 0) {
+      const membersInTable = await db
+        .select()
+        .from(tableMembers)
+        .where(and(eq(tableMembers.tableId, tableId), inArray(tableMembers.id, referencedMemberIds)));
+      if (membersInTable.length !== referencedMemberIds.length) {
+        return NextResponse.json(
+          { error: "指定されたメンバーの一部はこのテーブルに存在しません" },
+          { status: 400 },
+        );
+      }
+      if (options.requireManageableMembers) {
+        // 共有の相手は全員を選べる。単独の名義だけは、自分・自分が足した代理の参加者・幹事なら全員に限る。
+        const soleOwners = new Set(ordersList.filter((o) => !(o.member_ids && o.member_ids.length > 1)).map((o) => o.member_id));
+        if (membersInTable.some((m) => soleOwners.has(m.id) && !canManageMember(userId, table.ownerUserId, m))) {
+          return NextResponse.json({ error: "この参加者の名義では注文を追加できません。本人か幹事に依頼してください。", code: "member_not_manageable" }, { status: 403 });
+        }
+      }
+    }
+
+    try {
+      for (const input of ordersList) {
+        if (input.billing_version !== undefined && input.billing_version !== table.billingVersion) return NextResponse.json({ error: "税・お通しの設定が変更されています。最新の設定を確認してください。" }, { status: 409 });
+        if (input.menu_item_id) {
+          const [item] = await db.select().from(menuItems).where(and(eq(menuItems.id, input.menu_item_id), eq(menuItems.tableId, tableId), isNull(menuItems.deletedAt)));
+          if (!item || item.version !== input.menu_version || input.billing_version !== table.billingVersion) return NextResponse.json({ error: "メニューまたは税の設定が変更されています。最新の内容を確認してから追加してください。" }, { status: 409 });
+          input.item_name = item.name;
+          input.unit_price = item.unitPrice;
+        }
+      }
+      const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
+      calculateBill(active.reduce((sum, row) => sum + row.total, 0) + ordersList.reduce((sum, row) => sum + orderTotal(row.unit_price, row.quantity), 0), table.billingSettings);
+      // Expand orders with member_ids into individual orders with shared_group_id
+      const expandedOrders: (OrderInsertPayload & { line_total: number; sourceUnitPrice: number; sourceQuantity: number })[] = [];
+      for (const input of ordersList) {
+        const order = { ...input, line_total: orderTotal(input.unit_price, input.quantity), sourceUnitPrice: input.unit_price, sourceQuantity: input.quantity };
+        if (order.member_ids && order.member_ids.length > 1) {
+          const groupId = randomUUID();
+          const perPerson = Math.floor(order.line_total / order.member_ids.length);
+          const remainder = order.line_total - perPerson * order.member_ids.length;
+          for (let i = 0; i < order.member_ids.length; i++) {
+            expandedOrders.push({
+              ...order,
+              member_id: order.member_ids[i],
+              line_total: perPerson + (i < remainder ? 1 : 0),
+              unit_price: perPerson + (i < remainder ? 1 : 0),
+              quantity: 1,
+              shared_group_id: groupId,
+            });
+          }
+        } else {
+          expandedOrders.push({ ...order, shared_group_id: undefined, is_shared: false });
+        }
+      }
+
+      const ordersToInsert = expandedOrders.map((order) => ({
+        tableId: order.table_id,
+        memberId: order.member_id,
+        itemName: order.item_name,
+        unitPrice: order.unit_price,
+        quantity: order.quantity,
+        lineTotal: order.line_total,
+        isShared: !!order.shared_group_id,
+        sharedGroupId: order.shared_group_id ?? null,
+        menuItemId: order.menu_item_id ?? null,
+        sourceUnitPrice: order.sourceUnitPrice,
+        sourceQuantity: order.sourceQuantity,
+        createdByUserId: userId,
+      }));
+
+      const insertedOrders = await db.insert(orders).values(ordersToInsert).returning();
+      await db.insert(orderRequests).values({ tableId, requestId, createdByUserId: userId, payloadHash, orderIds: insertedOrders.map(order => order.id) });
+      return NextResponse.json({ success: true, data: insertedOrders });
+    } catch (error) {
+      console.error("Order creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
+      return NextResponse.json({ error: "Failed to create orders" }, { status: 400 });
+    }
+  }, userId)
+}
+
+export const sharedOrderEditSchema = z.object({
+  tableId: z.string().uuid(), sharedGroupId: z.string().uuid(),
+  expected: z.array(z.object({ id: z.string().uuid(), updatedAt: z.string().datetime({ offset: true }) })).min(1).max(100),
+  itemName: z.string().trim().max(200), totalAmount: z.number().int().min(0).max(MAX_ORDER_TOTAL),
+  sourceUnitPrice: z.number().int().min(0).max(10_000_000).optional(), sourceQuantity: z.number().int().min(1).max(10000).optional(),
+}).strict();
+
+// A shared dish is one edit. Authorize and validate the whole group before writing any row.
+export async function updateSharedOrder(userId: string, data: z.infer<typeof sharedOrderEditSchema>) {
+  if ((data.sourceUnitPrice === undefined) !== (data.sourceQuantity === undefined) || (data.sourceUnitPrice !== undefined && data.sourceUnitPrice * data.sourceQuantity! !== data.totalAmount)) return NextResponse.json({ error: "単価・数量・合計が一致していません" }, { status: 400 });
+  return tableWrite(data.tableId, "order:updated", async tx => {
+    const [table] = await tx.select({ ownerId: tables.ownerUserId }).from(tables).where(eq(tables.id, data.tableId));
+    const [member] = await tx.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId)));
+    if (!member) return NextResponse.json({ error: "この会計の参加者ではありません" }, { status: 403 });
+    const group = await tx.select().from(orders).where(and(eq(orders.tableId, data.tableId), eq(orders.sharedGroupId, data.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.id);
+    if (!group.length) return NextResponse.json({ error: "共有注文が見つかりません" }, { status: 404 });
+    if (group.some(order => table.ownerId !== userId && order.createdByUserId !== userId && order.memberId !== member.id)) {
+      return NextResponse.json({ error: "共有注文全体を編集する権限がありません" }, { status: 403 });
+    }
+    if (data.expected.length !== group.length || new Set(data.expected.map(o => o.id)).size !== group.length || group.some(order => {
+      const expected = data.expected.find(o => o.id === order.id);
+      return !expected || new Date(expected.updatedAt).getTime() !== order.updatedAt.getTime();
+    })) return NextResponse.json({ error: "注文が更新されています。一覧を最新にして、共有注文全体を選び直してください。入力は保持しています。" }, { status: 409 });
+    const amounts = allocateYen(data.totalAmount, group.map(() => 1));
+    const [billingTable] = await tx.select({ billing: tables.billingSettings }).from(tables).where(eq(tables.id, data.tableId));
+    const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, data.tableId), isNull(orders.deletedAt)));
+    const groupIds = new Set(group.map(order => order.id));
+    try { calculateBill(active.reduce((sum, row) => sum + (groupIds.has(row.id) ? 0 : row.total), data.totalAmount), billingTable?.billing); }
+    catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }); }
+    const updated = [];
+    for (let i = 0; i < group.length; i++) {
+      const [row] = await tx.update(orders).set({ itemName: data.itemName || null, unitPrice: amounts[i], quantity: 1, lineTotal: amounts[i], sourceUnitPrice: data.sourceUnitPrice ?? null, sourceQuantity: data.sourceQuantity ?? null, updatedAt: new Date() }).where(eq(orders.id, group[i].id)).returning();
+      updated.push(row);
+    }
+    return NextResponse.json({ success: true, data: updated });
+  }, userId);
+}
+
+export async function listOrders(userId: string, tableId: string) {
+  // Check table access
+  const [table] = await db
+    .select({ id: tables.id, ownerUserId: tables.ownerUserId, isArchived: tables.isArchived })
+    .from(tables)
+    .where(eq(tables.id, tableId))
+    .limit(1);
+
+  if (table?.isArchived && table.ownerUserId !== userId) {
+    return NextResponse.json({ error: "This table is archived" }, { status: 403 });
+  }
+
+  // Check membership
+  const isMember = await isUserTableMemberDirect(userId, tableId);
+  const isOwner = table?.ownerUserId === userId;
+
+  if (!isMember && !isOwner) {
+    return NextResponse.json({ error: "アクセス権限がありません" }, { status: 403 });
+  }
+
+  try {
+    const ordersData = await db
+      .select({
+        id: orders.id,
+        tableId: orders.tableId,
+        memberId: orders.memberId,
+        createdByUserId: orders.createdByUserId,
+        itemName: orders.itemName,
+        unitPrice: orders.unitPrice,
+        quantity: orders.quantity,
+        lineTotal: orders.lineTotal,
+        isShared: orders.isShared,
+        sharedGroupId: orders.sharedGroupId,
+        // 共有注文の元の単価・数量（編集画面で単価と数量を出すために使う）
+        sourceUnitPrice: orders.sourceUnitPrice,
+        sourceQuantity: orders.sourceQuantity,
+        menuItemId: orders.menuItemId,
+        deletedAt: orders.deletedAt,
+        createdAt: orders.createdAt,
+        updatedAt: orders.updatedAt,
+        member: {
+          id: tableMembers.id,
+          tableId: tableMembers.tableId,
+          userId: tableMembers.userId,
+          displayName: tableMembers.displayName,
+          isMaster: tableMembers.isMaster,
+          isGuest: tableMembers.isGuest,
+          joinedAt: tableMembers.joinedAt,
+        },
+      })
+      .from(orders)
+      .leftJoin(tableMembers, eq(orders.memberId, tableMembers.id))
+      .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
+      .orderBy(desc(orders.createdAt));
+
+    return NextResponse.json({ data: ordersData });
+  } catch (error) {
+    console.error("Orders fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Failed to fetch orders" }, { status: 400 });
+  }
+}
+
+export const orderUpdatesSchema = z.object({
+  item_name: z.string().trim().max(200).nullable().optional(),
+  unit_price: z.number().int().min(0).max(10_000_000).optional(),
+  quantity: z.number().int().min(1).max(10_000).optional(),
+  member_id: z.string().uuid().optional(),
+  expected_updated_at: z.string().datetime({ offset: true }).optional(),
+}).strict()
+
+export type MutateOrderOptions = {
+  // MCP 経由の削除では、更新時刻と金額が一致し、共有注文でないことを求める。
+  expectedUpdatedAt?: string
+  expectedLineTotal?: number
+  rejectShared?: boolean
+}
+
+export async function mutateOrder(userId: string, id: string, updates: z.infer<typeof orderUpdatesSchema> | null, options: MutateOrderOptions = {}) {
+  const remove = updates === null
+  const [initial] = await db.select({ tableId: orders.tableId }).from(orders).where(eq(orders.id, id))
+  if (!initial) return NextResponse.json({ error: "注文が見つかりません" }, { status: 404 })
+  return tableWrite(initial.tableId, remove ? "order:deleted" : "order:updated", async tx => {
+    const [table] = await tx.select().from(tables).where(eq(tables.id, initial.tableId))
+    const [caller] = await tx.select().from(tableMembers).where(and(eq(tableMembers.tableId, initial.tableId), eq(tableMembers.userId, userId)))
+    if (!caller && table.ownerUserId !== userId) return NextResponse.json({ error: "参加者ではありません" }, { status: 403 })
+    const [order] = await tx.select().from(orders).where(and(eq(orders.id, id), isNull(orders.deletedAt)))
+    if (!order) return NextResponse.json({ error: "注文が削除されています" }, { status: 404 })
+    const [member] = await tx.select().from(tableMembers).where(eq(tableMembers.id, order.memberId))
+    if (order.createdByUserId !== userId && !canManageMember(userId, table.ownerUserId, member)) return NextResponse.json({ error: "注文を変更する権限がありません" }, { status: 403 })
+    if (options.rejectShared && order.sharedGroupId) return NextResponse.json({ error: "共有注文はアプリの画面で全体を選んで編集してください", code: "shared_order" }, { status: 409 })
+    if (options.expectedUpdatedAt !== undefined && new Date(options.expectedUpdatedAt).getTime() !== order.updatedAt.getTime()) {
+      return NextResponse.json({ error: "注文が更新されています。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
+    }
+    if (options.expectedLineTotal !== undefined && options.expectedLineTotal !== order.lineTotal) {
+      return NextResponse.json({ error: "注文の金額が確認した内容と違います。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
+    }
+    if (remove) {
+      await tx.update(orders).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(orders.id, id))
+      return NextResponse.json({ success: true })
+    }
+    if (order.sharedGroupId) return NextResponse.json({ error: "共有注文は全体を選んで編集してください" }, { status: 409 })
+    const data = updates
+    if (!data.expected_updated_at || new Date(data.expected_updated_at).getTime() !== order.updatedAt.getTime()) {
+      return NextResponse.json({ error: "注文が更新されています。一覧を確認して編集し直してください。入力は保持しています。" }, { status: 409 })
+    }
+    const memberId = data.member_id ?? order.memberId
+    if (memberId !== order.memberId) {
+      const [target] = await tx.select().from(tableMembers).where(and(eq(tableMembers.id, memberId), eq(tableMembers.tableId, order.tableId)))
+      if (!target || !canManageMember(userId, table.ownerUserId, target)) return NextResponse.json({ error: "この参加者へ注文を移す権限がありません" }, { status: 403 })
+    }
+    const unitPrice = data.unit_price ?? order.unitPrice
+    const quantity = data.quantity ?? order.quantity
+    let lineTotal: number
+    try {
+      lineTotal = orderTotal(unitPrice, quantity)
+      const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders)
+        .where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt)))
+      calculateBill(active.reduce((sum, row) => sum + (row.id === id ? lineTotal : row.total), 0), table.billingSettings)
+    } catch { return NextResponse.json({ error: "注文の合計額が上限を超えています" }, { status: 400 }) }
+    const [saved] = await tx.update(orders).set({ memberId, itemName: data.item_name === undefined ? order.itemName : data.item_name, unitPrice, quantity, lineTotal, sourceUnitPrice: unitPrice, sourceQuantity: quantity, updatedAt: new Date() }).where(eq(orders.id, id)).returning()
+    return NextResponse.json({ success: true, data: saved })
+  }, userId)
+}

@@ -205,7 +205,8 @@ export const payments = pgTable("payments", {
   paidAt: timestamp("paid_at", { mode: "date", withTimezone: true }),
   splitMode: text("split_mode").notNull(),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-}, (payment) => [uniqueIndex("payments_table_from_unique").on(payment.tableId, payment.fromMemberId), check("payments_amount_valid", sql`${payment.amount} >= 0 AND ${payment.fromMemberId} <> ${payment.toMemberId}`)]);
+// 払う人と受け取る人の組は会計ごとに1行。店に払った人が複数いると、1人が複数の人へ送ることがある。
+}, (payment) => [uniqueIndex("payments_table_from_to_unique").on(payment.tableId, payment.fromMemberId, payment.toMemberId), check("payments_amount_valid", sql`${payment.amount} >= 0 AND ${payment.fromMemberId} <> ${payment.toMemberId}`)]);
 
 // =====================================================
 // AI アプリとの連携（MCP と OAuth）

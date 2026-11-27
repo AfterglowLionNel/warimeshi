@@ -216,7 +216,8 @@ export async function removeMember(userId: string, memberId: string) {
     const [order] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.memberId, memberId), isNull(orders.deletedAt))).limit(1);
     if (order) return NextResponse.json({ error: "注文が残っている参加者は削除できません。先に注文を別の人へ移すか削除してください。", code: "member_has_orders" }, { status: 409 });
     const related = await tx.select({ id: payments.id, fromMemberId: payments.fromMemberId, isPaid: payments.isPaid }).from(payments).where(and(eq(payments.tableId, initial.tableId), or(eq(payments.fromMemberId, memberId), eq(payments.toMemberId, memberId)))).for("update");
-    if (related.some(p => p.isPaid || p.fromMemberId !== memberId)) {
+    const paidBy = (table.settlementSettings as { payers?: { memberId: string }[] } | null)?.payers ?? []
+    if (related.some(p => p.isPaid || p.fromMemberId !== memberId) || paidBy.some(p => p.memberId === memberId)) {
       return NextResponse.json({ error: "支払い済みの記録がある参加者と、受け取り役の参加者は削除できません。記録を保持しています。", code: "member_has_payments" }, { status: 409 });
     }
     // 未払いの行は、参加者が変わった時点で古い精算のもの。消したあと、精算は「再計算が必要」と表示される。

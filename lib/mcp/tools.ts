@@ -136,13 +136,21 @@ const ordersInput = z.object({
 
 const settlementInput = z.object({
   billId: uuid,
-  payerMemberId: uuid.describe("member who paid the restaurant and will receive money"),
+  payerMemberId: uuid.optional().describe("member who paid the restaurant and will receive money. Omit only when several people paid and you pass payers."),
+  payers: z.array(z.object({ memberId: uuid, amount: z.number().int().min(1).max(100_000_000) })).min(2).max(100).optional().describe("when two or more people paid the restaurant: who paid how much, in yen. The amounts must add up to the bill total. Pass either payerMemberId or payers, not both."),
   splitMode: z.enum(["equal", "weighted"]).default("equal"),
   weights: z.array(z.object({ memberId: uuid, weight: z.enum(["less", "normal", "more"]) })).max(100).default([]).describe("weighted mode only: less=0.5, normal=1, more=1.5 for the food part; the cover charge is always equal"),
   exemptMemberId: uuid.nullable().optional().describe("a member who pays 0 yen; others cover the amount"),
 })
 
 const settingsInput = billingInput.extend({ billId: uuid })
+
+function settlementBody(args: z.infer<typeof settlementInput>) {
+  if ((args.payerMemberId === undefined) === (args.payers === undefined)) return null
+  const payerId = args.payerMemberId ?? [...args.payers!].sort((a, b) => b.amount - a.amount)[0].memberId
+  return { tableId: args.billId, payerId, ...(args.payers ? { payers: args.payers } : {}), splitMode: args.splitMode, memberWeights: Object.fromEntries(args.weights.map(w => [w.memberId, w.weight])), exemptMemberId: args.exemptMemberId ?? null, funAdjustment: { type: "none" as const } }
+}
+const PAYER_INPUT_ERROR = "店に払った人を、payerMemberId（1人）か payers（2人以上と、それぞれの額）のどちらか一方で指定してください。"
 
 function has(actor: Actor, scope: Scope) { return actor.scopes.includes(scope) }
 
@@ -269,6 +277,7 @@ export function createWarimeshiServer(actor: Actor) {
         billId, status: !r.data.payerId ? "none" : r.data.needsRecalculation ? "needs_recalculation" : "confirmed",
         payer: r.data.payerName ?? null, payerMemberId: r.data.payerId ?? null, splitMode: r.data.splitMode, totalAmount: r.data.totalAmount,
         members: members.map(m => ({ memberId: m.id, displayName: m.displayName, amount: amounts[m.id] ?? null })),
+        payers: ((r.data.payers as { memberId: string; amount: number; name: string }[]) ?? []).map(p => ({ memberId: p.memberId, displayName: p.name, paid: p.amount })),
         payments: payments.map(p => ({ paymentId: p.id, from: p.fromName, fromMemberId: p.fromMemberId, to: p.toName, amount: p.amount, isPaid: p.isPaid })),
         payeeNote: row?.payeeNote ?? null,
       })
@@ -342,11 +351,12 @@ export function createWarimeshiServer(actor: Actor) {
 
     server.registerTool("preview_settlement", {
       title: "精算のプレビュー",
-      description: "Calculate a settlement without saving: each member's amount, the total, and any conflict with payments already marked paid. Returns confirmCode when the caller is the organizer; pass the same input and confirmCode to confirm_settlement after the user agrees.",
+      description: "Calculate a settlement without saving: each member's amount, the total, who sends how much to whom (transfers), and any conflict with payments already marked paid. One person paid the restaurant: pass payerMemberId. Several people paid: pass payers with each amount. Returns confirmCode when the caller is the organizer; pass the same input and confirmCode to confirm_settlement after the user agrees.",
       inputSchema: settlementInput,
       annotations: { ...RO, title: "精算のプレビュー" },
     }, async (args) => run("preview_settlement", args.billId, async () => {
-      const body = { tableId: args.billId, payerId: args.payerMemberId, splitMode: args.splitMode, memberWeights: Object.fromEntries(args.weights.map(w => [w.memberId, w.weight])), exemptMemberId: args.exemptMemberId ?? null, funAdjustment: { type: "none" as const } }
+      const body = settlementBody(args)
+      if (!body) return fail(PAYER_INPUT_ERROR, "invalid")
       const r = await read(await settleTable(actor.userId, body, { dryRun: true }))
       if (!r.ok) return serviceFail(r)
       const row = await tableRow(args.billId)
@@ -357,6 +367,8 @@ export function createWarimeshiServer(actor: Actor) {
       return ok({
         billId: args.billId, payer: r.data.payerName, splitMode: r.data.splitMode, totalAmount: r.data.totalAmount, bill: billView(r.data.bill as ReturnType<typeof calculateBill>),
         members: members.map(m => ({ memberId: m.id, displayName: m.displayName, amount: amounts[m.id] })),
+        payers: ((r.data.payers as { memberId: string; amount: number }[]) ?? []).map(p => ({ memberId: p.memberId, displayName: members.find(m => m.id === p.memberId)?.displayName ?? null, paid: p.amount })),
+        transfers: ((r.data.transfers as { from: string; to: string; amount: number }[]) ?? []).map(t => ({ from: members.find(m => m.id === t.from)?.displayName ?? null, to: members.find(m => m.id === t.to)?.displayName ?? null, amount: t.amount })),
         paidConflicts: conflicts,
         confirmCode: canConfirm ? issueConfirmCode({ kind: "settlement", grantId: actor.grantId, tableId: args.billId, input: args, state: String(r.data.snapshot) }) : null,
         note: canConfirm ? "内容を利用者に見せ、了承を得てから confirm_settlement を呼んでください。" : row.ownerUserId !== actor.userId ? "精算の確定は幹事だけができます。" : conflicts.length ? "支払い済みの記録と金額が変わるため確定できません。アプリで該当の支払いを未払いに戻してください。" : "精算を確定する権限がありません。",
@@ -745,7 +757,8 @@ export function createWarimeshiServer(actor: Actor) {
       inputSchema: settlementInput.extend({ confirmCode: z.string().min(10).max(100) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false, title: "精算を確定" },
     }, async ({ confirmCode, ...args }) => run("confirm_settlement", args.billId, async () => {
-      const body = { tableId: args.billId, payerId: args.payerMemberId, splitMode: args.splitMode, memberWeights: Object.fromEntries(args.weights.map(w => [w.memberId, w.weight])), exemptMemberId: args.exemptMemberId ?? null, funAdjustment: { type: "none" as const } }
+      const body = settlementBody(args)
+      if (!body) return fail(PAYER_INPUT_ERROR, "invalid")
       const preview = await read(await settleTable(actor.userId, body, { dryRun: true }))
       if (!preview.ok) return serviceFail(preview)
       const check = checkConfirmCode(confirmCode, { kind: "settlement", grantId: actor.grantId, tableId: args.billId, input: args, state: String(preview.data.snapshot) })

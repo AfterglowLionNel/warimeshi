@@ -45,6 +45,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -326,6 +327,9 @@ export function TableDetailClient({
 
   // Settlement state
   const [payerId, setPayerId] = useState<string>(currentMembership.id)
+  // 店に払った人が複数いるとき: 参加者ごとの払った額（入力中の文字列）
+  const [multiPayer, setMultiPayer] = useState(false)
+  const [paidAmounts, setPaidAmounts] = useState<Record<string, string>>({})
   const [splitMode, setSplitMode] = useState<"equal" | "weighted">("equal")
   const [memberWeights, setMemberWeights] = useState<Record<string, "more" | "normal" | "less">>({})
   const [exemptMemberId, setExemptMemberId] = useState<string | null>(null)
@@ -383,6 +387,10 @@ export function TableDetailClient({
           if (!active) return
           if (json.settings) {
             if (json.settings.payerId) setPayerId(json.settings.payerId)
+            if (Array.isArray(json.settings.payers) && json.settings.payers.length > 1) {
+              setMultiPayer(true)
+              setPaidAmounts(Object.fromEntries(json.settings.payers.map((p: { memberId: string; amount: number }) => [p.memberId, String(p.amount)])))
+            }
             if (json.settings.splitMode) setSplitMode(json.settings.splitMode as "equal" | "weighted")
             if (json.settings.memberWeights) setMemberWeights(json.settings.memberWeights)
             setExemptMemberId(typeof json.settings.exemptMemberId === "string" ? json.settings.exemptMemberId : null)
@@ -962,13 +970,23 @@ export function TableDetailClient({
   }
 
   const [isCalculating, setIsCalculating] = useState(false)
+  // 複数人で払ったときの入力。会計の合計と同じになったら確定できる。
+  const paidEntries = members.map((m) => ({ memberId: m.id, amount: /^\d+$/.test(paidAmounts[m.id] ?? "") ? Number(paidAmounts[m.id]) : 0 })).filter((p) => p.amount > 0)
+  const paidTotal = paidEntries.reduce((sum, p) => sum + p.amount, 0)
+  const paidRemaining = totals.totalAmount - paidTotal
   const calculatePayments = async () => {
     if (!settingsLoaded || isCalculating) return
+    if (multiPayer && (paidEntries.length === 0 || paidRemaining !== 0)) {
+      toast.error(paidRemaining > 0 ? `店に払った額が、会計の合計より ${paidRemaining.toLocaleString()}円 少なくなっています` : `店に払った額が、会計の合計より ${(-paidRemaining).toLocaleString()}円 多くなっています`)
+      return
+    }
+    // いちばん多く払った人を、まとめ役として送る。
+    const mainPayer = multiPayer ? [...paidEntries].sort((a, b) => b.amount - a.amount)[0].memberId : payerId
     setIsCalculating(true)
     try {
       const res = await fetch("/api/payments", {
         method: "POST", headers: { "Content-Type": "application/json", ...getApiHeaders() },
-        body: JSON.stringify({ tableId: table.id, payerId, splitMode, memberWeights, exemptMemberId, funAdjustment }),
+        body: JSON.stringify({ tableId: table.id, payerId: mainPayer, splitMode, memberWeights, exemptMemberId, funAdjustment, ...(multiPayer ? { payers: paidEntries } : {}) }),
         signal: AbortSignal.timeout(15000),
       })
       if (!res.ok) throw new Error((await res.json()).error || "会計を更新できませんでした")
@@ -1526,7 +1544,7 @@ export function TableDetailClient({
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label className="text-base font-semibold">会計する人（レジで払う人）</Label>
-              <Select value={payerId} onValueChange={setPayerId}>
+              <Select value={payerId} onValueChange={setPayerId} disabled={multiPayer}>
                 <SelectTrigger className="h-11 text-base">
                   <SelectValue />
                 </SelectTrigger>
@@ -1538,6 +1556,40 @@ export function TableDetailClient({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+                何人かで分けて払った
+                <Switch checked={multiPayer} onCheckedChange={(value) => { setMultiPayer(value); if (value && !Object.values(paidAmounts).some(Boolean)) setPaidAmounts({ [payerId]: String(totals.totalAmount) }) }} />
+              </label>
+              {multiPayer && (
+                <div className="space-y-2 rounded-lg border p-3">
+                  <p className="text-xs text-muted-foreground">店に払った人と、それぞれが払った額を入れてください。払っていない人は空のままにします。</p>
+                  {members.map((m) => (
+                    <div key={m.id} className="flex items-center gap-2">
+                      <Label htmlFor={`paid-${m.id}`} className="min-w-0 flex-1 truncate text-sm">{m.display_name}</Label>
+                      <Input
+                        id={`paid-${m.id}`}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        autoComplete="off"
+                        placeholder="0"
+                        value={paidAmounts[m.id] ?? ""}
+                        onChange={(e) => setPaidAmounts((prev) => ({ ...prev, [m.id]: e.target.value.replace(/[^\d]/g, "") }))}
+                        className="h-11 w-32 text-right text-base"
+                      />
+                      <span className="text-sm text-muted-foreground">円</span>
+                    </div>
+                  ))}
+                  <p role="status" className={`text-sm ${paidRemaining === 0 ? "text-muted-foreground" : "text-destructive"}`}>
+                    入力の合計 {formatCurrency(paidTotal)} / 会計の合計 {formatCurrency(totals.totalAmount)}
+                    {paidRemaining > 0 && `（あと ${formatCurrency(paidRemaining)}）`}
+                    {paidRemaining < 0 && `（${formatCurrency(-paidRemaining)} 多い）`}
+                  </p>
+                </div>
+              )}
             </div>
 
             {isTableOwner && !table.is_archived && (

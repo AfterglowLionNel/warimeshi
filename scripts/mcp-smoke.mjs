@@ -262,6 +262,22 @@ try {
   const wrongBill = await tool(access, "mark_paid", { billId: created.data.billId === billId ? "00000000-0000-4000-8000-000000000000" : billId, paymentId: firstPayment?.paymentId, paid: true })
   const unpaid = await tool(access, "mark_paid", { billId, paymentId: firstPayment?.paymentId, paid: false })
   check("mark_paid: marks and unmarks a payment of this bill only", gs2.data?.status === "confirmed" && gs2.data?.payeeNote === "PayPay: mcp-smoke" && paid.data?.isPaid === true && paid.data?.amount === firstPayment.amount && wrongBill.isError && unpaid.data?.isPaid === false, { paid: paid.data })
+  // 複数人で店に払った場合の精算（二次会の会計で確かめる）
+  const partyMembers = (await tool(access, "get_bill", { billId: afterPartyId })).data.members
+  const pSelf = partyMembers.find(m => m.isSelf), pOthers = partyMembers.filter(m => !m.isSelf)
+  const partyOrders = [{ itemName: "コース", unitPrice: 9000, quantity: 1 }]
+  const partyPrep = await tool(access, "prepare_orders", { billId: afterPartyId, orders: partyOrders })
+  await tool(access, "commit_orders", { billId: afterPartyId, orders: partyOrders, confirmCode: partyPrep.data?.confirmCode })
+  const twoPayers = { billId: afterPartyId, payers: [{ memberId: pSelf.memberId, amount: 7000 }, { memberId: pOthers[0].memberId, amount: 2000 }], splitMode: "equal", weights: [], exemptMemberId: null }
+  const multiPreview = await tool(access, "preview_settlement", twoPayers)
+  const bothGiven = await tool(access, "preview_settlement", { ...twoPayers, payerMemberId: pSelf.memberId })
+  const wrongSum = await tool(access, "preview_settlement", { ...twoPayers, payers: [{ memberId: pSelf.memberId, amount: 7000 }, { memberId: pOthers[0].memberId, amount: 1000 }] })
+  const transferSum = (multiPreview.data?.transfers ?? []).reduce((n, t) => n + t.amount, 0)
+  check("preview_settlement: several payers net out into transfers", multiPreview.data?.payers?.length === 2 && multiPreview.data.members.every(m => m.amount === 3000) && transferSum === 4000 && multiPreview.data.transfers.length === 2 && bothGiven.isError && wrongSum.isError, { transfers: multiPreview.data?.transfers })
+  const multiConfirm = await tool(access, "confirm_settlement", { ...twoPayers, confirmCode: multiPreview.data?.confirmCode })
+  const multiSettlement = await tool(access, "get_settlement", { billId: afterPartyId })
+  check("confirm_settlement: several payers are saved with their transfers", !multiConfirm.isError && multiSettlement.data?.payers?.length === 2 && multiSettlement.data.payments.length === 2 && multiSettlement.data.payments.every(p => p.to), { payments: multiSettlement.data?.payments })
+
   const extra = await tool(access, "add_members", { billId, displayNames: ["来ない人"] })
   const removed = await tool(access, "remove_member", { billId, memberId: extra.data.members[0].memberId })
   const keepsOrders = await tool(access, "remove_member", { billId, memberId: tanaka.memberId })

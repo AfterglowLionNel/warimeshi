@@ -57,6 +57,13 @@
       "when": 1795756594490,
       "tag": "0007_menu_category_record",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795759889798,
+      "tag": "0008_payments_from_to_unique",
+      "breakpoints": true
     }
   ]
 }

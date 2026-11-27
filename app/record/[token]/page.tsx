@@ -37,6 +37,8 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
   const priceNote = [bill.taxMode === "excluded" ? "税抜" : null, bill.coverCount > 0 ? "お通しは別" : null].filter(Boolean).join("・")
   const members = [...record.members].sort((a, b) => Number(b.isPayer) - Number(a.isPayer))
   const payee = payeeNoteParts(record.payeeNote)
+  const multiPayer = record.payers.length > 1
+  const paidAmount = new Map(record.payers.map(p => [p.name, p.amount]))
 
   return (
     <main className="min-h-screen bg-background pb-8">
@@ -77,14 +79,29 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
                     <div className="min-w-0 flex-1">
                       <div className="break-words text-[14.5px] font-medium">{member.name}</div>
                       <div className="wm-meta mt-0.5">
-                        {member.isPayer ? "会計した人（受け取る人）" : member.amount === 0 ? "支払いなし" : member.paid ? "支払い済み" : "まだ払っていません"}
+                        {multiPayer
+                          ? [member.isPayer ? `店に払った額 ${yen(paidAmount.get(member.name) ?? 0)}` : null, member.paid === null ? null : member.paid ? "送金済み" : "まだ送っていません"].filter(Boolean).join(" · ") || "送金なし"
+                          : member.isPayer ? "会計した人（受け取る人）" : member.amount === 0 ? "支払いなし" : member.paid ? "支払い済み" : "まだ払っていません"}
                       </div>
                     </div>
                     <span className="wm-num text-[16px] font-bold">{yen(member.amount ?? 0)}</span>
                   </li>
                 ))}
               </ul>
-              {record.payerName && <p className="text-[13px] text-[var(--wm-ink-2)]">{record.payerName} さんに、それぞれの金額を送ります。</p>}
+              {!multiPayer && record.payerName && <p className="text-[13px] text-[var(--wm-ink-2)]">{record.payerName} さんに、それぞれの金額を送ります。</p>}
+              {multiPayer && (
+                <div className="space-y-1.5">
+                  <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">送金</h3>
+                  <ul className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
+                    {record.transfers.map((transfer, index) => (
+                      <li key={index} className={`flex items-center gap-3 px-3.5 py-2.5 ${index ? "border-t border-[var(--wm-line)]" : ""}`}>
+                        <span className="min-w-0 flex-1 break-words text-[14px]">{transfer.from} → {transfer.to}<span className="ml-1.5 text-[12px] text-[var(--wm-ink-3)]">{transfer.isPaid ? "済み" : "まだ"}</span></span>
+                        <span className="wm-num shrink-0 text-[14px] font-medium">{yen(transfer.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {payee.length > 0 && (
                 <div className="rounded-[12px] border border-[var(--wm-line)] bg-card px-3.5 py-3">
                   <div className="text-[12px] font-semibold text-[var(--wm-ink-3)]">受け取り先</div>

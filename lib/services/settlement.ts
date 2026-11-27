@@ -8,6 +8,7 @@ import { tableWrite } from "@/lib/db/table-write"
 import { MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
 import { calculateBill, splitBill, type Bill } from "@/lib/utils/billing"
 import { matchesSettlementSnapshot, settlementSnapshot } from "@/lib/utils/settlement-snapshot"
+import { netTransfers } from "@/lib/utils/settlement-transfers"
 import { canManageMember } from "@/lib/auth/table-policy"
 
 // Web の精算 API と MCP の精算ツールが同じ計算と保存を使うための処理。
@@ -41,7 +42,12 @@ export const settleBodySchema = z.object({
   memberWeights: z.record(z.string().uuid(), z.enum(["less", "normal", "more"])).default({}),
   exemptMemberId: z.string().uuid().nullable().optional(),
   funAdjustment: z.object({ type: z.enum(FUN_ADJUSTMENT_TYPES), targetMemberId: z.string().uuid().optional(), amount: z.number().int().min(1).max(10000).optional() }).default({ type: "none" }),
+  // 店に払った人が複数いるときの、それぞれが払った額。合計は会計の総額と一致させる。
+  // 省いたときは、payerId の1人が全額を払ったものとして扱う。
+  payers: z.array(z.object({ memberId: z.string().uuid(), amount: z.number().int().min(0).max(MAX_PAYMENT_AMOUNT) }).strict()).min(1).max(100).optional(),
 }).strict()
+
+export type SettlementPayer = { memberId: string; amount: number }
 
 export type SettleBody = z.infer<typeof settleBodySchema>
 
@@ -199,11 +205,17 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
       return NextResponse.json({ error: "注文がありません" }, { status: 400 })
     }
 
-    // Verify payer is a member
-    const payer = members.find((m) => m.id === payerId)
-    if (!payer) {
+    // 払った人（複数のこともある）。額の大きい順に並べ、いちばん多く払った人を payerId として残す。
+    const paidBy: SettlementPayer[] = (body.payers?.length ? body.payers : [{ memberId: payerId, amount: totalAmount }]).filter((p, _, all) => p.amount > 0 || all.length === 1)
+    if (new Set(paidBy.map(p => p.memberId)).size !== paidBy.length || paidBy.some(p => !members.some(m => m.id === p.memberId))) {
       return NextResponse.json({ error: "会計者がメンバーに存在しません" }, { status: 400 })
     }
+    if (paidBy.reduce((sum, p) => sum + p.amount, 0) !== totalAmount) {
+      return NextResponse.json({ error: `払った額の合計が、会計の合計（${totalAmount.toLocaleString("ja-JP")}円）と一致しません。`, code: "payers_total_mismatch" }, { status: 400 })
+    }
+    const payers = [...paidBy].sort((a, b) => b.amount - a.amount || members.findIndex(m => m.id === a.memberId) - members.findIndex(m => m.id === b.memberId))
+    const mainPayerId = payers[0].memberId
+    const payer = members.find((m) => m.id === mainPayerId)!
 
     const memberIds = members.map((m) => m.id)
     if (Object.keys(memberWeights).some(id => !memberIds.includes(id)) || (body.exemptMemberId && !memberIds.includes(body.exemptMemberId)) || (funAdjustment.type !== "none" && (!funAdjustment.targetMemberId || !memberIds.includes(funAdjustment.targetMemberId) || funAdjustment.targetMemberId === body.exemptMemberId))) {
@@ -217,9 +229,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     if (options.expectedSnapshot !== undefined && options.expectedSnapshot !== snapshot) {
       return NextResponse.json({ error: "注文・参加者・税の設定がプレビューのあとに変わりました。もう一度プレビューしてください。", code: "stale_preview" }, { status: 409 })
     }
-    const settings = { payerId, splitMode, memberWeights, exemptMemberId, funAdjustment: effectiveFunAdjustment, totalAmount, snapshot, bill, memberAmounts: {} as Record<string, number> }
-
-    const otherMembers = members.filter((m) => m.id !== payerId)
+    const settings = { payerId: mainPayerId, payers, splitMode, memberWeights, exemptMemberId, funAdjustment: effectiveFunAdjustment, totalAmount, snapshot, bill, memberAmounts: {} as Record<string, number> }
 
     // Calculate amounts per member
     const memberAmounts: Record<string, number> = {}
@@ -235,30 +245,23 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     }
     settings.memberAmounts = memberAmounts
 
-    const paymentValues = otherMembers
-      .filter((m) => (memberAmounts[m.id] || 0) > 0)
-      .map((m) => ({
-        tableId,
-        fromMemberId: m.id,
-        toMemberId: payerId,
-        amount: memberAmounts[m.id],
-        splitMode,
-      }))
+    // 各自の差額（負担額 − 払った額）から送金を決める。払った人が1人なら、全員がその人へ自分の負担額を送る。
+    const transfers = netTransfers(memberIds, memberAmounts, Object.fromEntries(payers.map(p => [p.memberId, p.amount])))
+    const paymentValues = transfers.map((t) => ({ tableId, fromMemberId: t.from, toMemberId: t.to, amount: t.amount, splitMode }))
 
+    // 払う人と受け取る人の組ごとに1行。
+    const pairKey = (p: { fromMemberId: string; toMemberId: string }) => `${p.fromMemberId}|${p.toMemberId}`
     const existing = await db.select().from(payments).where(eq(payments.tableId, tableId)).for("update")
-    if (new Set(existing.map(p => p.fromMemberId)).size !== existing.length) return NextResponse.json({ error: "重複した支払い履歴があります。管理者による照合が必要です。" }, { status: 409 })
-    const byMember = new Map(existing.map(p => [p.fromMemberId, p]))
-    const nextByMember = new Map(paymentValues.map(p => [p.fromMemberId, p]))
-    const paidConflicts = existing.filter(p => p.isPaid && (
-      nextByMember.get(p.fromMemberId)?.amount !== p.amount ||
-      nextByMember.get(p.fromMemberId)?.toMemberId !== p.toMemberId
-    ))
+    if (new Set(existing.map(pairKey)).size !== existing.length) return NextResponse.json({ error: "重複した支払い履歴があります。管理者による照合が必要です。" }, { status: 409 })
+    const byPair = new Map(existing.map(p => [pairKey(p), p]))
+    const nextByPair = new Map(paymentValues.map(p => [pairKey(p), p]))
+    const paidConflicts = existing.filter(p => p.isPaid && nextByPair.get(pairKey(p))?.amount !== p.amount)
     if (options.dryRun) {
       return NextResponse.json({
-        preview: true, memberAmounts, totalAmount, bill, memberCount: members.length, payerId, payerName: payer.displayName, splitMode,
+        preview: true, memberAmounts, totalAmount, bill, memberCount: members.length, payerId: mainPayerId, payerName: payer.displayName, payers, transfers, splitMode,
         exemptMemberId, snapshot,
         members: members.map(m => ({ id: m.id, displayName: m.displayName })),
-        paidConflicts: paidConflicts.map(p => ({ fromMemberId: p.fromMemberId, paidAmount: p.amount, nextAmount: nextByMember.get(p.fromMemberId)?.amount ?? 0 })),
+        paidConflicts: paidConflicts.map(p => ({ fromMemberId: p.fromMemberId, toMemberId: p.toMemberId, paidAmount: p.amount, nextAmount: nextByPair.get(pairKey(p))?.amount ?? 0 })),
       })
     }
     if (paidConflicts.length) {
@@ -266,11 +269,11 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     }
     // Preserve record IDs and paid timestamps for unchanged obligations.
     for (const old of existing) {
-      if (!nextByMember.has(old.fromMemberId)) await db.delete(payments).where(eq(payments.id, old.id))
+      if (!nextByPair.has(pairKey(old))) await db.delete(payments).where(eq(payments.id, old.id))
     }
     const inserted: (typeof payments.$inferSelect)[] = []
     for (const value of paymentValues) {
-      const old = byMember.get(value.fromMemberId)
+      const old = byPair.get(pairKey(value))
       const [saved] = old
         ? await db.update(payments).set(value).where(eq(payments.id, old.id)).returning()
         : await db.insert(payments).values(value).returning()
@@ -284,8 +287,9 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
       totalAmount,
       bill,
       memberCount: members.length,
-      payerId,
+      payerId: mainPayerId,
       payerName: payer.displayName,
+      payers,
       splitMode,
       settings,
     })
@@ -317,6 +321,7 @@ export async function getSettlement(userId: string, tableId: string) {
 
   const settings = (tableRow?.settlementSettings as {
     payerId?: string
+    payers?: SettlementPayer[]
     splitMode?: string
     memberWeights?: Record<string, string>
     exemptMemberId?: string | null
@@ -359,8 +364,8 @@ export async function getSettlement(userId: string, tableId: string) {
   const currentBill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), tableRow?.billingSettings)
   const totalAmount = settings.totalAmount ?? currentBill.totalAmount
 
-  // Determine payer
-  const payerMemberId = paymentsData.length > 0 ? paymentsData[0].toMemberId : (settings.payerId || null)
+  // Determine payer（複数人で払った会計では、いちばん多く払った人）
+  const payerMemberId = settings.payers?.length ? settings.payerId ?? settings.payers[0].memberId : paymentsData.length > 0 ? paymentsData[0].toMemberId : (settings.payerId || null)
   const payerName = payerMemberId ? (nameMap[payerMemberId] ?? "不明") : null
 
   // Determine split mode
@@ -368,15 +373,19 @@ export async function getSettlement(userId: string, tableId: string) {
     ? paymentsData[0].splitMode || "equal"
     : (settings.splitMode || "equal")
 
-  // Reconstruct memberAmounts from payment records
+  // 各自の負担額。複数人で払った会計では、支払い行の額は「送金額」で負担額とは違うので、保存した負担額だけを使う。
   const memberAmounts: Record<string, number> = { ...settings.memberAmounts }
-  for (const p of paymentsData) {
-    memberAmounts[p.fromMemberId] = p.amount
+  if (!settings.payers || settings.payers.length <= 1) {
+    for (const p of paymentsData) {
+      memberAmounts[p.fromMemberId] = p.amount
+    }
+    if (payerMemberId) {
+      const othersTotal = paymentsData.reduce((s, p) => s + p.amount, 0)
+      memberAmounts[payerMemberId] = settings.memberAmounts?.[payerMemberId] ?? Math.max(0, totalAmount - othersTotal)
+    }
   }
-  if (payerMemberId) {
-    const othersTotal = paymentsData.reduce((s, p) => s + p.amount, 0)
-    memberAmounts[payerMemberId] = settings.memberAmounts?.[payerMemberId] ?? Math.max(0, totalAmount - othersTotal)
-  }
+  const payers = (settings.payers?.length ? settings.payers : payerMemberId ? [{ memberId: payerMemberId, amount: totalAmount }] : [])
+    .map(p => ({ ...p, name: nameMap[p.memberId] ?? "不明" }))
 
   const enriched = paymentsData.map((p) => ({
     ...p,
@@ -393,6 +402,7 @@ export async function getSettlement(userId: string, tableId: string) {
     memberCount: memberNames.length,
     payerId: payerMemberId,
     payerName,
+    payers,
     splitMode: recordSplitMode,
     settings,
   })

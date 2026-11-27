@@ -19,6 +19,8 @@ export type BillRecord = {
   // none: まだ精算していない / confirmed: 精算済み / stale: 精算のあとに注文や参加者が変わった
   settlement: "none" | "confirmed" | "stale"
   payerName: string | null
+  // 店に払った人と、それぞれが払った額。1人のときは1件。
+  payers: { name: string; amount: number }[]
   payeeNote: string | null
   adjustments: string[]
   members: {
@@ -36,6 +38,7 @@ export type BillRecord = {
 
 type Settings = {
   payerId?: string
+  payers?: { memberId: string; amount: number }[]
   exemptMemberId?: string | null
   funAdjustment?: FunAdjustment
   bill?: Bill
@@ -82,7 +85,9 @@ export async function getRecordByToken(token: string): Promise<BillRecord | null
 
   const settings = (table.settlementSettings as Settings | null) ?? {}
   const names = new Map(members.map(m => [m.id, m.displayName]))
-  const payerId = paymentRows[0]?.toMemberId ?? settings.payerId ?? null
+  const payerId = settings.payers?.length ? settings.payerId ?? settings.payers[0].memberId : paymentRows[0]?.toMemberId ?? settings.payerId ?? null
+  const paidBy = settings.payers?.length ? settings.payers : payerId ? [{ memberId: payerId, amount: settings.memberAmounts ? Object.values(settings.memberAmounts).reduce((sum, v) => sum + v, 0) : 0 }] : []
+  const payerIds = new Set(paidBy.map(p => p.memberId))
   const settled = !!payerId && !!settings.memberAmounts
   // 照合の要約は項目の並びまで含めて作るので、精算と同じ4項目だけを渡す。
   const fresh = settled && matchesSettlementSnapshot(settings.snapshot, members, activeOrders.map(o => ({ id: o.id, memberId: o.memberId, lineTotal: o.lineTotal, updatedAt: o.updatedAt })), table.billingSettings)
@@ -90,7 +95,9 @@ export async function getRecordByToken(token: string): Promise<BillRecord | null
   const currentBill = calculateBill(activeOrders.reduce((sum, o) => sum + o.lineTotal, 0), table.billingSettings)
   const groupSize = new Map<string, number>()
   for (const o of activeOrders) if (o.sharedGroupId) groupSize.set(o.sharedGroupId, (groupSize.get(o.sharedGroupId) ?? 0) + 1)
-  const paidBy = new Map(paymentRows.map(p => [p.fromMemberId, p.isPaid]))
+  // 払う側の人は、自分の送金がすべて済んでいれば「支払い済み」。
+  const paidState = new Map<string, boolean>()
+  for (const p of paymentRows) paidState.set(p.fromMemberId, (paidState.get(p.fromMemberId) ?? true) && p.isPaid)
 
   return {
     name: table.name,
@@ -99,15 +106,16 @@ export async function getRecordByToken(token: string): Promise<BillRecord | null
     bill: settlement === "confirmed" && settings.bill ? settings.bill : currentBill,
     settlement,
     payerName: settled && payerId ? names.get(payerId) ?? null : null,
+    payers: settled ? paidBy.filter(p => names.has(p.memberId)).map(p => ({ name: names.get(p.memberId)!, amount: p.amount })) : [],
     payeeNote: table.payeeNote,
     adjustments: settled ? adjustmentTexts(settings, names) : [],
     members: members.map(m => {
       const own = activeOrders.filter(o => o.memberId === m.id)
       return {
         name: m.displayName,
-        isPayer: settled && m.id === payerId,
+        isPayer: settled && payerIds.has(m.id),
         amount: settled ? settings.memberAmounts?.[m.id] ?? 0 : null,
-        paid: settled && m.id !== payerId && paidBy.has(m.id) ? paidBy.get(m.id)! : null,
+        paid: settled && paidState.has(m.id) ? paidState.get(m.id)! : null,
         orderSubtotal: own.reduce((sum, o) => sum + o.lineTotal, 0),
         orders: mergeSameItems(own.map(o => ({ itemName: o.itemName, unitPrice: o.unitPrice, quantity: o.quantity, amount: o.lineTotal, sharedWith: o.sharedGroupId ? groupSize.get(o.sharedGroupId) ?? null : null }))),
       }

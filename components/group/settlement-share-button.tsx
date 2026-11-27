@@ -34,6 +34,8 @@ interface SettlementShareButtonProps {
   // 記録ページのリンク（共有中のときだけ）。幹事は onRecordChange で始める・止める。
   recordUrl?: string | null
   onRecordChange?: (enabled: boolean) => Promise<void>
+  // 店に払った人が複数いるときだけ渡す。
+  payers?: { name: string; amount: number }[]
 }
 
 function safeFileName(value: string) {
@@ -58,6 +60,7 @@ export function SettlementShareButton({
   payeeNote = null,
   recordUrl = null,
   onRecordChange,
+  payers,
 }: SettlementShareButtonProps) {
   const [recordBusy, setRecordBusy] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
@@ -78,9 +81,10 @@ export function SettlementShareButton({
     breakdowns,
     payeeNote,
     recordUrl,
+    payers,
   })
   // LINE には短い文面を送る。内訳は記録ページのリンクで見てもらう。
-  const summary = formatSettlementSummary(tableName, { totalAmount, eventDate, payerName, adjustmentSummary, memberSummaries, payeeNote, recordUrl })
+  const summary = formatSettlementSummary(tableName, { totalAmount, eventDate, payerName, adjustmentSummary, memberSummaries, payeeNote, recordUrl, payers, entries })
   const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(summary)}`
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function"
   const payee = payeeNoteParts(payeeNote)

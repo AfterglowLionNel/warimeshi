@@ -49,7 +49,7 @@ beforeAll(async () => {
   await pg.exec("BEGIN;\n" + await readFile("lib/db/migrations/0004_menu_billing.sql", "utf8") + "\nCOMMIT;")
   await pg.exec("BEGIN;\n" + await readFile("lib/db/migrations/0005_money_checks.sql", "utf8") + "\nCOMMIT;")
   // 以降のマイグレーションは列と表の追加だけ。現在のスキーマで読み書きできるように当てる。
-  for (const migration of ["0006_mcp_oauth", "0007_menu_category_record"]) {
+  for (const migration of ["0006_mcp_oauth", "0007_menu_category_record", "0008_payments_from_to_unique"]) {
     await pg.exec("BEGIN;\n" + await readFile(`lib/db/migrations/${migration}.sql`, "utf8") + "\nCOMMIT;")
   }
   database = drizzle(pg, { schema }); state.db = database

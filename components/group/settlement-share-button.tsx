@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Share2, Copy, Check, Download } from "lucide-react"
 import { toast } from "sonner"
 import {
+  breakdownHeading,
   formatEventDate,
   formatSettlement,
   type SettlementBreakdownMember,
@@ -327,7 +328,7 @@ export function SettlementShareButton({
 
               {breakdowns.length > 0 && (
                 <div style={{ marginTop: 18, border: "1px solid #E7E5DF", borderRadius: 14, overflow: "hidden" }}>
-                  <div style={{ background: "#F2F1EC", padding: "9px 12px", fontSize: 15, fontWeight: 700 }}>食べた内訳</div>
+                  <div style={{ background: "#F2F1EC", padding: "9px 12px", fontSize: 15, fontWeight: 700 }}>{breakdownHeading(bill)}</div>
                   <div style={{ display: "grid", gap: 0 }}>
                     {breakdowns.map((member, memberIndex) => (
                       <div

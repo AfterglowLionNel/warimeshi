@@ -173,6 +173,17 @@ try {
   check("get_share_link: invite url without password", /\/group\/join\/[A-Za-z0-9]{12}$/.test(share.data?.inviteUrl || "") && !("password" in (share.data || {})))
   const taxi = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3200, stops: [{ distanceKm: 1, dropCount: 1 }, { distanceKm: 5, dropCount: 2 }] })
   check("calculate_taxi: drop-off split", taxi.data?.result?.totalFare === 3200, { result: taxi.data?.result })
+  // 3km 地点で1人、7km 地点で2人。出発地からの距離で渡しても、区間の距離で渡しても同じ結果になる。
+  const taxiArgs = { mode: "dropoff", meterFare: 4200, equalSurcharge: 600, splitMethod: "segment" }
+  const fromStart = await tool(access, "calculate_taxi", { ...taxiArgs, stops: [{ distanceFromStartKm: 3, dropCount: 1 }, { distanceFromStartKm: 7, dropCount: 2 }] })
+  const perLeg = await tool(access, "calculate_taxi", { ...taxiArgs, stops: [{ distanceKm: 3, dropCount: 1 }, { distanceKm: 4, dropCount: 2 }] })
+  const amounts = (r) => (r.data?.stops || []).map(s => s.amountPerPerson).join("/")
+  check("calculate_taxi: distance from start equals per-leg distance", amounts(fromStart) === "800/2000" && amounts(perLeg) === "800/2000" && fromStart.data?.stops?.[1]?.distanceFromStartKm === 7, { fromStart: fromStart.data?.stops, perLeg: perLeg.data?.stops })
+  const proportional = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceFromStartKm: 5, dropCount: 1 }, { distanceFromStartKm: 6, dropCount: 1 }, { distanceFromStartKm: 7, dropCount: 1 }] })
+  check("calculate_taxi: proportional to distance by default", proportional.data?.splitMethod === "distance" && amounts(proportional) === "833/1000/1167", { stops: proportional.data?.stops })
+  const mixed = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceKm: 3, distanceFromStartKm: 3, dropCount: 1 }] })
+  const backwards = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceFromStartKm: 7, dropCount: 1 }, { distanceFromStartKm: 3, dropCount: 1 }] })
+  check("calculate_taxi: ambiguous or decreasing distances are rejected", mixed.isError && backwards.isError)
   const urlName = await tool(access, "add_members", { billId, displayNames: ["https://evil.example"] })
   check("inputs with URLs are rejected", urlName.isError || urlName.error)
 

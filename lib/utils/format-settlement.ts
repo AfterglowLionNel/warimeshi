@@ -32,6 +32,12 @@ interface SettlementFormatOptions {
   breakdowns?: SettlementBreakdownMember[]
 }
 
+/** 内訳の小計は注文の金額そのまま。税抜の会計とお通しのある会計では、各自の金額と合わない理由を見出しに書く。 */
+export function breakdownHeading(bill?: import("./billing").Bill | null) {
+  const notes = [bill?.taxMode === "excluded" ? "税抜" : null, bill && bill.coverCount > 0 ? "お通しは別" : null].filter(Boolean)
+  return notes.length ? `食べた内訳（${notes.join("・")}）` : "食べた内訳"
+}
+
 function formatYen(amount: number) {
   return `¥${amount.toLocaleString("ja-JP")}`
 }
@@ -112,7 +118,7 @@ export function formatSettlement(
 
   if (options.breakdowns?.length) {
     lines.push("")
-    lines.push("食べた内訳")
+    lines.push(breakdownHeading(options.bill))
     for (const member of options.breakdowns) {
       lines.push("")
       lines.push(`${member.memberName} 小計 ${formatYen(member.totalAmount)}`)

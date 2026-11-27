@@ -35,15 +35,18 @@ export const taxiCalculationSchema = z.object({
     segmentInputMode: z.enum(["fare", "distance"]).default("fare"),
     segmentMeterFare: decimalText.default(""),
     segmentEqualSurcharge: decimalText.default(""),
+    // 区間別の割り方。segment: 区間ごとに、乗っている人で割る（従来の計算。項目が無い保存済みの記録もこちら）。
+    // distance: 均等に割る加算分を除いた運賃を、各自が乗った距離に比例して分ける。
+    splitMethod: z.enum(["segment", "distance"]).default("segment"),
   }),
 })
 
 export type TaxiCalculation = z.infer<typeof taxiCalculationSchema>
-type SegmentShare = Segment & { riderCount: number; segmentFare: number; perPersonShare: number }
+type SegmentShare = Segment & { riderCount: number; segmentFare: number; perPersonShare: number; distanceFromStart: number }
 export type TaxiResult =
   | { mode: "total"; totalFare: number; perPerson: number; personCount: number; remainder: number }
   | { mode: "same"; totalDistance: number; totalFare: number; perPerson: number; personCount: number; remainder: number; pickupPerPerson: number }
-  | { mode: "segments"; totalDistance: number; totalFare: number; pricePerKm: number; pickupPerPerson: number; equalSurcharge: number; totalPassengers: number; segments: SegmentShare[]; passengers: { id: string; name: string; amount: number; count: number; extraYenCount: number; totalAmount: number }[] }
+  | { mode: "segments"; splitMethod: "segment" | "distance"; totalDistance: number; totalFare: number; pricePerKm: number; pickupPerPerson: number; equalSurcharge: number; totalPassengers: number; segments: SegmentShare[]; passengers: { id: string; name: string; amount: number; count: number; extraYenCount: number; totalAmount: number }[] }
 
 const validYen = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 100_000_000
 
@@ -112,17 +115,26 @@ export function calculateTaxi(value: unknown): TaxiResult | null {
   const pickupPerPersonRaw = equalSurcharge / totalPassengers
   let dropped = 0
   let cumulativePerPerson = 0
-  const weights: number[] = []
+  let distanceFromStart = 0
+  const segmentWeights: number[] = []
+  const riddenKm: number[] = []
   const segmentResults = segments.map(s => {
     const riderCount = totalPassengers - dropped
     const segmentFare = s.distanceKm * pricePerKm
     const perPersonShare = segmentFare / riderCount
     cumulativePerPerson += perPersonShare
-    weights.push(cumulativePerPerson + pickupPerPersonRaw)
+    distanceFromStart += s.distanceKm
+    segmentWeights.push(cumulativePerPerson + pickupPerPersonRaw)
+    riddenKm.push(distanceFromStart)
     dropped += s.dropCount
-    return { ...s, riderCount, segmentFare: Math.round(segmentFare), perPersonShare: Math.round(perPersonShare) }
+    return { ...s, riderCount, segmentFare: Math.round(segmentFare), perPersonShare: Math.round(perPersonShare), distanceFromStart }
   })
+  // distance: 各自の重み = 距離分の運賃 × (自分が乗った距離 ÷ 全員の乗った距離の合計) + 均等に割る加算分。
+  const totalRiddenKm = segments.reduce((n, s, i) => n + riddenKm[i] * s.dropCount, 0)
+  const weights = input.splitMethod === "distance"
+    ? riddenKm.map(km => (totalFare - equalSurcharge) * km / totalRiddenKm + pickupPerPersonRaw)
+    : segmentWeights
   const amounts = allocateTaxiCohorts(totalFare, segments.map((s, i) => ({ count: s.dropCount, weight: weights[i] })))
-  return { mode, totalDistance, totalFare, pricePerKm, equalSurcharge, pickupPerPerson: Math.round(pickupPerPersonRaw), totalPassengers, segments: segmentResults,
+  return { mode, splitMethod: input.splitMethod, totalDistance, totalFare, pricePerKm, equalSurcharge, pickupPerPerson: Math.round(pickupPerPersonRaw), totalPassengers, segments: segmentResults,
     passengers: segments.map((s, i) => ({ id: s.id, name: s.name || `降車 ${i + 1}`, ...amounts[i] })) }
 }

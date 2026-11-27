@@ -2,7 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { eq, asc, and, or } from "drizzle-orm";
+import { eq, asc, and, or, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, tables, tableMembers, orders, payments } from "@/lib/db/schema";
 import { tableWrite } from "@/lib/db/table-write";
@@ -211,11 +211,17 @@ export async function removeMember(userId: string, memberId: string) {
     if ((!caller && table.ownerUserId !== userId) || member.isMaster || member.userId === table.ownerUserId || !canManageMember(userId, table.ownerUserId, member)) {
       return NextResponse.json({ error: "このメンバーを削除する権限がありません" }, { status: 403 });
     }
-    // Cascading member deletion must never erase orders or settlement history.
-    const [order] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.memberId, memberId)).limit(1);
-    const [payment] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.tableId, initial.tableId), or(eq(payments.fromMemberId, memberId), eq(payments.toMemberId, memberId)))).limit(1);
-    if (order || payment) return NextResponse.json({ error: "注文または支払い履歴のある参加者は削除できません。記録を保持しています。" }, { status: 409 });
+    // 参加者を消すと注文と支払いも一緒に消える（外部キーの cascade）。有効な注文と、
+    // 支払い済み・受け取り役の記録は消さない。削除済みの注文と未払いの行だけなら外せる。
+    const [order] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.memberId, memberId), isNull(orders.deletedAt))).limit(1);
+    if (order) return NextResponse.json({ error: "注文が残っている参加者は削除できません。先に注文を別の人へ移すか削除してください。", code: "member_has_orders" }, { status: 409 });
+    const related = await tx.select({ id: payments.id, fromMemberId: payments.fromMemberId, isPaid: payments.isPaid }).from(payments).where(and(eq(payments.tableId, initial.tableId), or(eq(payments.fromMemberId, memberId), eq(payments.toMemberId, memberId)))).for("update");
+    if (related.some(p => p.isPaid || p.fromMemberId !== memberId)) {
+      return NextResponse.json({ error: "支払い済みの記録がある参加者と、受け取り役の参加者は削除できません。記録を保持しています。", code: "member_has_payments" }, { status: 409 });
+    }
+    // 未払いの行は、参加者が変わった時点で古い精算のもの。消したあと、精算は「再計算が必要」と表示される。
+    if (related.length) await tx.delete(payments).where(inArray(payments.id, related.map(p => p.id)));
     await tx.delete(tableMembers).where(eq(tableMembers.id, memberId));
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, settlementReset: related.length > 0 });
   }, userId);
 }

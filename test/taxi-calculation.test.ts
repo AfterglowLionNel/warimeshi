@@ -53,4 +53,36 @@ describe("taxi inputs and persisted calculations", () => {
     if (result?.mode !== "segments") throw new Error("result missing")
     expect(result.passengers[0].totalAmount).toBe(0)
   })
+  const seg = (input: Record<string, unknown>) => {
+    const result = calculateTaxi({ mode: "segments", settings, input })
+    if (result?.mode !== "segments") throw new Error("result missing")
+    return result
+  }
+  it("keeps the per-segment split for records saved without a split method", () => {
+    // 2026-11-27 に報告された例: メーター 4,200円 + 均等 600円、3km で1人、さらに 4km で2人が降りる。
+    const result = seg({ segmentMeterFare: "4200", segmentEqualSurcharge: "600", segments: [{ id: "a", name: "A", distanceKm: 3, dropCount: 1 }, { id: "b", name: "B", distanceKm: 4, dropCount: 2 }] })
+    expect(result.splitMethod).toBe("segment")
+    expect(result.passengers.map(p => p.amount)).toEqual([800, 2000])
+    expect(result.passengers.reduce((n, p) => n + p.totalAmount, 0)).toBe(4800)
+    expect(result.segments.map(s => s.distanceFromStart)).toEqual([3, 7])
+  })
+  it("splits in proportion to each rider's own distance when asked", () => {
+    const segments = [{ id: "a", name: "A", distanceKm: 5, dropCount: 1 }, { id: "b", name: "B", distanceKm: 1, dropCount: 1 }, { id: "c", name: "C", distanceKm: 1, dropCount: 1 }]
+    const old = seg({ segmentMeterFare: "3000", segments })
+    expect(old.passengers.map(p => p.amount)).toEqual([714, 929, 1357])
+    const fair = seg({ segmentMeterFare: "3000", segments, splitMethod: "distance" })
+    expect(fair.splitMethod).toBe("distance")
+    expect(fair.passengers.map(p => p.amount)).toEqual([833, 1000, 1167])
+    expect(fair.passengers.reduce((n, p) => n + p.totalAmount, 0)).toBe(3000)
+  })
+  it("shares the equal surcharge evenly and conserves yen in the distance split", () => {
+    const result = seg({ segmentMeterFare: "4200", segmentEqualSurcharge: "600", splitMethod: "distance", segments: [{ id: "a", name: "A", distanceKm: 3, dropCount: 1 }, { id: "b", name: "B", distanceKm: 4, dropCount: 2 }] })
+    // 距離分 4,200円を 3 : 7 : 7 で分け（741.2 / 1,729.4 / 1,729.4）、均等分 200円ずつを足す。
+    expect(result.passengers.map(p => p.amount)).toEqual([941, 1929])
+    expect(result.passengers.reduce((n, p) => n + p.totalAmount, 0)).toBe(4800)
+    for (const fare of [0, 1, 7, 999, 100_000_000]) {
+      const r = seg({ segmentMeterFare: String(fare), splitMethod: "distance", segments: [{ id: "a", name: "A", distanceKm: 1.3, dropCount: 3 }, { id: "b", name: "B", distanceKm: 2.9, dropCount: 2 }, { id: "c", name: "C", distanceKm: 0.4, dropCount: 1 }] })
+      expect(r.passengers.reduce((n, p) => n + p.totalAmount, 0)).toBe(fare)
+    }
+  })
 })

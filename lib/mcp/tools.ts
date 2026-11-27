@@ -246,24 +246,57 @@ export function createWarimeshiServer(actor: Actor) {
 
     server.registerTool("calculate_taxi", {
       title: "タクシー割り勘の計算",
-      description: "Split a taxi fare. mode=total splits one meter fare evenly. mode=dropoff splits when people get off at different stops: give the final meter fare and the stops in order with distance from the start and how many people get off there.",
+      description: [
+        "Split a taxi fare. mode=total splits one meter fare evenly.",
+        "mode=dropoff splits when people get off at different stops: give the final meter fare and the stops in the order the taxi reaches them, with how many people get off at each.",
+        "For each stop give exactly one distance: distanceKm = km from the PREVIOUS stop (from the pickup point for the first stop), or distanceFromStartKm = km from the pickup point. Do not mix them up: people getting off at the 3 km and 7 km points are distanceKm 3 and 4, or distanceFromStartKm 3 and 7.",
+        "splitMethod=distance (default) shares the fare in proportion to how far each person rode. splitMethod=segment splits each leg among the people still in the car, which charges the last rider much more.",
+        "The result lists each stop with distanceFromStartKm; show it to the user so a wrong distance is noticed.",
+      ].join(" "),
       inputSchema: z.object({
         mode: z.enum(["total", "dropoff"]),
         totalFare: z.number().int().min(1).max(100_000_000).optional().describe("mode=total"),
         personCount: z.number().int().min(1).max(30).optional().describe("mode=total"),
         meterFare: z.number().int().min(1).max(100_000_000).optional().describe("mode=dropoff: final meter fare"),
         equalSurcharge: z.number().int().min(0).max(100_000_000).optional().describe("mode=dropoff: tolls or pickup fee shared equally"),
-        stops: z.array(z.object({ name: z.string().trim().max(50).optional(), distanceKm: z.number().min(0.01).max(10000), dropCount: z.number().int().min(1).max(99) })).min(1).max(30).optional(),
+        splitMethod: z.enum(["distance", "segment"]).default("distance").describe("mode=dropoff: distance = proportional to each rider's own distance (default); segment = per-leg split among remaining riders"),
+        stops: z.array(z.object({
+          name: z.string().trim().max(50).optional(),
+          distanceKm: z.number().min(0.01).max(10000).optional().describe("km from the previous stop (from the pickup point for the first stop)"),
+          distanceFromStartKm: z.number().min(0.01).max(10000).optional().describe("km from the pickup point; must increase from stop to stop"),
+          dropCount: z.number().int().min(1).max(99),
+        })).min(1).max(30).optional(),
       }),
       annotations: { ...RO, title: "タクシー割り勘の計算" },
     }, async (args) => run("calculate_taxi", null, async () => {
       const settings = { baseKm: 1.096, basePrice: 500, perKmPrice: 392, pickupFee: 0 }
-      const value = args.mode === "total"
-        ? { mode: "total", settings, input: { totalAmount: String(args.totalFare ?? ""), totalPersonCount: args.personCount ?? 2 } }
-        : { mode: "segments", settings, input: { segmentInputMode: "fare", segmentMeterFare: String(args.meterFare ?? ""), segmentEqualSurcharge: args.equalSurcharge ? String(args.equalSurcharge) : "", segments: (args.stops ?? []).map((s, i) => ({ id: `s${i + 1}`, name: s.name ?? `${i + 1}か所目`, distanceKm: s.distanceKm, dropCount: s.dropCount })) } }
-      const result = calculateTaxi(value)
-      if (!result) return fail("入力を確認してください。距離は出発地からの順に増えるように、人数は1人以上で指定します。", "invalid")
-      return ok({ result })
+      if (args.mode === "total") {
+        const result = calculateTaxi({ mode: "total", settings, input: { totalAmount: String(args.totalFare ?? ""), totalPersonCount: args.personCount ?? 2 } })
+        if (!result) return fail("入力を確認してください。メーターの金額と人数（1人以上）を指定します。", "invalid")
+        return ok({ result })
+      }
+      // 区間の距離にそろえる。出発地からの距離で渡された降車地は、前の降車地との差にする。
+      const legs: number[] = []
+      let fromStart = 0
+      for (const stop of args.stops ?? []) {
+        if ((stop.distanceKm === undefined) === (stop.distanceFromStartKm === undefined)) {
+          return fail("降車地ごとに、前の降車地からの距離（distanceKm）か出発地からの距離（distanceFromStartKm）のどちらか一方を指定してください。", "invalid")
+        }
+        const leg = stop.distanceKm ?? Math.round((stop.distanceFromStartKm! - fromStart) * 1000) / 1000
+        if (!(leg > 0)) return fail("出発地からの距離は、降りる順に大きくなるように指定してください。", "invalid")
+        legs.push(leg)
+        fromStart = Math.round((fromStart + leg) * 1000) / 1000
+      }
+      const result = calculateTaxi({ mode: "segments", settings, input: {
+        segmentInputMode: "fare", segmentMeterFare: String(args.meterFare ?? ""), segmentEqualSurcharge: args.equalSurcharge ? String(args.equalSurcharge) : "", splitMethod: args.splitMethod,
+        segments: (args.stops ?? []).map((s, i) => ({ id: `s${i + 1}`, name: s.name ?? `${i + 1}か所目`, distanceKm: legs[i], dropCount: s.dropCount })),
+      } })
+      if (!result || result.mode !== "segments") return fail("入力を確認してください。メーターの金額、降車地ごとの距離（0より大きい値）と降りる人数（1人以上）を指定します。", "invalid")
+      const stops = result.segments.map((seg, i) => ({
+        name: seg.name, distanceFromPreviousKm: seg.distanceKm, distanceFromStartKm: Math.round(seg.distanceFromStart * 1000) / 1000, dropCount: seg.dropCount,
+        amountPerPerson: result.passengers[i].amount, peoplePayingOneYenMore: result.passengers[i].extraYenCount, subtotal: result.passengers[i].totalAmount,
+      }))
+      return ok({ splitMethod: result.splitMethod, totalFare: result.totalFare, equalSurcharge: result.equalSurcharge, totalDistanceKm: result.totalDistance, stops, result })
     }))
 
     server.registerTool("preview_settlement", {

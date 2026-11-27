@@ -73,4 +73,12 @@ describe("table billing", () => {
     expect(text).toContain("お通し 2人 × ¥300: ¥600")
     expect(text).toContain("消費税 10％: ¥160")
   })
+  it("says in the breakdown heading when the subtotals exclude tax or the cover charge", () => {
+    const breakdowns = [{ memberName: "太郎", totalAmount: 1000, items: [{ itemName: "ビール", quantity: 2, amount: 1000 }] }]
+    const excluded = calculateBill(1000, { ...DEFAULT_BILLING, taxMode: "excluded", coverCount: 2, coverUnitPrice: 300 })
+    expect(formatSettlement("食事会", 880, [], { bill: excluded, breakdowns })).toContain("食べた内訳（税抜・お通しは別）")
+    expect(formatSettlement("食事会", 880, [], { bill: calculateBill(1000, { ...DEFAULT_BILLING, taxMode: "excluded" }), breakdowns })).toContain("食べた内訳（税抜）")
+    expect(formatSettlement("食事会", 880, [], { bill: calculateBill(1000, { ...DEFAULT_BILLING, coverCount: 1, coverUnitPrice: 300 }), breakdowns })).toContain("食べた内訳（お通しは別）")
+    expect(formatSettlement("食事会", 500, [], { bill: calculateBill(1000, DEFAULT_BILLING), breakdowns }).split("\n")).toContain("食べた内訳")
+  })
 })

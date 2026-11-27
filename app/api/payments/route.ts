@@ -28,7 +28,8 @@ export async function POST(request: Request) {
 
   const parsed = settleBodySchema.safeParse(await readJson(request))
   if (!parsed.success) return NextResponse.json({ error: "分け方の入力が不正です。参加者と金額を確認してください。" }, { status: 400 })
-  return settleTable(userId, parsed.data)
+  // 誰が払うか・誰を0円にするかを決め直せるのは幹事だけ。
+  return settleTable(userId, parsed.data, { ownerOnly: true })
 }
 
 export async function GET(request: Request) {

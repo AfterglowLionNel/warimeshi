@@ -137,7 +137,7 @@ function applyFunAdjustment(
 export type SettleOptions = {
   // true なら保存せず、保存したときと同じ計算結果と支払済みとの食い違いだけを返す。
   dryRun?: boolean
-  // 幹事だけに確定を許す（MCP 経由で使う）。Web の挙動は変えない。
+  // 幹事だけに確定を許す（Web と MCP の両方で使う）。幹事のアカウントが消えた会計は、参加者が確定できる。
   ownerOnly?: boolean
   // MCP の確認コード用。計算時点の会計の状態が一致するときだけ保存する。
   expectedSnapshot?: string
@@ -166,7 +166,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     if (!member) {
       return NextResponse.json({ error: "Not a member" }, { status: 403 })
     }
-    if (options.ownerOnly && lockedTable.ownerUserId !== userId) {
+    if (options.ownerOnly && lockedTable.ownerUserId && lockedTable.ownerUserId !== userId) {
       return NextResponse.json({ error: "精算の確定は幹事だけができます", code: "owner_only" }, { status: 403 })
     }
 

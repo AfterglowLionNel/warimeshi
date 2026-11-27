@@ -5,6 +5,8 @@ import { billingSettings, calculateBill } from "@/lib/utils/billing"
 import { BillBreakdown } from "./bill-breakdown"
 import { BillingEditor } from "./billing-editor"
 import { MenuWorkspace } from "./menu-workspace"
+import { AddOrderDialog } from "./detail/add-order-dialog"
+import { TotalCard } from "./detail/total-card"
 import { sharedOrderSource } from "@/lib/utils/shared-order"
 
 import { useRouter } from "next/navigation"
@@ -151,17 +153,6 @@ type ApiListResponse<T> = {
   data?: T[]
 }
 
-type OrderInsert = {
-  table_id: string
-  member_id: string
-  member_ids?: string[]
-  item_name: string | null
-  unit_price: number
-  quantity: number
-  line_total: number
-  billing_version?: number
-}
-
 type FunAdjustmentType =
   | "none"
   | "remainder_roulette"
@@ -263,6 +254,8 @@ export function TableDetailClient({
 }: TableDetailClientProps) {
   const router = useRouter()
   const isTableOwner = table.owner_user_id === currentUser.id
+  // 精算の確定は幹事だけ。幹事のアカウントが消えた会計では、参加者が確定できる。
+  const canSettle = isTableOwner || !table.owner_user_id
 
   const [members, setMembers] = useState(initialMembers)
   const [orders, setOrders] = useState(initialOrders)
@@ -274,12 +267,6 @@ export function TableDetailClient({
   const [inviteOpen, setInviteOpen] = useState(false)
   const [addOrderOpen, setAddOrderOpen] = useState(false)
   const [showAllOrders, setShowAllOrders] = useState(false)
-
-  const [selectedMembers, setSelectedMembers] = useState<string[]>([currentMembership.id])
-  const [itemName, setItemName] = useState("")
-  const [unitPrice, setUnitPrice] = useState("")
-  const [quantity, setQuantity] = useState("1")
-  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [filterMember, setFilterMember] = useState<string>("__all__")
   const [searchQuery, setSearchQuery] = useState("")
@@ -506,96 +493,10 @@ export function TableDetailClient({
     }
   }
 
-  const pendingOrder = useRef<{ requestId: string; payload: string } | null>(null)
-  const submitBusy = useRef(false)
+  const addOrderButtonRef = useRef<HTMLButtonElement>(null)
+  const inviteButtonRef = useRef<HTMLElement | null>(null)
   const editRevision = useRef("")
   const groupRevision = useRef<{ id: string; updatedAt: string }[]>([])
-
-  const handleAddOrder = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (submitBusy.current) return
-    const price = /^\d+$/.test(unitPrice) ? Number(unitPrice) : NaN
-    const qty = /^\d+$/.test(quantity) ? Number(quantity) : NaN
-    try { orderTotal(price, qty) } catch { toast.error("単価・数量・合計額を確認してください"); return }
-
-    if (isNaN(price) || price < 0) {
-      toast.error("金額を正しく入力してください")
-      return
-    }
-
-    if (selectedMembers.length === 0) {
-      toast.error("メンバーを選択してください")
-      return
-    }
-
-    submitBusy.current = true
-    setIsSubmitting(true)
-
-    try {
-      const lineTotal = price * qty
-      let inserts: OrderInsert[]
-
-      if (selectedMembers.length === 1) {
-        inserts = [{
-          table_id: table.id,
-          member_id: selectedMembers[0],
-          item_name: itemName.trim() || null,
-          unit_price: price,
-          quantity: qty,
-          line_total: lineTotal,
-          billing_version: billingVersion,
-        }]
-      } else {
-        // Multiple members: send member_ids for the API to split
-        inserts = [{
-          table_id: table.id,
-          member_id: selectedMembers[0],
-          member_ids: selectedMembers,
-          item_name: itemName.trim() || null,
-          unit_price: price,
-          quantity: qty,
-          line_total: lineTotal,
-          billing_version: billingVersion,
-        }]
-      }
-
-      const payload = JSON.stringify(inserts)
-      if (pendingOrder.current && pendingOrder.current.payload !== payload) {
-        throw new Error("前の送信結果が未確認です。一覧を確認し、同じ入力で再送してください。")
-      }
-      pendingOrder.current ??= { requestId: crypto.randomUUID(), payload }
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...getApiHeaders() },
-        body: JSON.stringify({ requestId: pendingOrder.current.requestId, orders: inserts }),
-        signal: AbortSignal.timeout(15000),
-      })
-
-      if (!res.ok) {
-        if (res.status >= 400 && res.status < 500) pendingOrder.current = null
-        throw new Error((await res.json()).error || "注文を保存できませんでした")
-      }
-
-      pendingOrder.current = null
-      setAddOrderOpen(false)
-      setItemName("")
-      setUnitPrice("")
-      setQuantity("1")
-      toast.success("注文を追加しました")
-
-      const refreshed = await fetch(`/api/orders?tableId=${table.id}`, { headers: getApiHeaders() })
-      if (refreshed.ok) {
-        const json = (await refreshed.json()) as ApiListResponse<ApiOrder>
-        if (json.data) setOrders(json.data.map(mapOrderFromApi))
-      }
-    } catch (error) {
-      console.error("Error adding order:", error)
-      toast.error(error instanceof Error && error.name !== "TimeoutError" && error.name !== "TypeError" ? error.message : "保存結果を確認できません。入力を保持しています。同じ内容で再送してください。")
-    } finally {
-      submitBusy.current = false
-      setIsSubmitting(false)
-    }
-  }
 
   const startEdit = (order: Order & { member?: TableMember }) => {
     editRevision.current = order.updated_at
@@ -903,6 +804,7 @@ export function TableDetailClient({
       }
 
       setMembers((prev) => prev.filter((m) => m.id !== memberId))
+      setPaymentRefresh(v => v + 1)
       toast.success("メンバーを削除しました")
     } catch (error) {
       console.error("Error deleting member:", error)
@@ -1039,12 +941,12 @@ export function TableDetailClient({
               <div className="flex items-center gap-2">
                 <h1 className="truncate text-[18px] font-bold tracking-tight">{table.name}</h1>
                 <span
-                  className="wm-chip wm-chip-success shrink-0"
+                  className={`wm-chip shrink-0 ${connected ? "wm-chip-success" : ""}`}
                   style={{ padding: "2px 8px", fontSize: 10 }}
                 >
                   <span
                     className="h-[5px] w-[5px] rounded-full"
-                    style={{ background: "var(--wm-success)" }}
+                    style={{ background: connected ? "var(--wm-success)" : "var(--wm-ink-3)" }}
                   />
                   {connected ? "接続中" : "再接続を試行中"}
                 </span>
@@ -1069,7 +971,7 @@ export function TableDetailClient({
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setInviteOpen(true)}
+                onClick={(e) => { inviteButtonRef.current = e.currentTarget; setInviteOpen(true) }}
                 aria-label="共有"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] transition hover:bg-[var(--wm-surface)]"
               >
@@ -1087,55 +989,7 @@ export function TableDetailClient({
       </header>
 
       <div className="mx-auto w-full max-w-md px-4 pb-4 pt-3 space-y-4">
-        {/* 黒地の合計カード (デザイン: Group の合計 + 1人あたり + メンバー別進捗バー) */}
-        <div
-          className="rounded-2xl p-5"
-          style={{ background: "var(--wm-ink)", color: "#fff" }}
-        >
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計</div>
-              <div className="wm-num mt-1 text-[30px] font-bold leading-none tracking-tight">
-                ¥{totals.totalAmount.toLocaleString()}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">1人あたり</div>
-              <div className="wm-num mt-1 text-[22px] font-bold">
-                ¥{members.length > 0 ? Math.ceil(totals.totalAmount / members.length).toLocaleString() : 0}
-              </div>
-            </div>
-          </div>
-          {/* メンバー別進捗バー */}
-          {totals.totalAmount > 0 && totals.byMember.some((b) => b.amount > 0) ? (
-            <div className="mt-3.5 flex h-1.5 overflow-hidden rounded-full bg-white/[0.1]">
-              {totals.byMember
-                .filter((b) => b.amount > 0)
-                .map(({ member, amount }) => (
-                  <div
-                    key={member.id}
-                    style={{
-                      width: `${(amount / Math.max(1, totals.orderSubtotal)) * 100}%`,
-                      background: memberColorMap[member.id] || "#9A9892",
-                    }}
-                  />
-                ))}
-            </div>
-          ) : (
-            <div
-              className="mt-3.5 h-1.5 overflow-hidden rounded-full"
-              style={{ background: "rgba(255,255,255,0.1)" }}
-              aria-hidden="true"
-            />
-          )}
-          <div className="mt-2.5 flex items-center justify-between text-[11px] opacity-70">
-            <span>注文 {orders.length} 件</span>
-            <span className="inline-flex items-center gap-1">
-              <Radio className="h-3 w-3" />
-              リアルタイム同期
-            </span>
-          </div>
-        </div>
+        <TotalCard bill={totals.bill} byMember={totals.byMember} orderCount={orders.length} memberCount={members.length} memberColorMap={memberColorMap} connected={connected} />
 
         <section aria-label="税とお通しの内訳" className="space-y-4 rounded-xl border bg-card p-4">
           <BillBreakdown bill={totals.bill} />
@@ -1149,7 +1003,7 @@ export function TableDetailClient({
             <h2 className="wm-h3 text-[14px] font-semibold">メンバー ({members.length}人)</h2>
             <button
               type="button"
-              onClick={() => setInviteOpen(true)}
+              onClick={(e) => { inviteButtonRef.current = e.currentTarget; setInviteOpen(true) }}
               className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--wm-accent)] hover:opacity-80"
             >
               <Plus className="h-3 w-3" />
@@ -1961,7 +1815,6 @@ export function TableDetailClient({
 
         {view === "checkout" && (<>
         {!settingsLoaded && <p role="status">{settingsError ? "会計設定を読み込めませんでした" : "会計設定を読み込んでいます"} {settingsError && <Button onClick={() => setSettingsRetry(v => v + 1)}>再試行</Button>}</p>}
-        <fieldset disabled={!settingsLoaded || isCalculating || table.is_archived} className="min-w-0 space-y-4">
         {/* お会計ビュー: 戻るボタン */}
         <button
           type="button"
@@ -1971,6 +1824,8 @@ export function TableDetailClient({
           <ArrowLeft className="h-4 w-4" />
           注文一覧に戻る
         </button>
+        {!canSettle && !table.is_archived && <p className="text-sm text-muted-foreground">会計の設定と確定は幹事だけができます。支払い済みのチェックは、払う人と受け取る人も付けられます。</p>}
+        <fieldset disabled={!settingsLoaded || isCalculating || table.is_archived || !canSettle} className="min-w-0 space-y-4">
 
         <Card>
           <CardHeader className="pb-3">
@@ -2285,7 +2140,7 @@ export function TableDetailClient({
           </CardContent>
         </Card>
 
-        <Button onClick={calculatePayments} disabled={!settingsLoaded || isCalculating || members.length < 2 || table.is_archived}>{isCalculating ? "会計を更新中…" : "この設定で会計を更新"}</Button>
+        <Button onClick={calculatePayments} disabled={!settingsLoaded || isCalculating || members.length < 2 || table.is_archived || !canSettle}>{isCalculating ? "会計を更新中…" : "この設定で会計を更新"}</Button>
         </fieldset>
         <PaymentTracker
           readOnly={table.is_archived}
@@ -2307,6 +2162,7 @@ export function TableDetailClient({
       {/* フローティング「+ 注文を追加」CTA (お会計ビューでは非表示) */}
       {view === "orders" && (
         <button
+          ref={addOrderButtonRef}
           type="button"
           onClick={() => setAddOrderOpen(true)}
           aria-label="注文を追加"
@@ -2318,104 +2174,28 @@ export function TableDetailClient({
         </button>
       )}
 
-      {/* 注文追加 Dialog */}
-      <Dialog open={addOrderOpen} onOpenChange={setAddOrderOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>注文を追加</DialogTitle>
-            <DialogDescription>メンバー・商品名・{billing.taxMode === "excluded" ? "税抜" : "税込"}の金額を入力。複数人を選ぶと合計をシェアします。</DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              handleAddOrder(e)
-            }}
-            className="space-y-3"
-          >
-            <div>
-              <Label className="text-sm">メンバーを選択 *</Label>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {members.map((m) => {
-                  const isSelected = selectedMembers.includes(m.id)
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                        isSelected
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] hover:border-primary/50"
-                      }`}
-                      onClick={() => {
-                        setSelectedMembers((prev) =>
-                          isSelected ? prev.filter((id) => id !== m.id) : [...prev, m.id],
-                        )
-                      }}
-                    >
-                      {isSelected && <Check className="h-3 w-3" />}
-                      {m.display_name}
-                      {m.is_guest && " (ゲスト)"}
-                    </button>
-                  )
-                })}
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="mt-1 text-xs"
-                onClick={() => setSelectedMembers(members.map((m) => m.id))}
-              >
-                全員選択
-              </Button>
-              {selectedMembers.length > 1 && unitPrice && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  1人あたり: {formatCurrency(Math.floor((Number.parseInt(unitPrice, 10) * (Number.parseInt(quantity, 10) || 1)) / selectedMembers.length))}
-                </p>
-              )}
-            </div>
-            <div>
-              <Label className="text-sm">商品名（任意）</Label>
-              <Input
-                placeholder="例: ビール"
-                value={itemName}
-                onChange={(e) => setItemName(e.target.value)}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-sm">金額 *</Label>
-                <Input
-                  type="number"
-                  placeholder="500"
-                  required
-                  min="0"
-                  inputMode="numeric"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label className="text-sm">数量</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  inputMode="numeric"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                />
-              </div>
-            </div>
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              <Plus className="mr-1 h-4 w-4" />
-              追加
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <AddOrderDialog
+        open={addOrderOpen}
+        onOpenChange={setAddOrderOpen}
+        tableId={table.id}
+        userId={currentUser.id}
+        currentMemberId={currentMembership.id}
+        members={members}
+        taxMode={billing.taxMode}
+        billingVersion={billingVersion}
+        returnFocusRef={addOrderButtonRef}
+        onSaved={async () => {
+          const refreshed = await fetch(`/api/orders?tableId=${table.id}`, { headers: getApiHeaders() })
+          if (refreshed.ok) {
+            const json = (await refreshed.json()) as ApiListResponse<ApiOrder>
+            if (json.data) setOrders(json.data.map(mapOrderFromApi))
+          }
+        }}
+      />
 
       {/* 招待 Dialog */}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" onCloseAutoFocus={(event) => { if (inviteButtonRef.current?.isConnected) { event.preventDefault(); inviteButtonRef.current.focus() } }}>
           <DialogHeader>
             <DialogTitle>メンバーを招待</DialogTitle>
             <DialogDescription>リンク・QR・SNS で共有できます</DialogDescription>
@@ -2522,6 +2302,7 @@ export function TableDetailClient({
                         <AlertDialogTrigger asChild>
                           <button
                             type="button"
+                            aria-label={`${member.display_name}を削除`}
                             className="ml-1 hover:text-destructive"
                             onClick={(e) => e.stopPropagation()}
                           >
@@ -2532,7 +2313,7 @@ export function TableDetailClient({
                           <AlertDialogHeader>
                             <AlertDialogTitle>{member.display_name}を削除しますか？</AlertDialogTitle>
                             <AlertDialogDescription>
-                              このメンバーの注文データも削除されます。この操作は取り消せません。
+                              注文が残っている人と、支払い済みの記録がある人は削除できません。削除すると、会計の再計算が必要になります。
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>

@@ -768,9 +768,6 @@ export function TableDetailClient({
     if (currentPage > totalPages) setCurrentPage(totalPages)
   }, [currentPage, totalPages])
 
-  const canManageOrder = (order: Order & { member?: TableMember }) =>
-    isTableOwner || order.created_by_user_id === currentUser.id || (order.member && order.member.user_id === currentUser.id)
-
   const canDeleteMember = (member: TableMember & { user?: User }) => {
     if (member.is_master) return false
     if (isTableOwner) return true
@@ -1425,7 +1422,7 @@ export function TableDetailClient({
                                 )}
                               </div>
                             </div>
-                            {!displayOrder.isGrouped && canManageOrder(firstOrder) && (
+                            {!displayOrder.isGrouped && (
                               <div className="flex items-center gap-1 flex-shrink-0">
                                 <Button variant="ghost" size="icon" aria-label="注文を編集" className="h-11 w-11" onClick={() => startEdit(firstOrder)}>
                                   <Pencil className="h-4 w-4" />

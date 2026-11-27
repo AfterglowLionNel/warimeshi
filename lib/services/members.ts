@@ -200,6 +200,30 @@ export async function listMembers(userId: string, tableId: string) {
   }
 }
 
+/**
+ * 参加者の表示名を直す。幹事・本人・名前だけの参加者を足した人ができる。
+ * 精算の照合には名前も入っているので、精算のあとに直すと「再計算が必要」になる。
+ */
+export async function renameMember(userId: string, memberId: string, displayName: string) {
+  const name = displayName.trim();
+  if (!name || name.length > 50) return NextResponse.json({ error: "名前は1〜50文字で入力してください。" }, { status: 400 });
+  const [initial] = await db.select({ tableId: tableMembers.tableId }).from(tableMembers).where(eq(tableMembers.id, memberId));
+  if (!initial) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 });
+  return tableWrite(initial.tableId, "member:joined", async tx => {
+    const [table] = await tx.select().from(tables).where(eq(tables.id, initial.tableId));
+    const [member] = await tx.select().from(tableMembers).where(eq(tableMembers.id, memberId));
+    const [caller] = await tx.select().from(tableMembers).where(and(eq(tableMembers.tableId, initial.tableId), eq(tableMembers.userId, userId)));
+    if (!member) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 });
+    if ((!caller && table.ownerUserId !== userId) || !canManageMember(userId, table.ownerUserId, member)) {
+      return NextResponse.json({ error: "この参加者の名前を変える権限がありません。本人か幹事に依頼してください。" }, { status: 403 });
+    }
+    if (member.displayName === name) return NextResponse.json({ success: true, displayName: name, previousName: name, settlementNeedsRecalculation: false });
+    await tx.update(tableMembers).set({ displayName: name }).where(eq(tableMembers.id, memberId));
+    const settled = !!(table.settlementSettings as { payerId?: string } | null)?.payerId;
+    return NextResponse.json({ success: true, displayName: name, previousName: member.displayName, settlementNeedsRecalculation: settled });
+  }, userId);
+}
+
 export async function removeMember(userId: string, memberId: string) {
   const [initial] = await db.select({ tableId: tableMembers.tableId }).from(tableMembers).where(eq(tableMembers.id, memberId));
   if (!initial) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 });

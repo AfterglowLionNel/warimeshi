@@ -6,11 +6,12 @@ import { eq, and, isNull, desc, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
-import { canManageMember } from "@/lib/auth/table-policy"
 import { MAX_ORDER_TOTAL, orderTotal, allocateYen } from "@/lib/utils/money"
 import { calculateBill } from "@/lib/utils/billing"
 
 // Web の注文 API と MCP の注文ツールが同じ検証・冪等・保存を使うための処理。
+// 権限: 会計の参加者なら、だれの名義の注文でも追加・変更・削除できる。
+// 精算の確定と会計の設定は幹事だけ（lib/services/settlement.ts、lib/services/tables.ts）。
 
 // 入力検証: ad-hoc な Number(...) を避け、数値範囲・文字列長を Zod で固める。
 export const orderInsertSchema = z
@@ -56,8 +57,6 @@ async function isUserTableMemberDirect(userId: string, tableId: string, queryDb:
 }
 
 export type CreateOrdersOptions = {
-  // MCP 経由では、名義の参加者を管理できる場合だけ追加を許す。Web の挙動は変えない。
-  requireManageableMembers?: boolean
   // MCP の確認コード用。プレビュー時の税設定の版と一致するときだけ保存する。
   expectedBillingVersion?: number
 }
@@ -123,13 +122,6 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
           { error: "指定されたメンバーの一部はこのテーブルに存在しません" },
           { status: 400 },
         );
-      }
-      if (options.requireManageableMembers) {
-        // 共有の相手は全員を選べる。単独の名義だけは、自分・自分が足した代理の参加者・幹事なら全員に限る。
-        const soleOwners = new Set(ordersList.filter((o) => !(o.member_ids && o.member_ids.length > 1)).map((o) => o.member_id));
-        if (membersInTable.some((m) => soleOwners.has(m.id) && !canManageMember(userId, table.ownerUserId, m))) {
-          return NextResponse.json({ error: "この参加者の名義では注文を追加できません。本人か幹事に依頼してください。", code: "member_not_manageable" }, { status: 403 });
-        }
       }
     }
 
@@ -200,18 +192,14 @@ export const sharedOrderEditSchema = z.object({
   sourceUnitPrice: z.number().int().min(0).max(10_000_000).optional(), sourceQuantity: z.number().int().min(1).max(10000).optional(),
 }).strict();
 
-// A shared dish is one edit. Authorize and validate the whole group before writing any row.
+// A shared dish is one edit. Validate the whole group before writing any row. Any participant may edit it.
 export async function updateSharedOrder(userId: string, data: z.infer<typeof sharedOrderEditSchema>) {
   if ((data.sourceUnitPrice === undefined) !== (data.sourceQuantity === undefined) || (data.sourceUnitPrice !== undefined && data.sourceUnitPrice * data.sourceQuantity! !== data.totalAmount)) return NextResponse.json({ error: "単価・数量・合計が一致していません" }, { status: 400 });
   return tableWrite(data.tableId, "order:updated", async tx => {
-    const [table] = await tx.select({ ownerId: tables.ownerUserId }).from(tables).where(eq(tables.id, data.tableId));
     const [member] = await tx.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId)));
     if (!member) return NextResponse.json({ error: "この会計の参加者ではありません" }, { status: 403 });
     const group = await tx.select().from(orders).where(and(eq(orders.tableId, data.tableId), eq(orders.sharedGroupId, data.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.id);
     if (!group.length) return NextResponse.json({ error: "共有注文が見つかりません" }, { status: 404 });
-    if (group.some(order => table.ownerId !== userId && order.createdByUserId !== userId && order.memberId !== member.id)) {
-      return NextResponse.json({ error: "共有注文全体を編集する権限がありません" }, { status: 403 });
-    }
     if (data.expected.length !== group.length || new Set(data.expected.map(o => o.id)).size !== group.length || group.some(order => {
       const expected = data.expected.find(o => o.id === order.id);
       return !expected || new Date(expected.updatedAt).getTime() !== order.updatedAt.getTime();
@@ -236,16 +224,12 @@ export const sharedOrderMembersSchema = z.object({ tableId: z.string().uuid(), s
 export const sharedOrderDeleteSchema = z.object({ tableId: z.string().uuid(), sharedGroupId: z.string().uuid(), expected: sharedExpected }).strict()
 
 type SharedTx = Parameters<Parameters<typeof tableWrite>[2]>[0]
-// シェアした料理の全行を、権限と版を確かめてから返す。updateSharedOrder と同じ条件。
+// シェアした料理の全行を、参加者であることと版を確かめてから返す。updateSharedOrder と同じ条件。
 async function loadSharedGroup(tx: SharedTx, userId: string, data: { tableId: string; sharedGroupId: string; expected: { id: string; updatedAt: string }[] }) {
-  const [table] = await tx.select({ ownerId: tables.ownerUserId }).from(tables).where(eq(tables.id, data.tableId))
   const [member] = await tx.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId)))
   if (!member) return { error: NextResponse.json({ error: "この会計の参加者ではありません" }, { status: 403 }) }
   const group = await tx.select().from(orders).where(and(eq(orders.tableId, data.tableId), eq(orders.sharedGroupId, data.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
   if (!group.length) return { error: NextResponse.json({ error: "共有注文が見つかりません" }, { status: 404 }) }
-  if (group.some(order => table.ownerId !== userId && order.createdByUserId !== userId && order.memberId !== member.id)) {
-    return { error: NextResponse.json({ error: "共有注文全体を編集する権限がありません" }, { status: 403 }) }
-  }
   if (data.expected.length !== group.length || new Set(data.expected.map(o => o.id)).size !== group.length || group.some(order => {
     const expected = data.expected.find(o => o.id === order.id)
     return !expected || new Date(expected.updatedAt).getTime() !== order.updatedAt.getTime()
@@ -381,8 +365,6 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
     if (!caller && table.ownerUserId !== userId) return NextResponse.json({ error: "参加者ではありません" }, { status: 403 })
     const [order] = await tx.select().from(orders).where(and(eq(orders.id, id), isNull(orders.deletedAt)))
     if (!order) return NextResponse.json({ error: "注文が削除されています" }, { status: 404 })
-    const [member] = await tx.select().from(tableMembers).where(eq(tableMembers.id, order.memberId))
-    if (order.createdByUserId !== userId && !canManageMember(userId, table.ownerUserId, member)) return NextResponse.json({ error: "注文を変更する権限がありません" }, { status: 403 })
     if (options.rejectShared && order.sharedGroupId) return NextResponse.json({ error: "シェアした料理は update_shared_order（金額）・reassign_shared_order（人）・delete_shared_order（削除）を使ってください", code: "shared_order" }, { status: 409 })
     if (options.expectedUpdatedAt !== undefined && new Date(options.expectedUpdatedAt).getTime() !== order.updatedAt.getTime()) {
       return NextResponse.json({ error: "注文が更新されています。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
@@ -402,7 +384,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
     const memberId = data.member_id ?? order.memberId
     if (memberId !== order.memberId) {
       const [target] = await tx.select().from(tableMembers).where(and(eq(tableMembers.id, memberId), eq(tableMembers.tableId, order.tableId)))
-      if (!target || !canManageMember(userId, table.ownerUserId, target)) return NextResponse.json({ error: "この参加者へ注文を移す権限がありません" }, { status: 403 })
+      if (!target) return NextResponse.json({ error: "その参加者はこの会計にいません" }, { status: 400 })
     }
     const unitPrice = data.unit_price ?? order.unitPrice
     const quantity = data.quantity ?? order.quantity

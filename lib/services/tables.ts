@@ -6,6 +6,7 @@ import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { users, tables, tableMembers, orders, payments } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
+import { tableEvents } from "@/lib/events/table-events"
 import { generateInviteToken } from "@/lib/utils/invite-token"
 import { encryptInvitePassword, decryptInvitePassword } from "@/lib/crypto/invite-password"
 import { billingSettingsSchema, DEFAULT_BILLING, calculateBill } from "@/lib/utils/billing"
@@ -292,7 +293,7 @@ export async function getTable(userId: string, tableId: string) {
   }
 }
 
-export const updateTableSchema = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional(), payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional() }).strict().refine(value => Object.keys(value).length > 0)
+export const updateTableSchema = z.object({ name: z.string().trim().min(1).max(100).optional(), eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional(), payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional() }).strict().refine(value => Object.keys(value).length > 0)
 
 export async function updateTable(userId: string, tableId: string, body: z.infer<typeof updateTableSchema>) {
   return tableWrite(tableId, "table:updated", async (db) => {
@@ -317,6 +318,14 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
 
       // 受け取り先（PayPay の ID や振込先）。空にすると消す。
       if (body.payeeNote !== undefined) updates.payeeNote = body.payeeNote?.trim() || null;
+
+      // 会計名と日付。注文や精算の金額には関わらない。
+      if (body.name !== undefined) updates.name = body.name.trim();
+      if (body.eventDate !== undefined) {
+        const eventDate = parseEventDate(body.eventDate);
+        if (!eventDate) return NextResponse.json({ error: "日付を確認してください。" }, { status: 400 });
+        updates.eventDate = eventDate;
+      }
 
       // Handle lock toggle
       if (typeof body.isLocked === "boolean") {
@@ -349,6 +358,8 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
       const [updatedTable] = await db
         .select({
           id: tables.id,
+          name: tables.name,
+          eventDate: tables.eventDate,
           billingSettings: tables.billingSettings,
           billingVersion: tables.billingVersion,
           isLocked: tables.isLocked,
@@ -363,6 +374,8 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
 
       return NextResponse.json({
         success: true,
+        name: updatedTable.name,
+        event_date: updatedTable.eventDate.toISOString().split("T")[0],
         payee_note: updatedTable.payeeNote,
         billing_settings: updatedTable.billingSettings,
         billing_version: updatedTable.billingVersion,
@@ -376,6 +389,22 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
       return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
     }
   }, userId);
+}
+
+/** 会計をアーカイブする・戻す。幹事だけ。アーカイブ済みの会計は、幹事だけが見られて、だれも変更できない。 */
+export async function setArchived(userId: string, tableId: string, archive: boolean) {
+  try {
+    const [table] = await db.select({ ownerUserId: tables.ownerUserId }).from(tables).where(eq(tables.id, tableId)).limit(1);
+    if (!table || table.ownerUserId !== userId) return NextResponse.json({ error: "テーブルをアーカイブする権限がありません", code: "owner_only" }, { status: 403 });
+    const changed = await db.update(tables).set({ isArchived: archive, archivedAt: archive ? new Date() : null, updatedAt: new Date() })
+      .where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId))).returning({ id: tables.id });
+    if (!changed.length) return NextResponse.json({ error: "会計の状態が変更されました" }, { status: 409 });
+    tableEvents.emitTableEvent(tableId, "member:left", {});
+    return NextResponse.json({ success: true, is_archived: archive });
+  } catch (error) {
+    console.error("Archive error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Failed to update archive status" }, { status: 400 });
+  }
 }
 
 /** 会計の記録ページ（/record/<token>）の共有を始める・止める。幹事だけ。終わった（アーカイブ済みの）会計でも使える。 */

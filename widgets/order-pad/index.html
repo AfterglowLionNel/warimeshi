@@ -156,9 +156,8 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
     const chips = el("div", { class: "chips", role: "group", "aria-label": state.share ? "シェアする人" : "注文する人" });
     for (const member of state.data.members) {
       const selected = state.who.includes(member.memberId);
-      // 1人の名義で足せるのは、自分・自分が足した名前だけの参加者（幹事なら全員）。シェアなら全員を選べる。
-      const disabled = !state.share && !member.canAddOrdersFor;
-      chips.append(el("button", { type: "button", class: "chip", "aria-pressed": selected ? "true" : "false", disabled, text: member.displayName, onclick: () => {
+      // 会計の参加者なら、だれの名義でも注文できる。
+      chips.append(el("button", { type: "button", class: "chip", "aria-pressed": selected ? "true" : "false", text: member.displayName, onclick: () => {
         if (!state.share) state.who = [member.memberId];
         else state.who = selected ? state.who.filter((id) => id !== member.memberId) : [...state.who, member.memberId];
         render();

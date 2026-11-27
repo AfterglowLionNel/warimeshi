@@ -118,8 +118,9 @@ describe("real PostgreSQL route regressions", () => {
     const created = await orderRoute.POST(request("/", owner, data)); expect(created.status).toBe(200)
     const saved = await db.select().from(orders)
     const edit = { tableId, sharedGroupId: saved[0].sharedGroupId, expected: saved.map(o => ({ id: o.id, updatedAt: o.updatedAt.toISOString() })), itemName: "dish", totalAmount: 5 }
-    expect((await orderRoute.PATCH(request("/", guest, edit, "PATCH"))).status).toBe(403)
-    expect((await orderRoute.PATCH(request("/", owner, edit, "PATCH"))).status).toBe(200)
+    // 参加していない人は直せない。参加者なら、ほかの人が入れた共有注文も直せる。
+    expect((await orderRoute.PATCH(request("/", outsider, edit, "PATCH"))).status).toBe(403)
+    expect((await orderRoute.PATCH(request("/", guest, edit, "PATCH"))).status).toBe(200)
     expect((await db.select().from(orders)).reduce((s, o) => s + o.lineTotal, 0)).toBe(5)
     expect((await orderRoute.PATCH(request("/", owner, edit, "PATCH"))).status).toBe(409)
   })

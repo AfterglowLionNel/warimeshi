@@ -6,8 +6,8 @@ import { calculateBill, type Bill } from "@/lib/utils/billing"
 import { matchesSettlementSnapshot } from "@/lib/utils/settlement-snapshot"
 import type { FunAdjustment } from "./settlement"
 
-// 会計の記録ページ（/record/<token>）と MCP が使う、読み取りだけの内容。
-// ログインを求めないので、招待コード・パスワード・利用者の ID・メールアドレスは一切返さない。
+// 会計の記録ページ（/record/<token>）と MCP の書き出し（export_bill）が使う、読み取りだけの内容。
+// 記録ページはログインを求めないので、招待コード・パスワード・利用者の ID・メールアドレスは一切返さない。
 
 // false にすると、記録ページと共有の開始（Web の API と MCP の share_record）をまとめて止められる。
 export const RECORD_PAGE_READY = true
@@ -34,6 +34,8 @@ export type BillRecord = {
     orders: { itemName: string | null; quantity: number; amount: number; sharedWith: number | null }[]
   }[]
   transfers: { from: string; to: string; amount: number; isPaid: boolean }[]
+  // 品ごとの合計。シェアした料理は1品として数える。単価が分からないもの（合計だけ入れた共有注文）は null。
+  items: { itemName: string | null; unitPrice: number | null; quantity: number; amount: number }[]
 }
 
 type Settings = {
@@ -72,13 +74,48 @@ function mergeSameItems(rows: { itemName: string | null; unitPrice: number; quan
   return [...merged.values()]
 }
 
+type ItemRow = { itemName: string | null; unitPrice: number; quantity: number; lineTotal: number; sharedGroupId: string | null; sourceUnitPrice: number | null; sourceQuantity: number | null }
+// 品名と単価が同じ注文をまとめる。シェアした料理は、分ける前の単価と数量で1回だけ数える。
+function itemTotals(rows: ItemRow[]) {
+  const merged = new Map<string, BillRecord["items"][number]>()
+  const seen = new Set<string>()
+  for (const row of rows) {
+    let unitPrice: number | null = row.unitPrice, quantity = row.quantity, amount = row.lineTotal
+    if (row.sharedGroupId) {
+      if (seen.has(row.sharedGroupId)) continue
+      seen.add(row.sharedGroupId)
+      amount = rows.filter(other => other.sharedGroupId === row.sharedGroupId).reduce((sum, other) => sum + other.lineTotal, 0)
+      const known = row.sourceUnitPrice !== null && row.sourceQuantity !== null && row.sourceUnitPrice * row.sourceQuantity === amount
+      unitPrice = known ? row.sourceUnitPrice : null
+      quantity = known ? row.sourceQuantity! : 1
+    }
+    const key = JSON.stringify([row.itemName, unitPrice])
+    const found = merged.get(key)
+    if (found) { found.quantity += quantity; found.amount += amount }
+    else merged.set(key, { itemName: row.itemName, unitPrice, quantity, amount })
+  }
+  return [...merged.values()]
+}
+
 export async function getRecordByToken(token: string): Promise<BillRecord | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null
   const [table] = await db.select().from(tables).where(eq(tables.recordToken, token)).limit(1)
-  if (!table) return null
+  return table ? buildRecord(table) : null
+}
+
+/** 会計の参加者が、自分の参加している会計を書き出すときの内容。参加していない会計と、幹事以外から見たアーカイブ済みの会計は null。 */
+export async function getRecordForMember(userId: string, tableId: string): Promise<BillRecord | null> {
+  const [row] = await db.select({ table: tables }).from(tables)
+    .innerJoin(tableMembers, and(eq(tableMembers.tableId, tables.id), eq(tableMembers.userId, userId)))
+    .where(eq(tables.id, tableId)).limit(1)
+  if (!row || (row.table.isArchived && row.table.ownerUserId !== userId)) return null
+  return buildRecord(row.table)
+}
+
+async function buildRecord(table: typeof tables.$inferSelect): Promise<BillRecord> {
   const members = await db.select({ id: tableMembers.id, displayName: tableMembers.displayName }).from(tableMembers)
     .where(eq(tableMembers.tableId, table.id)).orderBy(tableMembers.joinedAt, tableMembers.id)
-  const activeOrders = await db.select({ id: orders.id, memberId: orders.memberId, itemName: orders.itemName, unitPrice: orders.unitPrice, quantity: orders.quantity, lineTotal: orders.lineTotal, sharedGroupId: orders.sharedGroupId, updatedAt: orders.updatedAt, createdAt: orders.createdAt })
+  const activeOrders = await db.select({ id: orders.id, memberId: orders.memberId, itemName: orders.itemName, unitPrice: orders.unitPrice, quantity: orders.quantity, lineTotal: orders.lineTotal, sharedGroupId: orders.sharedGroupId, sourceUnitPrice: orders.sourceUnitPrice, sourceQuantity: orders.sourceQuantity, updatedAt: orders.updatedAt, createdAt: orders.createdAt })
     .from(orders).where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
   const paymentRows = await db.select({ fromMemberId: payments.fromMemberId, toMemberId: payments.toMemberId, amount: payments.amount, isPaid: payments.isPaid })
     .from(payments).where(eq(payments.tableId, table.id))
@@ -121,5 +158,6 @@ export async function getRecordByToken(token: string): Promise<BillRecord | null
       }
     }),
     transfers: settled ? paymentRows.filter(p => names.has(p.fromMemberId) && names.has(p.toMemberId)).map(p => ({ from: names.get(p.fromMemberId)!, to: names.get(p.toMemberId)!, amount: p.amount, isPaid: p.isPaid })) : [],
+    items: itemTotals(activeOrders),
   }
 }

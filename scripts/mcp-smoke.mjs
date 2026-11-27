@@ -102,7 +102,7 @@ try {
   const names = (list.data.result?.tools ?? []).map(t => t.name)
   // share_record は、記録ページを公開するまで出さない。
   const recordReady = names.includes("share_record")
-  check(`mcp: tools/list has ${recordReady ? 27 : 26} tools with annotations`, names.length === (recordReady ? 27 : 26) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  check(`mcp: tools/list has ${recordReady ? 36 : 35} tools with annotations`, names.length === (recordReady ? 36 : 35) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
   const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
@@ -285,6 +285,45 @@ try {
   const afterPartyBill = await tool(access, "get_bill", { billId: afterParty.data?.billId })
   check("create_bill: copies the earlier bill's members by name", afterParty.data?.copiedMembers === 2 && afterPartyBill.data?.members?.length === 3 && afterPartyBill.data.members.filter(m => m.isProxy).map(m => m.displayName).sort().join() === ["佐藤", "田中"].sort().join(), { members: afterPartyBill.data?.members })
 
+  // 書き出し（テキストの表と Markdown）
+  const exportCall = await rpc(access, "tools/call", { name: "export_bill", arguments: { billId } })
+  const exported = exportCall.data.result ?? {}
+  const exportText = exported.content?.[0]?.text ?? ""
+  const listed = (await tool(access, "list_orders", { billId })).data
+  const yen = n => `${Number(n).toLocaleString("ja-JP")}円`
+  check("export_bill: text tables with the same totals as list_orders, no JSON or ids", !exported.isError && exported.structuredContent?.text === exportText && exportText.includes("■ 各自の金額") && exportText.includes("■ 注文（品ごと") && exportText.includes(yen(listed.totals.totalAmount)) && exportText.includes(yen(listed.totals.orderSubtotal)) && !exportText.includes("{") && !exportText.includes(billId) && !exportText.includes(self.memberId), { head: exportText.slice(0, 400) })
+  const exportMd = await tool(access, "export_bill", { billId, format: "markdown", sections: ["members", "orders_by_item"] })
+  check("export_bill: markdown with only the requested sections", exportMd.data?.format === "markdown" && exportMd.data.text.includes("## 各自の金額") && exportMd.data.text.includes("| --- | ---: |") && !exportMd.data.text.includes("## 送金") && !exportMd.data.text.includes("## 合計"), { head: exportMd.data?.text?.slice(0, 300) })
+
+  // メニューの商品の修正と削除
+  const menuNow = await tool(access, "get_menu", { billId })
+  const firstItem = menuNow.data.categories[0].items[0]
+  const itemEdited = await tool(access, "edit_menu_item", { billId, menuItemId: firstItem.menuItemId, unitPrice: firstItem.unitPrice + 20, category: "お酒" })
+  const itemNothing = await tool(access, "edit_menu_item", { billId, menuItemId: firstItem.menuItemId })
+  check("edit_menu_item: changes price and category, keeps the name", itemEdited.data?.after?.unitPrice === firstItem.unitPrice + 20 && itemEdited.data.after.category === "お酒" && itemEdited.data.after.name === firstItem.name && itemNothing.data?.code === "invalid", itemEdited.data)
+  const itemDeleted = await tool(access, "delete_menu_item", { billId, menuItemId: firstItem.menuItemId })
+  const itemGone = await tool(access, "delete_menu_item", { billId, menuItemId: firstItem.menuItemId })
+  check("delete_menu_item: removes one item, unknown afterwards", itemDeleted.data?.itemCount === menuNow.data.itemCount - 1 && itemGone.data?.code === "unknown_menu_item", itemDeleted.data)
+
+  // 参加者の名前、会計名と日付、参加の締め切り
+  const renamed = await tool(access, "rename_member", { billId, memberId: tanaka.memberId, displayName: "田中（太）" })
+  const renamedBill = await tool(access, "get_bill", { billId })
+  check("rename_member: fixes a name-only member's name", renamed.data?.previousName === "田中" && renamedBill.data.members.find(m => m.memberId === tanaka.memberId)?.displayName === "田中（太）", renamed.data)
+  const info = await tool(access, "update_bill_info", { billId, name: `MCP検証 ${run} 忘年会`, eventDate: "2026-12-18" })
+  const infoBad = await tool(access, "update_bill_info", { billId, eventDate: "2026-02-31" })
+  check("update_bill_info: renames the bill and changes the date, rejects an impossible date", info.data?.name === `MCP検証 ${run} 忘年会` && info.data.eventDate === "2026-12-18" && info.data.before?.eventDate === "2026-11-27" && infoBad.isError, { info: info.data, bad: infoBad.data })
+  const locked = await tool(access, "set_join_lock", { billId, locked: true })
+  const unlocked = await tool(access, "set_join_lock", { billId, locked: false })
+  check("set_join_lock: closes and reopens joining", locked.data?.isLocked === true && unlocked.data?.isLocked === false && typeof unlocked.data.autoLockAt === "string", { locked: locked.data, unlocked: unlocked.data })
+
+  // タクシーの割り勘を会計に保存する
+  const keptTaxiArgs = { mode: "dropoff", meterFare: 4200, equalSurcharge: 600, splitMethod: "distance", stops: [{ name: "駅", distanceFromStartKm: 3, dropCount: 1 }, { name: "家", distanceFromStartKm: 7, dropCount: 2 }] }
+  const keptTaxiNone = await tool(access, "get_taxi_split", { billId })
+  const keptTaxiCalc = await tool(access, "calculate_taxi", keptTaxiArgs)
+  const keptTaxiSaved = await tool(access, "save_taxi_split", { billId, ...keptTaxiArgs })
+  const keptTaxiRead = await tool(access, "get_taxi_split", { billId })
+  check("save_taxi_split: saves the same amounts calculate_taxi shows", keptTaxiNone.data?.saved === false && keptTaxiSaved.data?.saved === true && JSON.stringify(keptTaxiSaved.data.stops) === JSON.stringify(keptTaxiCalc.data.stops) && keptTaxiRead.data?.saved === true && JSON.stringify(keptTaxiRead.data.stops) === JSON.stringify(keptTaxiCalc.data.stops) && keptTaxiRead.data.totalFare === 4800, { stops: keptTaxiRead.data?.stops })
+
   // 参加者（幹事ではない）として連携した場合
   const otherConn = await connect(other)
   const otherToken = otherConn.tokens.access_token
@@ -292,14 +331,35 @@ try {
   check("other user's bill is not readable before joining", outsider.isError)
   const [t] = await sql`select invite_token from tables where id = ${billId}`
   const [{ id: otherMemberId }] = await sql`insert into table_members (table_id, user_id, display_name) values (${billId}, ${other.id}, ${"参加者"}) returning id`
-  const notManageable = await tool(otherToken, "prepare_orders", { billId, orders: [{ itemName: "勝手な注文", unitPrice: 9999, quantity: 1, memberId: self.memberId }] })
-  check("member cannot add an order in the organizer's name", notManageable.isError && notManageable.data?.code === "member_not_manageable")
+  const forOrganizer = await tool(otherToken, "prepare_orders", { billId, orders: [{ itemName: "幹事の分", unitPrice: 300, quantity: 1, memberId: self.memberId }] })
+  check("member can prepare an order in the organizer's name", !forOrganizer.isError && typeof forOrganizer.data?.confirmCode === "string" && forOrganizer.data.lines?.[0]?.memberId === self.memberId, forOrganizer.data)
   const memberPreview = await tool(otherToken, "preview_settlement", { billId, payerMemberId: otherMemberId, splitMode: "equal", weights: [], exemptMemberId: otherMemberId })
   check("member preview has no confirmCode (organizer only)", !memberPreview.isError && memberPreview.data?.confirmCode === null)
   const forged = await tool(otherToken, "confirm_settlement", { billId, payerMemberId: otherMemberId, splitMode: "equal", weights: [], exemptMemberId: otherMemberId, confirmCode: pv.data.confirmCode })
   check("member cannot confirm a settlement", forged.isError)
   const memberSettings = await tool(otherToken, "preview_bill_settings", { billId, taxMode: "included", taxRate: 10, coverCount: 0, coverUnitPrice: 0 })
   check("member cannot change tax settings", memberSettings.isError && memberSettings.data?.code === "owner_only")
+  // 参加者は、ほかの人の名義の注文を登録・変更・削除できる
+  const forOrganizerSaved = await tool(otherToken, "commit_orders", { billId, orders: [{ itemName: "幹事の分", unitPrice: 300, quantity: 1, memberId: self.memberId }], confirmCode: forOrganizer.data?.confirmCode })
+  const memberView = (await tool(otherToken, "list_orders", { billId })).data.orders
+  const organizerOrder = memberView.find(o => o.itemName === "幹事の分")
+  const memberEdit = await tool(otherToken, "update_order", { orderId: organizerOrder?.orderId, expectedUpdatedAt: organizerOrder?.updatedAt, unitPrice: 350, memberId: sato.memberId })
+  const memberDelete = await tool(otherToken, "delete_order", { orderId: organizerOrder?.orderId, expectedUpdatedAt: memberEdit.data?.updatedAt, expectedLineTotal: 350 })
+  check("member can add, change, move and delete an order in someone else's name", !forOrganizerSaved.isError && organizerOrder?.canEdit === true && memberEdit.data?.lineTotal === 350 && memberEdit.data.memberId === sato.memberId && memberDelete.data?.deleted === true, { edit: memberEdit.data, del: memberDelete.data })
+  const memberExport = await tool(otherToken, "export_bill", { billId, sections: ["members"] })
+  const memberInfo = await tool(otherToken, "update_bill_info", { billId, name: "勝手な名前" })
+  const memberLock = await tool(otherToken, "set_join_lock", { billId, locked: true })
+  const memberArchive = await tool(otherToken, "archive_bill", { billId, archived: true })
+  const memberRename = await tool(otherToken, "rename_member", { billId, memberId: self.memberId, displayName: "乗っ取り" })
+  check("member can export; bill name, lock, archive and others' names stay with the organizer", !memberExport.isError && memberExport.data.text.includes("■ 各自の金額") && memberInfo.data?.code === "owner_only" && memberLock.data?.code === "owner_only" && memberArchive.data?.code === "owner_only" && memberRename.isError, { info: memberInfo.data, lock: memberLock.data, archive: memberArchive.data, rename: memberRename.data })
+  // アーカイブすると参加者からは見えなくなり、幹事が戻せる
+  const archived = await tool(access, "archive_bill", { billId, archived: true })
+  const hidden = await tool(otherToken, "export_bill", { billId })
+  const ownerStillSees = await tool(access, "export_bill", { billId, sections: ["summary"] })
+  const frozen = await tool(access, "update_bill_info", { billId, name: "変更できないはず" })
+  const restored = await tool(access, "archive_bill", { billId, archived: false })
+  const visibleAgain = await tool(otherToken, "get_bill", { billId })
+  check("archive_bill: hides the bill from members, freezes it, and can be undone", archived.data?.isArchived === true && hidden.isError && !ownerStillSees.isError && frozen.isError && restored.data?.isArchived === false && !visibleAgain.isError, { hidden: hidden.data, frozen: frozen.data })
   void t
 
   // 読み取りだけの連携

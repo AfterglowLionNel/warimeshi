@@ -96,7 +96,7 @@ describe("shared dishes", () => {
     expect(rows.map(row => row.lineTotal).sort()).toEqual([450, 450])
     expect(rows.map(row => row.id).sort()).toEqual(dish.rows.filter(row => row.memberId !== thirdMember).map(row => row.id).sort())
   })
-  it("deletes the whole dish only for someone allowed to edit all of it", async () => {
+  it("deletes the whole dish for a participant, not for an outsider", async () => {
     const dish = await sharedDish([ownerMember, otherMember])
     state.userId = outsider
     expect((await deleteShared(apiRequest("DELETE", { tableId, sharedGroupId: dish.groupId, expected: dish.expected }))).status).toBe(403)

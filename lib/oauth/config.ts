@@ -14,8 +14,8 @@ export const AUTH_REQUEST_TTL_SEC = 10 * 60
 
 export const SCOPE_LABELS: Record<Scope, string> = {
   "bills.read": "参加している会計・参加者・注文・精算の状態を読む",
-  "bills.write": "会計の作成、参加者の追加、注文の追加・変更・削除、税とお通しの設定の変更",
-  "settlement.write": "精算を確定する（幹事の会計だけ）",
+  "bills.write": "会計の作成、参加者の追加と削除、メニューの保存、注文の追加・変更・削除、税とお通し・受け取り先の設定、会計の記録の共有",
+  "settlement.write": "精算を確定する（幹事の会計だけ）、支払い済みの記録を付ける・外す",
 }
 
 export function mcpEnabled() {

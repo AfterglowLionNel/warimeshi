@@ -1,6 +1,6 @@
 import "server-only"
 import { NextResponse } from "next/server"
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { z } from "zod"
 import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
@@ -22,8 +22,12 @@ export const createTableSchema = z
     usePassword: z.boolean().optional().default(false),
     billingSettings: billingSettingsSchema.default(DEFAULT_BILLING),
     requestId: z.string().uuid().optional(),
+    // 前の会計の参加者を、名前だけの参加者として写す。アカウントは結び付けない。
+    copyMembersFromTableId: z.string().uuid().optional(),
   })
   .strict();
+
+export const PAYEE_NOTE_MAX = 200
 
 export type CreateTableBody = z.infer<typeof createTableSchema>
 
@@ -79,7 +83,7 @@ export function parseEventDate(value: string): Date | null {
 
 export async function createTable(userId: string, isGuest: boolean, data: CreateTableBody) {
   const { tableName, eventDate, displayName, usePassword } = data;
-  const payloadHash = createHash("sha256").update(JSON.stringify({ tableName, eventDate, displayName, usePassword, billingSettings: data.billingSettings })).digest("hex");
+  const payloadHash = createHash("sha256").update(JSON.stringify({ tableName, eventDate, displayName, usePassword, billingSettings: data.billingSettings, ...(data.copyMembersFromTableId ? { copyMembersFromTableId: data.copyMembersFromTableId } : {}) })).digest("hex");
 
   // eventDate を Date に変換 (Invalid Date と存在しない日付を弾く)
   const eventDateObj = parseEventDate(eventDate);
@@ -100,6 +104,14 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
     return await db.transaction(async db => {
     const [identity] = await db.select().from(users).where(eq(users.id, userId)).for("share");
     if (!identity || (identity.isGuestUser && identity.guestTokenExpiresAt && identity.guestTokenExpiresAt <= new Date())) return NextResponse.json({ error: "認証情報が変更されました。再読み込みしてください" }, { status: 401 });
+    // 写す元は、自分が参加している会計に限る。自分の行は幹事として別に作るので写さない。
+    let copiedNames: string[] = [];
+    if (data.copyMembersFromTableId) {
+      const source = await db.select({ userId: tableMembers.userId, displayName: tableMembers.displayName }).from(tableMembers)
+        .where(eq(tableMembers.tableId, data.copyMembersFromTableId)).orderBy(tableMembers.joinedAt, tableMembers.id);
+      if (!source.some(member => member.userId === userId)) return NextResponse.json({ error: "写す元の会計に参加していません", code: "copy_source_forbidden" }, { status: 403 });
+      copiedNames = [...new Set(source.filter(member => member.userId !== userId).map(member => member.displayName))].slice(0, 99);
+    }
     const [newTable] = await db
       .insert(tables)
       .values({
@@ -133,8 +145,11 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
       isMaster: true,
       isGuest: isGuest,
     });
+    if (copiedNames.length) {
+      await db.insert(tableMembers).values(copiedNames.map(name => ({ tableId: newTable.id, userId: null, displayName: name, isGuest: true, addedByUserId: userId })));
+    }
 
-    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: plainPassword });
+    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: plainPassword, copiedMembers: copiedNames.length });
     });
   } catch (error) {
     console.error("Table creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
@@ -228,6 +243,8 @@ export async function getTable(userId: string, tableId: string) {
         archivedAt: tables.archivedAt,
         isLocked: tables.isLocked,
         autoLockAt: tables.autoLockAt,
+        payeeNote: tables.payeeNote,
+        recordToken: tables.recordToken,
         createdAt: tables.createdAt,
         updatedAt: tables.updatedAt,
       })
@@ -261,6 +278,9 @@ export async function getTable(userId: string, tableId: string) {
       archived_at: table.archivedAt?.toISOString() ?? null,
       is_locked: table.isLocked,
       auto_lock_at: table.autoLockAt?.toISOString() ?? null,
+      payee_note: table.payeeNote,
+      // 記録のリンクは、共有中のときだけ参加者に返す。
+      record_token: table.recordToken,
       created_at: table.createdAt.toISOString(),
       updated_at: table.updatedAt.toISOString(),
     });
@@ -270,7 +290,7 @@ export async function getTable(userId: string, tableId: string) {
   }
 }
 
-export const updateTableSchema = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional() }).strict().refine(value => Object.keys(value).length > 0)
+export const updateTableSchema = z.object({ isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional(), payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional() }).strict().refine(value => Object.keys(value).length > 0)
 
 export async function updateTable(userId: string, tableId: string, body: z.infer<typeof updateTableSchema>) {
   return tableWrite(tableId, "table:updated", async (db) => {
@@ -292,6 +312,9 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
         updates.billingSettings = body.billingSettings;
         updates.billingVersion = current.billingVersion + 1;
       }
+
+      // 受け取り先（PayPay の ID や振込先）。空にすると消す。
+      if (body.payeeNote !== undefined) updates.payeeNote = body.payeeNote?.trim() || null;
 
       // Handle lock toggle
       if (typeof body.isLocked === "boolean") {
@@ -330,6 +353,7 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
           autoLockAt: tables.autoLockAt,
           inviteToken: tables.inviteToken,
           inviteTokenExpiresAt: tables.inviteTokenExpiresAt,
+          payeeNote: tables.payeeNote,
         })
         .from(tables)
         .where(eq(tables.id, tableId))
@@ -337,6 +361,7 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
 
       return NextResponse.json({
         success: true,
+        payee_note: updatedTable.payeeNote,
         billing_settings: updatedTable.billingSettings,
         billing_version: updatedTable.billingVersion,
         isLocked: updatedTable.isLocked,
@@ -349,4 +374,22 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
       return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
     }
   }, userId);
+}
+
+/** 会計の記録ページ（/record/<token>）の共有を始める・止める。幹事だけ。終わった（アーカイブ済みの）会計でも使える。 */
+export async function setRecordSharing(userId: string, tableId: string, enabled: boolean) {
+  try {
+    return await db.transaction(async tx => {
+      const [table] = await tx.select({ ownerUserId: tables.ownerUserId, recordToken: tables.recordToken }).from(tables).where(eq(tables.id, tableId)).for("update");
+      if (!table) return NextResponse.json({ error: "会計が見つかりません" }, { status: 404 });
+      if (table.ownerUserId !== userId) return NextResponse.json({ error: "記録の共有は幹事だけが変えられます", code: "owner_only" }, { status: 403 });
+      // すでに共有中なら同じリンクを返す。止めてからもう一度始めると、新しいリンクになる。
+      const recordToken = enabled ? table.recordToken ?? randomBytes(24).toString("base64url") : null;
+      if (recordToken !== table.recordToken) await tx.update(tables).set({ recordToken }).where(eq(tables.id, tableId));
+      return NextResponse.json({ success: true, record_token: recordToken });
+    });
+  } catch (error) {
+    console.error("Record sharing error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "保存を確認できません。通信が戻ってから再試行してください。" }, { status: 503 });
+  }
 }

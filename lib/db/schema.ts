@@ -99,6 +99,10 @@ export const tables = pgTable("tables", {
   billingVersion: integer("billing_version").default(0).notNull(),
   creationRequestId: uuid("creation_request_id"),
   creationPayloadHash: text("creation_payload_hash"),
+  // 受け取り先（PayPay の ID や振込先）。幹事が自由に書く。共有の文面と記録ページに出す。
+  payeeNote: text("payee_note"),
+  // 会計の記録ページ（/record/<token>）のリンク。null なら共有していない。招待コードとは別にする。
+  recordToken: text("record_token").unique(),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 }, (table) => [uniqueIndex("tables_owner_creation_request_unique").on(table.ownerUserId, table.creationRequestId)]);
@@ -108,6 +112,9 @@ export const menuItems = pgTable("menu_items", {
   tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   unitPrice: integer("unit_price").notNull(),
+  // メニューに書かれた区分（「一品料理」など）。無い商品は画面で「その他」に入れる。
+  category: text("category"),
+  sortOrder: integer("sort_order").default(0).notNull(),
   version: integer("version").default(1).notNull(),
   deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),

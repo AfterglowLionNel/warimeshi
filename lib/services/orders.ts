@@ -231,6 +231,69 @@ export async function updateSharedOrder(userId: string, data: z.infer<typeof sha
   }, userId);
 }
 
+const sharedExpected = z.array(z.object({ id: z.string().uuid(), updatedAt: z.string().datetime({ offset: true }) })).min(1).max(100)
+export const sharedOrderMembersSchema = z.object({ tableId: z.string().uuid(), sharedGroupId: z.string().uuid(), expected: sharedExpected, memberIds: z.array(z.string().uuid()).min(2).max(100) }).strict()
+export const sharedOrderDeleteSchema = z.object({ tableId: z.string().uuid(), sharedGroupId: z.string().uuid(), expected: sharedExpected }).strict()
+
+type SharedTx = Parameters<Parameters<typeof tableWrite>[2]>[0]
+// シェアした料理の全行を、権限と版を確かめてから返す。updateSharedOrder と同じ条件。
+async function loadSharedGroup(tx: SharedTx, userId: string, data: { tableId: string; sharedGroupId: string; expected: { id: string; updatedAt: string }[] }) {
+  const [table] = await tx.select({ ownerId: tables.ownerUserId }).from(tables).where(eq(tables.id, data.tableId))
+  const [member] = await tx.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId)))
+  if (!member) return { error: NextResponse.json({ error: "この会計の参加者ではありません" }, { status: 403 }) }
+  const group = await tx.select().from(orders).where(and(eq(orders.tableId, data.tableId), eq(orders.sharedGroupId, data.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
+  if (!group.length) return { error: NextResponse.json({ error: "共有注文が見つかりません" }, { status: 404 }) }
+  if (group.some(order => table.ownerId !== userId && order.createdByUserId !== userId && order.memberId !== member.id)) {
+    return { error: NextResponse.json({ error: "共有注文全体を編集する権限がありません" }, { status: 403 }) }
+  }
+  if (data.expected.length !== group.length || new Set(data.expected.map(o => o.id)).size !== group.length || group.some(order => {
+    const expected = data.expected.find(o => o.id === order.id)
+    return !expected || new Date(expected.updatedAt).getTime() !== order.updatedAt.getTime()
+  })) return { error: NextResponse.json({ error: "注文が更新されています。一覧を最新にして、共有注文全体を選び直してください。入力は保持しています。", code: "stale_order" }, { status: 409 }) }
+  return { group }
+}
+
+/** シェアする人を組み替える。合計はそのまま、新しい人数で割り直す。外れた人の行は消し、加わった人の行を足す。 */
+export async function reassignSharedOrder(userId: string, data: z.infer<typeof sharedOrderMembersSchema>) {
+  if (new Set(data.memberIds).size !== data.memberIds.length) return NextResponse.json({ error: "共有する参加者が重複しています" }, { status: 400 })
+  return tableWrite(data.tableId, "order:updated", async tx => {
+    const loaded = await loadSharedGroup(tx, userId, data)
+    if (loaded.error) return loaded.error
+    const group = loaded.group
+    const members = await tx.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, data.tableId), inArray(tableMembers.id, data.memberIds)))
+    if (members.length !== data.memberIds.length) return NextResponse.json({ error: "指定されたメンバーの一部はこのテーブルに存在しません" }, { status: 400 })
+    const total = group.reduce((sum, row) => sum + row.lineTotal, 0)
+    const amounts = allocateYen(total, data.memberIds.map(() => 1))
+    const first = group[0]
+    const byMember = new Map(group.map(row => [row.memberId, row]))
+    const now = new Date()
+    const saved = []
+    for (const row of group) {
+      if (!data.memberIds.includes(row.memberId)) await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(eq(orders.id, row.id))
+    }
+    for (let i = 0; i < data.memberIds.length; i++) {
+      const existing = byMember.get(data.memberIds[i])
+      const values = { unitPrice: amounts[i], quantity: 1, lineTotal: amounts[i], updatedAt: now }
+      const [row] = existing
+        ? await tx.update(orders).set(values).where(eq(orders.id, existing.id)).returning()
+        : await tx.insert(orders).values({ ...values, tableId: data.tableId, memberId: data.memberIds[i], itemName: first.itemName, isShared: true, sharedGroupId: data.sharedGroupId, menuItemId: first.menuItemId, sourceUnitPrice: first.sourceUnitPrice, sourceQuantity: first.sourceQuantity, createdByUserId: userId }).returning()
+      saved.push(row)
+    }
+    return NextResponse.json({ success: true, data: saved })
+  }, userId)
+}
+
+/** シェアした料理を、全員分まとめて消す。 */
+export async function deleteSharedOrder(userId: string, data: z.infer<typeof sharedOrderDeleteSchema>) {
+  return tableWrite(data.tableId, "order:deleted", async tx => {
+    const loaded = await loadSharedGroup(tx, userId, data)
+    if (loaded.error) return loaded.error
+    const now = new Date()
+    await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(inArray(orders.id, loaded.group.map(row => row.id)))
+    return NextResponse.json({ success: true, deleted: loaded.group.length })
+  }, userId)
+}
+
 export async function listOrders(userId: string, tableId: string) {
   // Check table access
   const [table] = await db
@@ -320,7 +383,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
     if (!order) return NextResponse.json({ error: "注文が削除されています" }, { status: 404 })
     const [member] = await tx.select().from(tableMembers).where(eq(tableMembers.id, order.memberId))
     if (order.createdByUserId !== userId && !canManageMember(userId, table.ownerUserId, member)) return NextResponse.json({ error: "注文を変更する権限がありません" }, { status: 403 })
-    if (options.rejectShared && order.sharedGroupId) return NextResponse.json({ error: "シェアした料理は update_shared_order で全体を直すか、アプリの画面で編集してください", code: "shared_order" }, { status: 409 })
+    if (options.rejectShared && order.sharedGroupId) return NextResponse.json({ error: "シェアした料理は update_shared_order（金額）・reassign_shared_order（人）・delete_shared_order（削除）を使ってください", code: "shared_order" }, { status: 409 })
     if (options.expectedUpdatedAt !== undefined && new Date(options.expectedUpdatedAt).getTime() !== order.updatedAt.getTime()) {
       return NextResponse.json({ error: "注文が更新されています。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
     }

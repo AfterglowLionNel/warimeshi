@@ -100,7 +100,9 @@ try {
   check("mcp: initialize (2025-11-25 client)", init.status === 200 && init.data.result?.serverInfo?.name === "warimeshi" && /list_bills/.test(init.data.result?.instructions || "") , { protocolVersion: init.data.result?.protocolVersion })
   const list = await rpc(access, "tools/list", {})
   const names = (list.data.result?.tools ?? []).map(t => t.name)
-  check("mcp: tools/list has 17 tools with annotations", names.length === 17 && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  // share_record は、記録ページを公開するまで出さない。
+  const recordReady = names.includes("share_record")
+  check(`mcp: tools/list has ${recordReady ? 25 : 24} tools with annotations`, names.length === (recordReady ? 25 : 24) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
   const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
@@ -186,6 +188,63 @@ try {
   check("calculate_taxi: ambiguous or decreasing distances are rejected", mixed.isError && backwards.isError)
   const urlName = await tool(access, "add_members", { billId, displayNames: ["https://evil.example"] })
   check("inputs with URLs are rejected", urlName.isError || urlName.error)
+
+  // メニューの保存と、保存したメニューの商品での注文
+  const menuArgs = { billId, categories: [{ name: "飲み物", items: [{ name: "ハイボール", unitPrice: 480 }, { name: "ウーロン茶", unitPrice: 350 }] }, { name: "一品料理", items: [{ name: "だし巻き玉子", unitPrice: 520 }] }] }
+  const menuSaved = await tool(access, "save_menu", menuArgs)
+  const menuAgain = await tool(access, "save_menu", menuArgs)
+  const menu = await tool(access, "get_menu", { billId })
+  check("save_menu: saves categories once", menuSaved.data?.added === 3 && menuAgain.data?.replayed === true && menu.data?.itemCount === 3 && menu.data?.categories?.[0]?.category === "飲み物" && menu.data.categories[1].items[0].name === "だし巻き玉子" && /#menu$/.test(menuSaved.data?.orderPageUrl || ""), { menu: menu.data })
+  const highball = menu.data.categories[0].items[0]
+  const menuOrders = [{ menuItemId: highball.menuItemId, quantity: 2, memberId: sato.memberId }]
+  const menuPrep = await tool(access, "prepare_orders", { billId, orders: menuOrders })
+  const menuCommit = await tool(access, "commit_orders", { billId, orders: menuOrders, confirmCode: menuPrep.data?.confirmCode })
+  const unknownItem = await tool(access, "prepare_orders", { billId, orders: [{ menuItemId: billId, quantity: 1 }] })
+  check("orders from the saved menu use its name and price", menuPrep.data?.lines?.[0]?.itemName === "ハイボール" && menuPrep.data.lines[0].lineTotal === 960 && !menuCommit.isError && unknownItem.data?.code === "unknown_menu_item", { lines: menuPrep.data?.lines })
+
+  // シェアした料理の組み替えと削除
+  const dishOrders = [{ itemName: "刺身盛り", unitPrice: 1000, quantity: 1, sharedMemberIds: [self.memberId, tanaka.memberId] }]
+  const dishPrep = await tool(access, "prepare_orders", { billId, orders: dishOrders })
+  await tool(access, "commit_orders", { billId, orders: dishOrders, confirmCode: dishPrep.data?.confirmCode })
+  const dishRows = async () => (await tool(access, "list_orders", { billId })).data.orders.filter(o => o.itemName === "刺身盛り")
+  const dish = await dishRows()
+  const reassigned = await tool(access, "reassign_shared_order", { billId, sharedGroupId: dish[0].sharedGroupId, expected: dish.map(o => ({ orderId: o.orderId, updatedAt: o.updatedAt })), memberIds: [tanaka.memberId, sato.memberId, self.memberId] })
+  const reassignStale = await tool(access, "reassign_shared_order", { billId, sharedGroupId: dish[0].sharedGroupId, expected: dish.map(o => ({ orderId: o.orderId, updatedAt: o.updatedAt })), memberIds: [tanaka.memberId, sato.memberId] })
+  check("reassign_shared_order: same total among the new members, stale rejected", reassigned.data?.perMember?.length === 3 && reassigned.data.totalAmount === 1000 && reassigned.data.perMember.map(o => o.lineTotal).join("/") === "334/333/333" && reassignStale.isError, { perMember: reassigned.data?.perMember })
+  const dish2 = await dishRows()
+  const dishDeleted = await tool(access, "delete_shared_order", { billId, sharedGroupId: dish2[0].sharedGroupId, expected: dish2.map(o => ({ orderId: o.orderId, updatedAt: o.updatedAt })) })
+  check("delete_shared_order: removes every row of the dish", dishDeleted.data?.deletedRows === 3 && (await dishRows()).length === 0)
+
+  // 受け取り先・記録の共有・支払い済み・参加者の削除・前回のメンバー
+  const payee = await tool(access, "set_payee_note", { billId, payeeNote: "PayPay: mcp-smoke" })
+  const billWithRecord = await tool(access, "get_bill", { billId })
+  check("set_payee_note", payee.data?.payeeNote === "PayPay: mcp-smoke" && billWithRecord.data?.payeeNote === "PayPay: mcp-smoke" && billWithRecord.data?.menuItemCount === 3)
+  if (recordReady) {
+    const recordOn = await tool(access, "share_record", { billId, enabled: true })
+    const shared = await tool(access, "get_bill", { billId })
+    const page = await fetch(recordOn.data?.recordUrl || origin + "/record/missing")
+    check("share_record: link opens without login", /\/record\/[A-Za-z0-9_-]{32}$/.test(recordOn.data?.recordUrl || "") && shared.data?.recordUrl === recordOn.data.recordUrl && page.status === 200 && /noindex/.test(page.headers.get("x-robots-tag") || await page.text()))
+    const recordOff = await tool(access, "share_record", { billId, enabled: false })
+    const closed = await fetch(recordOn.data.recordUrl)
+    check("share_record: turning it off removes the link", recordOff.data?.shared === false && recordOff.data?.recordUrl === null && closed.status === 404)
+  } else {
+    check("share_record: hidden until the record page ships", billWithRecord.data?.recordUrl === null)
+  }
+  const pv3 = await tool(access, "preview_settlement", settleArgs)
+  await tool(access, "confirm_settlement", { ...settleArgs, confirmCode: pv3.data?.confirmCode })
+  const gs2 = await tool(access, "get_settlement", { billId })
+  const firstPayment = gs2.data?.payments?.[0]
+  const paid = await tool(access, "mark_paid", { billId, paymentId: firstPayment?.paymentId, paid: true })
+  const wrongBill = await tool(access, "mark_paid", { billId: created.data.billId === billId ? "00000000-0000-4000-8000-000000000000" : billId, paymentId: firstPayment?.paymentId, paid: true })
+  const unpaid = await tool(access, "mark_paid", { billId, paymentId: firstPayment?.paymentId, paid: false })
+  check("mark_paid: marks and unmarks a payment of this bill only", gs2.data?.status === "confirmed" && gs2.data?.payeeNote === "PayPay: mcp-smoke" && paid.data?.isPaid === true && paid.data?.amount === firstPayment.amount && wrongBill.isError && unpaid.data?.isPaid === false, { paid: paid.data })
+  const extra = await tool(access, "add_members", { billId, displayNames: ["来ない人"] })
+  const removed = await tool(access, "remove_member", { billId, memberId: extra.data.members[0].memberId })
+  const keepsOrders = await tool(access, "remove_member", { billId, memberId: tanaka.memberId })
+  check("remove_member: removes a member without orders, keeps one with orders", removed.data?.removed?.displayName === "来ない人" && keepsOrders.isError && keepsOrders.data?.code === "member_has_orders")
+  const afterParty = await tool(access, "create_bill", { name: `MCP検証 ${run} 二次会`, eventDate: "2026-11-27", copyMembersFromBillId: billId, idempotencyKey: `k3-${run}` })
+  const afterPartyBill = await tool(access, "get_bill", { billId: afterParty.data?.billId })
+  check("create_bill: copies the earlier bill's members by name", afterParty.data?.copiedMembers === 2 && afterPartyBill.data?.members?.length === 3 && afterPartyBill.data.members.filter(m => m.isProxy).map(m => m.displayName).sort().join() === ["佐藤", "田中"].sort().join(), { members: afterPartyBill.data?.members })
 
   // 参加者（幹事ではない）として連携した場合
   const otherConn = await connect(other)

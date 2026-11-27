@@ -25,6 +25,8 @@ export const createTableSchema = z
     requestId: z.string().uuid().optional(),
     // 前の会計の参加者を、名前だけの参加者として写す。アカウントは結び付けない。
     copyMembersFromTableId: z.string().uuid().optional(),
+    // 別の人を幹事にして作る。指定できるのは、自分も参加している会計にいる、アカウントのある参加者だけ。作った人は参加者として入る。
+    ownerMember: z.object({ tableId: z.string().uuid(), memberId: z.string().uuid() }).strict().optional(),
   })
   .strict();
 
@@ -84,7 +86,7 @@ export function parseEventDate(value: string): Date | null {
 
 export async function createTable(userId: string, isGuest: boolean, data: CreateTableBody) {
   const { tableName, eventDate, displayName, usePassword } = data;
-  const payloadHash = createHash("sha256").update(JSON.stringify({ tableName, eventDate, displayName, usePassword, billingSettings: data.billingSettings, ...(data.copyMembersFromTableId ? { copyMembersFromTableId: data.copyMembersFromTableId } : {}) })).digest("hex");
+  const payloadHash = createHash("sha256").update(JSON.stringify({ tableName, eventDate, displayName, usePassword, billingSettings: data.billingSettings, ...(data.copyMembersFromTableId ? { copyMembersFromTableId: data.copyMembersFromTableId } : {}), ...(data.ownerMember ? { ownerMember: data.ownerMember } : {}) })).digest("hex");
 
   // eventDate を Date に変換 (Invalid Date と存在しない日付を弾く)
   const eventDateObj = parseEventDate(eventDate);
@@ -105,18 +107,34 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
     return await db.transaction(async db => {
     const [identity] = await db.select().from(users).where(eq(users.id, userId)).for("share");
     if (!identity || (identity.isGuestUser && identity.guestTokenExpiresAt && identity.guestTokenExpiresAt <= new Date())) return NextResponse.json({ error: "認証情報が変更されました。再読み込みしてください" }, { status: 401 });
-    // 写す元は、自分が参加している会計に限る。自分の行は幹事として別に作るので写さない。
+    // 幹事にする別の人。知らない人を勝手に幹事にできないよう、自分も参加している会計の、アカウントのある参加者に限る。
+    let owner: { userId: string; displayName: string; isGuest: boolean } | null = null;
+    if (data.ownerMember) {
+      const source = await db.select({ id: tableMembers.id, userId: tableMembers.userId, displayName: tableMembers.displayName }).from(tableMembers)
+        .where(eq(tableMembers.tableId, data.ownerMember.tableId));
+      if (!source.some(member => member.userId === userId)) return NextResponse.json({ error: "幹事にする人のいる会計に参加していません", code: "owner_source_forbidden" }, { status: 403 });
+      const target = source.find(member => member.id === data.ownerMember!.memberId);
+      if (!target) return NextResponse.json({ error: "幹事にする人が、その会計の参加者にいません", code: "unknown_member" }, { status: 400 });
+      if (!target.userId) return NextResponse.json({ error: "名前だけの参加者は幹事にできません。本人が warimeshi で参加している必要があります。", code: "owner_needs_account" }, { status: 400 });
+      if (target.userId !== userId) {
+        const [account] = await db.select({ isGuestUser: users.isGuestUser, guestTokenExpiresAt: users.guestTokenExpiresAt }).from(users).where(eq(users.id, target.userId));
+        if (!account || (account.isGuestUser && account.guestTokenExpiresAt && account.guestTokenExpiresAt <= new Date())) return NextResponse.json({ error: "この人のアカウントは使えなくなっています。", code: "owner_needs_account" }, { status: 400 });
+        owner = { userId: target.userId, displayName: target.displayName, isGuest: account.isGuestUser };
+      }
+    }
+    const ownerId = owner?.userId ?? userId;
+    // 写す元は、自分が参加している会計に限る。自分と幹事の行は別に作るので写さない。
     let copiedNames: string[] = [];
     if (data.copyMembersFromTableId) {
       const source = await db.select({ userId: tableMembers.userId, displayName: tableMembers.displayName }).from(tableMembers)
         .where(eq(tableMembers.tableId, data.copyMembersFromTableId)).orderBy(tableMembers.joinedAt, tableMembers.id);
       if (!source.some(member => member.userId === userId)) return NextResponse.json({ error: "写す元の会計に参加していません", code: "copy_source_forbidden" }, { status: 403 });
-      copiedNames = [...new Set(source.filter(member => member.userId !== userId).map(member => member.displayName))].slice(0, 99);
+      copiedNames = [...new Set(source.filter(member => member.userId !== userId && member.userId !== ownerId).map(member => member.displayName))].slice(0, 99);
     }
     const [newTable] = await db
       .insert(tables)
       .values({
-        ownerUserId: userId,
+        ownerUserId: ownerId,
         name: tableName,
         eventDate: eventDateObj,
         inviteToken,
@@ -132,25 +150,24 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
 
     if (!newTable) {
       if (data.requestId) {
-        const [previous] = await db.select().from(tables).where(and(eq(tables.ownerUserId, userId), eq(tables.creationRequestId, data.requestId)));
+        const [previous] = await db.select().from(tables).where(and(eq(tables.ownerUserId, ownerId), eq(tables.creationRequestId, data.requestId)));
         if (previous?.creationPayloadHash === payloadHash) return NextResponse.json({ success: true, replayed: true, tableId: previous.id, inviteToken: previous.inviteToken, invitePassword: previous.invitePassword ? decryptInvitePassword(previous.invitePassword) : null });
         return NextResponse.json({ error: "同じ作成操作の内容が変わっています。テーブル一覧を確認してください。" }, { status: 409 });
       }
       return NextResponse.json({ error: "Failed to create table" }, { status: 400 });
     }
 
-    await db.insert(tableMembers).values({
-      tableId: newTable.id,
-      userId: userId,
-      displayName,
-      isMaster: true,
-      isGuest: isGuest,
-    });
-    if (copiedNames.length) {
-      await db.insert(tableMembers).values(copiedNames.map(name => ({ tableId: newTable.id, userId: null, displayName: name, isGuest: true, addedByUserId: userId })));
-    }
+    // 参加の時刻を1ミリ秒ずつずらして入れる（同じ時刻だと並びが決まらない）。幹事、作った人、写した人の順。
+    const joined = Date.now();
+    const people = owner
+      ? [{ userId: owner.userId, displayName: owner.displayName, isMaster: true, isGuest: owner.isGuest }, { userId, displayName, isMaster: false, isGuest }]
+      : [{ userId, displayName, isMaster: true, isGuest }];
+    await db.insert(tableMembers).values([
+      ...people.map((person, index) => ({ tableId: newTable.id, ...person, joinedAt: new Date(joined + index) })),
+      ...copiedNames.map((name, index) => ({ tableId: newTable.id, userId: null, displayName: name, isMaster: false, isGuest: true, addedByUserId: userId, joinedAt: new Date(joined + people.length + index) })),
+    ]);
 
-    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: plainPassword, copiedMembers: copiedNames.length });
+    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: plainPassword, copiedMembers: copiedNames.length, ownerName: owner?.displayName ?? null });
     });
   } catch (error) {
     console.error("Table creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
@@ -388,6 +405,43 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
       console.error("Table update error:", { type: error instanceof Error ? error.name : "UnknownError" });
       return NextResponse.json({ error: "Failed to update table" }, { status: 400 });
     }
+  }, userId);
+}
+
+/** 会計を消す。幹事だけ。注文・参加者・精算・メニュー・タクシーの記録も一緒に消え、元に戻せない。 */
+export async function deleteTable(userId: string, tableId: string) {
+  try {
+    const [table] = await db.select({ ownerUserId: tables.ownerUserId }).from(tables).where(eq(tables.id, tableId)).limit(1);
+    if (!table || table.ownerUserId !== userId) return NextResponse.json({ error: "テーブルを削除する権限がありません", code: "owner_only" }, { status: 403 });
+    const deleted = await db.delete(tables).where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId))).returning({ id: tables.id });
+    if (!deleted.length) return NextResponse.json({ error: "会計の状態が変更されました" }, { status: 409 });
+    tableEvents.emitTableEvent(tableId, "member:left", {});
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Table deletion error:", { type: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Failed to delete table" }, { status: 400 });
+  }
+}
+
+/**
+ * 幹事を、会計のほかの参加者に替える。今の幹事だけができる。
+ * 新しい幹事は自分のアカウントで参加している人に限る（名前だけの参加者には渡せない）。前の幹事は参加者として残る。
+ */
+export async function transferOwnership(userId: string, tableId: string, newOwnerMemberId: string) {
+  return tableWrite(tableId, "table:updated", async tx => {
+    const [table] = await tx.select({ ownerUserId: tables.ownerUserId }).from(tables).where(eq(tables.id, tableId));
+    if (table?.ownerUserId !== userId) return NextResponse.json({ error: "幹事の交代は、今の幹事だけができます", code: "owner_only" }, { status: 403 });
+    const [target] = await tx.select().from(tableMembers).where(and(eq(tableMembers.id, newOwnerMemberId), eq(tableMembers.tableId, tableId)));
+    if (!target) return NextResponse.json({ error: "その参加者はこの会計にいません", code: "unknown_member" }, { status: 400 });
+    if (!target.userId) return NextResponse.json({ error: "名前だけの参加者は幹事にできません。本人が warimeshi で参加している必要があります。", code: "owner_needs_account" }, { status: 400 });
+    if (target.userId === userId) return NextResponse.json({ error: "すでにこの会計の幹事です", code: "already_owner" }, { status: 400 });
+    const [account] = await tx.select({ isGuestUser: users.isGuestUser, guestTokenExpiresAt: users.guestTokenExpiresAt }).from(users).where(eq(users.id, target.userId));
+    if (!account || (account.isGuestUser && account.guestTokenExpiresAt && account.guestTokenExpiresAt <= new Date())) return NextResponse.json({ error: "この人のアカウントは使えなくなっています。", code: "owner_needs_account" }, { status: 400 });
+    // 幹事の印（is_master）は一覧や招待の画面が読むので、持ち主と一緒に付け替える。
+    await tx.update(tableMembers).set({ isMaster: false }).where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.isMaster, true)));
+    await tx.update(tableMembers).set({ isMaster: true }).where(eq(tableMembers.id, target.id));
+    await tx.update(tables).set({ ownerUserId: target.userId, updatedAt: new Date() }).where(eq(tables.id, tableId));
+    return NextResponse.json({ success: true, newOwnerMemberId: target.id, newOwnerName: target.displayName, newOwnerIsGuest: account.isGuestUser });
   }, userId);
 }
 

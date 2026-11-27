@@ -1,6 +1,7 @@
 /* global URL, fetch, AbortSignal, URLSearchParams */
 // Local-only end-to-end check of the AI connector: OAuth (DCR + PKCE + consent) and every MCP tool.
 // Uses synthetic users and bills in the dedicated development database. Never point it at production.
+import { setTimeout as delay } from "node:timers/promises"
 import assert from "node:assert/strict"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
@@ -51,12 +52,21 @@ async function connect(user, scope) {
 
 let rpcId = 0
 async function rpc(accessToken, method, params, extraHeaders = {}) {
-  const res = await fetch(origin + "/api/mcp", {
+  const send = () => fetch(origin + "/api/mcp", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...extraHeaders },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
     signal: AbortSignal.timeout(30000),
   })
+  let res = await send()
+  // 1人あたり毎分 120 回の制限に当たったら、案内された秒数だけ待ってやり直す（制限は迂回しない）。
+  for (let attempt = 0; res.status === 429 && attempt < 3; attempt++) {
+    const seconds = Number(res.headers.get("retry-after"))
+    assert.ok(Number.isFinite(seconds) && seconds > 0 && seconds <= 60, "Unexpected rate limit")
+    console.log(`Respecting Retry-After ${seconds}s`)
+    await delay(seconds * 1000 + 200)
+    res = await send()
+  }
   const text = await res.text()
   let data
   try { data = JSON.parse(text) } catch { const line = text.split("\n").find(l => l.startsWith("data:")); data = line ? JSON.parse(line.slice(5)) : { raw: text.slice(0, 300) } }
@@ -102,7 +112,7 @@ try {
   const names = (list.data.result?.tools ?? []).map(t => t.name)
   // share_record は、記録ページを公開するまで出さない。
   const recordReady = names.includes("share_record")
-  check(`mcp: tools/list has ${recordReady ? 36 : 35} tools with annotations`, names.length === (recordReady ? 36 : 35) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  check(`mcp: tools/list has ${recordReady ? 40 : 39} tools with annotations`, names.length === (recordReady ? 40 : 39) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
   const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
@@ -360,6 +370,38 @@ try {
   const restored = await tool(access, "archive_bill", { billId, archived: false })
   const visibleAgain = await tool(otherToken, "get_bill", { billId })
   check("archive_bill: hides the bill from members, freezes it, and can be undone", archived.data?.isArchived === true && hidden.isError && !ownerStillSees.isError && frozen.isError && restored.data?.isArchived === false && !visibleAgain.isError, { hidden: hidden.data, frozen: frozen.data })
+  // 別の人を幹事にして作る
+  const handedArgs = { name: `MCP検証 ${run} 幹事は別の人`, eventDate: "2026-11-27", ownerMember: { billId, memberId: otherMemberId }, idempotencyKey: `k4-${run}` }
+  const handed = await tool(access, "create_bill", handedArgs)
+  const handedAgain = await tool(access, "create_bill", handedArgs)
+  const handedId = handed.data?.billId
+  const handedAsOther = await tool(otherToken, "get_bill", { billId: handedId })
+  const handedAsCreator = await tool(access, "get_bill", { billId: handedId })
+  check("create_bill: another member becomes the organizer and the caller joins as a member", handed.data?.isOrganizer === false && handed.data.organizer === "参加者" && handedAgain.data?.replayed === true && handedAgain.data.billId === handedId && handedAsOther.data?.isOrganizer === true && handedAsCreator.data?.isOrganizer === false && handedAsCreator.data.members.length === 2, { handed: handed.data, members: handedAsCreator.data?.members })
+  const proxyOrganizer = await tool(access, "create_bill", { name: `MCP検証 ${run} 名前だけの幹事`, eventDate: "2026-11-27", ownerMember: { billId, memberId: tanaka.memberId }, idempotencyKey: `k5-${run}` })
+  check("create_bill: a name-only member cannot be made the organizer", proxyOrganizer.isError && proxyOrganizer.data?.code === "owner_needs_account", proxyOrganizer.data)
+  // 幹事の交代（プレビューの確認コードが要る）
+  const creatorMember = handedAsOther.data.members.find(m => !m.isSelf)
+  const transferArgs = { billId: handedId, newOwnerMemberId: creatorMember.memberId }
+  const transferByMember = await tool(access, "preview_transfer_ownership", transferArgs)
+  const transferToProxy = await tool(access, "preview_transfer_ownership", { billId, newOwnerMemberId: tanaka.memberId })
+  const transferPreview = await tool(otherToken, "preview_transfer_ownership", transferArgs)
+  const transferBadCode = await tool(otherToken, "transfer_ownership", { ...transferArgs, confirmCode: "x".repeat(20) })
+  const transferred = await tool(otherToken, "transfer_ownership", { ...transferArgs, confirmCode: transferPreview.data?.confirmCode })
+  const transferReused = await tool(otherToken, "transfer_ownership", { ...transferArgs, confirmCode: transferPreview.data?.confirmCode })
+  const afterTransfer = await tool(access, "get_bill", { billId: handedId })
+  check("transfer_ownership: organizer only, needs the preview code, moves the role", transferByMember.data?.code === "owner_only" && transferToProxy.data?.code === "owner_needs_account" && typeof transferPreview.data?.confirmCode === "string" && transferPreview.data.newOrganizer === creatorMember.displayName && transferBadCode.data?.code === "stale_preview" && transferred.data?.organizer === creatorMember.displayName && transferReused.data?.code === "owner_only" && afterTransfer.data?.isOrganizer === true, { preview: transferPreview.data, transferred: transferred.data, reused: transferReused.data })
+  // 会計の削除（プレビューのあとに中身が変わると、古い確認コードは使えない）
+  const deleteByMember = await tool(otherToken, "preview_delete_bill", { billId: handedId })
+  const deletePreview = await tool(access, "preview_delete_bill", { billId: handedId })
+  await tool(access, "add_members", { billId: handedId, displayNames: ["あとから来た人"] })
+  const deleteStale = await tool(access, "delete_bill", { billId: handedId, confirmCode: deletePreview.data?.confirmCode })
+  const deletePreview2 = await tool(access, "preview_delete_bill", { billId: handedId })
+  const deletedBill = await tool(access, "delete_bill", { billId: handedId, confirmCode: deletePreview2.data?.confirmCode })
+  const goneForOrganizer = await tool(access, "get_bill", { billId: handedId })
+  const goneForMember = await tool(otherToken, "get_bill", { billId: handedId })
+  const [stillThere] = await sql`select count(*)::int as n from tables where id = ${handedId}`
+  check("delete_bill: organizer only, needs a fresh preview code, removes the bill for everyone", deleteByMember.data?.code === "owner_only" && deletePreview.data?.memberCount === 2 && deleteStale.data?.code === "stale_preview" && deletePreview2.data?.memberCount === 3 && deletedBill.data?.deleted === true && goneForOrganizer.isError && goneForMember.isError && stillThere.n === 0, { preview: deletePreview.data, stale: deleteStale.data, deleted: deletedBill.data })
   void t
 
   // 読み取りだけの連携

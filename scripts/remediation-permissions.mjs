@@ -220,35 +220,43 @@ try {
   const f = await fixture(guestOwner, guestMember, accountMember, { ...guestOwner, role: "owner" }, "normal")
   assert.equal((await api(`/api/payments/${f.paymentId}`, guestOwner, "PATCH", { isPaid: true })).status, 200)
   const beforeDisconnect = await snapshot(f.id)
-  let releaseLock
-  let lockReady
-  const gate = new Promise(resolve => { releaseLock = resolve })
-  const ready = new Promise(resolve => { lockReady = resolve })
-  let lockPid
-  const lock = sql.begin(async tx => {
-    await tx`select id from tables where id = ${f.id} for update`
-    lockPid = (await tx`select pg_backend_pid() as pid`)[0].pid
-    lockReady()
-    await gate
-  })
-  const abort = new AbortController()
   let blocked = false
   let interrupted
-  try {
-    await Promise.race([ready, lock])
-    const pending = fetch(origin + "/api/payments", {
-      method: "POST", headers: { Origin: origin, "Content-Type": "application/json", ...guestOwner.headers },
-      body: JSON.stringify({ tableId: f.id, payerId: f.ownerMember, splitMode: "equal" }),
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
-    }).then(response => ({ status: response.status }), error => ({ errorName: error.name }))
-    for (let i = 0; i < 100; i++) {
-      const waiting = await sql`select pid from pg_stat_activity where ${lockPid}::integer = any(pg_blocking_pids(pid))`
-      if (waiting.length) { blocked = true; break }
-      await delay(25)
-    }
-    abort.abort()
-    interrupted = await pending
-  } finally { abort.abort(); releaseLock(); await lock }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let releaseLock
+    let lockReady
+    const gate = new Promise(resolve => { releaseLock = resolve })
+    const ready = new Promise(resolve => { lockReady = resolve })
+    let lockPid
+    const lock = sql.begin(async tx => {
+      await tx`select id from tables where id = ${f.id} for update`
+      lockPid = (await tx`select pg_backend_pid() as pid`)[0].pid
+      lockReady()
+      await gate
+    })
+    const abort = new AbortController()
+    try {
+      await Promise.race([ready, lock])
+      const pending = fetch(origin + "/api/payments", {
+        method: "POST", headers: { Origin: origin, "Content-Type": "application/json", ...guestOwner.headers },
+        body: JSON.stringify({ tableId: f.id, payerId: f.ownerMember, splitMode: "equal" }),
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
+      }).then(response => ({ status: response.status, retryAfter: response.headers.get("retry-after") }), error => ({ errorName: error.name }))
+      for (let i = 0; i < 100; i++) {
+        const waiting = await sql`select pid from pg_stat_activity where ${lockPid}::integer = any(pg_blocking_pids(pid))`
+        if (waiting.length) { blocked = true; break }
+        await delay(25)
+      }
+      abort.abort()
+      interrupted = await pending
+    } finally { abort.abort(); releaseLock(); await lock }
+    // 回数制限で止められた要求は、ロック待ちまで届いていない。案内された秒数だけ待ってから確かめ直す（制限は迂回しない）。
+    if (interrupted.status !== 429) break
+    const seconds = Number(interrupted.retryAfter)
+    assert.ok(Number.isFinite(seconds) && seconds > 0 && seconds <= 60, "Unexpected rate limit; do not bypass it")
+    console.log(`Respecting Retry-After ${seconds}s before the lock-wait check`)
+    await delay(seconds * 1000 + 100)
+  }
   const replay = await api("/api/payments", guestOwner, "POST", { tableId: f.id, payerId: f.ownerMember, splitMode: "equal" })
   const afterDisconnect = await snapshot(f.id)
   recovery.push({ name: "client disconnect during parent-lock wait and replay", blockedOnOurFixture: blocked, interrupted, retryStatus: replay.status, paidRowsPreserved: digest(beforeDisconnect.payments) === digest(afterDisconnect.payments), ordersPreserved: digest(beforeDisconnect.orders) === digest(afterDisconnect.orders), passed: blocked && interrupted.errorName === "AbortError" && replay.status === 200 && digest(beforeDisconnect.payments) === digest(afterDisconnect.payments) && digest(beforeDisconnect.orders) === digest(afterDisconnect.orders) })

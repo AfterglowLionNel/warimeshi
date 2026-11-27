@@ -6,7 +6,6 @@ import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite"
 import { and, eq } from "drizzle-orm"
 import * as schema from "@/lib/db/schema"
 import { DEFAULT_BILLING } from "@/lib/utils/billing"
-import sharp from "sharp"
 
 const state = vi.hoisted(() => ({ db: null as unknown, userId: null as string | null }))
 vi.mock("@/lib/db", () => ({ get db() { return state.db } }))
@@ -19,7 +18,6 @@ import { GET as getMenu, POST as saveMenu, PATCH as editMenu, DELETE as deleteMe
 import { POST as addOrders, PATCH as editShared } from "@/app/api/orders/route"
 import { POST as settle, GET as getPayments } from "@/app/api/payments/route"
 import { PATCH as markPaid } from "@/app/api/payments/[id]/route"
-import { POST as readMenu } from "@/app/api/tables/[id]/menu/read/route"
 
 let pg: PGlite
 let database: PgliteDatabase<typeof schema>
@@ -74,20 +72,6 @@ describe("menu and billing routes on isolated Postgres", () => {
       expect(paid.rows[0]).toEqual({ amount: 1600, is_paid: true, paid_at: new Date("2026-09-01T12:00:00Z") })
     } finally { await restored.close() }
   }, 15000)
-  it("stores a completed image reading and replays it without another provider call", async () => {
-    vi.stubEnv("MENU_AI_PROVIDER", "gateway"); vi.stubEnv("AI_GATEWAY_URL", "http://localhost:8787"); vi.stubEnv("AI_GATEWAY_TOKEN", "test-token")
-    const fetcher = vi.fn().mockResolvedValue(Response.json({ output: JSON.stringify({ items: [{ name: "枝豆", unitPrice: 350, taxMode: "included", note: "" }] }) }))
-    vi.stubGlobal("fetch", fetcher)
-    const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).png().toBuffer()
-    const payload = { requestId: randomUUID(), billingVersion: 0, images: [{ mimeType: "image/png", dataBase64: bytes.toString("base64") }] }
-    const first = await readMenu(request("POST", payload), context())
-    expect(first.status).toBe(200); expect((await first.json()).items[0].unitPrice).toBe(350)
-    expect((await readMenu(request("POST", payload), context())).status).toBe(200)
-    expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(await database.select().from(schema.menuItems).where(eq(schema.menuItems.tableId, tableId))).toHaveLength(0)
-    const [reading] = await database.select().from(schema.menuReadings).where(eq(schema.menuReadings.id, payload.requestId))
-    expect(reading.status).toBe("completed"); expect(reading).not.toHaveProperty("images")
-  })
   it("preserves existing paid IDs, amounts and timestamps during migration", async () => {
     const [payment] = await database.select().from(schema.payments).where(eq(schema.payments.id, oldPayment))
     expect(payment).toMatchObject({ id: oldPayment, amount: 1600, isPaid: true, paidAt: new Date("2026-09-01T12:00:00Z") })
@@ -192,20 +176,6 @@ describe("menu and billing routes on isolated Postgres", () => {
     await database.update(schema.tables).set({ isArchived: true }).where(eq(schema.tables.id, tableId))
     state.userId = owner
     expect((await saveMenu(request("POST", { requestId: randomUUID(), billingVersion: 0, items: [{ name: "料理", unitPrice: 100 }] }), context())).status).toBe(403)
-  })
-  it("rejects image reads from nonmembers before any provider call", async () => {
-    state.userId = outsider
-    const spy = vi.spyOn(globalThis, "fetch")
-    expect((await readMenu(request("POST", {}), context())).status).toBe(403)
-    expect(spy).not.toHaveBeenCalled(); spy.mockRestore()
-  })
-  it.each(["processing", "user quota", "table quota"])("rejects a reading before provider use when %s is reached", async limit => {
-    vi.stubEnv("MENU_AI_PROVIDER", "gateway"); vi.stubEnv("AI_GATEWAY_URL", "http://localhost:8787"); vi.stubEnv("AI_GATEWAY_TOKEN", "test-token")
-    const count = limit === "processing" ? 1 : limit === "user quota" ? 30 : 60
-    await database.insert(schema.menuReadings).values(Array.from({ length: count }, () => ({ id: randomUUID(), tableId, userId: limit === "table quota" ? participant : owner, payloadHash: "fixture", status: limit === "processing" ? "processing" : "failed" })))
-    const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher)
-    const response = await readMenu(request("POST", { requestId: randomUUID(), billingVersion: 0, images: [{ mimeType: "image/png", dataBase64: "AAAA" }] }), context())
-    expect(response.status).toBe(429); expect(fetcher).not.toHaveBeenCalled()
   })
   it("does not accept stale tax settings when saving menu items", async () => {
     await updateTable(request("PATCH", { billingSettings: { ...DEFAULT_BILLING, taxMode: "excluded" }, expectedBillingVersion: 0 }), context())

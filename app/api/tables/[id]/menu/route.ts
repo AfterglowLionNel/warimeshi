@@ -10,7 +10,6 @@ import { requireSameOrigin } from "@/lib/security/origin-check"
 import { tableWrite } from "@/lib/db/table-write"
 import { menuAccess } from "@/lib/menu/access"
 import { menuItemInputSchema } from "@/lib/menu/types"
-import { menuProviderInfo } from "@/lib/menu/provider"
 
 type Context = { params: Promise<{ id: string }> }
 const versionSchema = z.number().int().min(0)
@@ -28,7 +27,7 @@ export async function GET(request: Request, { params }: Context) {
   if (!table) return forbidden()
   const items = await db.select({ id: menuItems.id, name: menuItems.name, unitPrice: menuItems.unitPrice, version: menuItems.version }).from(menuItems)
     .where(and(eq(menuItems.tableId, id), isNull(menuItems.deletedAt))).orderBy(menuItems.createdAt, menuItems.id)
-  return NextResponse.json({ items, billingVersion: table.billingVersion, provider: menuProviderInfo() }, { headers: { "Cache-Control": "no-store" } })
+  return NextResponse.json({ items, billingVersion: table.billingVersion }, { headers: { "Cache-Control": "no-store" } })
 }
 
 async function mutate(request: Request, { params }: Context, operation: "create" | "edit" | "delete") {

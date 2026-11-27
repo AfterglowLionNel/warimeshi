@@ -17,7 +17,6 @@ import {
 import { relations, sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
 import type { BillingSettings } from "@/lib/utils/billing";
-import type { MenuExtraction } from "@/lib/menu/types";
 
 // =====================================================
 // Auth.js Adapter Tables
@@ -122,13 +121,15 @@ export const menuRequests = pgTable("menu_requests", {
   itemIds: jsonb("item_ids").$type<string[]>().notNull(),
 }, request => [primaryKey({ columns: [request.tableId, request.requestId] })]);
 
+// メニュー画像の読み取り（2026-11-27 に廃止）の記録。アプリからは読み書きしない。
+// 既存の行を消さないよう、表を落とすマイグレーションはまだ作らない。
 export const menuReadings = pgTable("menu_readings", {
   id: uuid("id").primaryKey(),
   tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   payloadHash: text("payload_hash").notNull(),
   status: text("status").notNull(),
-  result: jsonb("result").$type<MenuExtraction>(),
+  result: jsonb("result"),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 }, reading => [
   index("menu_readings_user_created_idx").on(reading.userId, reading.createdAt),

@@ -54,6 +54,7 @@ import {
   Link2,
   Camera,
   X,
+  FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQrScanner } from "@/lib/hooks/use-qr-scanner";
@@ -69,6 +70,7 @@ interface TableData {
   name: string;
   event_date: string;
   invite_token: string;
+  record_token?: string | null;
   is_archived: boolean;
   is_master: boolean;
   member_count: number;
@@ -680,6 +682,19 @@ function TableCard({
               <ChevronRight className="h-5 w-5 text-[var(--wm-ink-3)]" />
             </div>
           </Link>
+
+          {table.record_token && (
+            <div className="flex items-center">
+              <Link
+                href={`/record/${table.record_token}`}
+                aria-label={`${table.name}の記録を見る`}
+                title="記録を見る"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--wm-ink-3)] hover:bg-[var(--wm-surface)]"
+              >
+                <FileText className="h-4 w-4" />
+              </Link>
+            </div>
+          )}
 
           {table.is_master && (
             <div className="flex items-center pr-2">

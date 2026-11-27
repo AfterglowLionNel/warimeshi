@@ -36,6 +36,10 @@ interface PaymentTrackerProps {
   members?: TableMember[]
   orders?: Order[]
   adjustmentSummary?: string | null
+  payeeNote?: string | null
+  recordUrl?: string | null
+  // 幹事だけに渡す。記録のリンクの共有を始める・止める。
+  onRecordChange?: (enabled: boolean) => Promise<void>
 }
 
 export function PaymentTracker({
@@ -49,6 +53,9 @@ export function PaymentTracker({
   members = [],
   orders = [],
   adjustmentSummary = null,
+  payeeNote = null,
+  recordUrl = null,
+  onRecordChange,
 }: PaymentTrackerProps) {
   const [fetchError, setFetchError] = useState(false)
   const [needsRecalculation, setNeedsRecalculation] = useState(false)
@@ -196,21 +203,7 @@ export function PaymentTracker({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base flex items-center justify-between">
-          <span>支払い</span>
-          {!needsRecalculation && <SettlementShareButton
-            tableName={tableName}
-            eventDate={eventDate}
-            perPerson={memberAmounts[currentMemberId] || 0}
-            entries={shareEntries}
-            totalAmount={totalAmount}
-            bill={bill}
-            payerName={payerName}
-            adjustmentSummary={adjustmentSummary}
-            memberSummaries={shareMemberSummaries}
-            breakdowns={shareBreakdowns}
-          />}
-        </CardTitle>
+        <CardTitle className="text-base">支払い</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {bill && <BillBreakdown bill={bill} />}
@@ -251,6 +244,21 @@ export function PaymentTracker({
         <p className="text-xs text-muted-foreground text-center pt-1">
           合計 {formatCurrency(totalAmount)} / {memberCount}人
         </p>
+        {!needsRecalculation && <SettlementShareButton
+          tableName={tableName}
+          eventDate={eventDate}
+          perPerson={memberAmounts[currentMemberId] || 0}
+          entries={shareEntries}
+          totalAmount={totalAmount}
+          bill={bill}
+          payerName={payerName}
+          adjustmentSummary={adjustmentSummary}
+          memberSummaries={shareMemberSummaries}
+          breakdowns={shareBreakdowns}
+          payeeNote={payeeNote}
+          recordUrl={recordUrl}
+          onRecordChange={onRecordChange}
+        />}
       </CardContent>
     </Card>
   )

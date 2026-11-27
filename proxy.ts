@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
 const PROTECTED_PREFIXES = ["/settings"];
-const NO_STORE_PREFIXES = ["/auth", "/group", "/settings", "/solo", "/oauth"];
+const NO_STORE_PREFIXES = ["/auth", "/group", "/settings", "/solo", "/oauth", "/record"];
 
 function buildCsp(nonce: string) {
   // ホワイトリスト方式: NODE_ENV が "development" のとき "だけ" 緩和する。
@@ -68,6 +68,11 @@ export const proxy = auth((req) => {
   res.headers.set("x-nonce", nonce);
   if (isNoStore) {
     res.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
+  }
+  // 会計の記録はリンクそのものが鍵になる。検索に載せず、リンク先へ参照元を渡さない。
+  if (pathname.startsWith("/record/")) {
+    res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    res.headers.set("Referrer-Policy", "no-referrer");
   }
   return res;
 });

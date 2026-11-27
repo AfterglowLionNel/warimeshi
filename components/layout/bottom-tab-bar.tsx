@@ -14,7 +14,8 @@ const tabs: { key: TabKey; label: string; href: string; icon: typeof Home; match
   { key: "menu", label: "メニュー", href: "/menu", icon: Menu, matches: (p) => ["/menu", "/settings", "/privacy", "/contact"].some(path => p.startsWith(path)) },
 ]
 
-const HIDDEN_PREFIXES = ["/auth/"]
+// 会計の記録は、参加していない人も開く読み取り専用のページなので出さない。
+const HIDDEN_PREFIXES = ["/auth/", "/record/"]
 
 export function BottomTabBar() {
   const pathname = usePathname() ?? "/"

@@ -261,6 +261,13 @@ export function TableDetailClient({
   const [orders, setOrders] = useState(initialOrders)
   const [billing, setBilling] = useState(() => billingSettings(table.billing_settings))
   const [billingVersion, setBillingVersion] = useState(table.billing_version ?? 0)
+  // 受け取り先（幹事が書く）と、記録ページのリンク（共有中のときだけ）
+  const [payeeNote, setPayeeNote] = useState<string | null>(null)
+  const [payeeDraft, setPayeeDraft] = useState("")
+  const [payeeSaving, setPayeeSaving] = useState(false)
+  const [lastPayeeNote, setLastPayeeNote] = useState("")
+  const [recordToken, setRecordToken] = useState<string | null>(null)
+  const payeeLoaded = useRef(false)
   const [menuRefresh, setMenuRefresh] = useState(0)
   const [isCopied, setIsCopied] = useState(false)
   // リデザイン用 UI 状態
@@ -415,6 +422,9 @@ export function TableDetailClient({
       if (!membersRes.ok || !ordersRes.ok || !tableRes.ok) throw new Error("同期失敗")
       const updatedTable = await tableRes.json()
       setBilling(billingSettings(updatedTable.billing_settings)); setBillingVersion(updatedTable.billing_version ?? 0)
+      setPayeeNote(updatedTable.payee_note ?? null); setRecordToken(updatedTable.record_token ?? null)
+      // 入力欄には最初の1回だけ入れる。入力の途中で上書きしない。
+      if (!payeeLoaded.current) { payeeLoaded.current = true; setPayeeDraft(updatedTable.payee_note ?? "") }
       if (membersRes.ok) {
         const json = (await membersRes.json()) as ApiListResponse<ApiTableMember>
         if (json.data) setMembers(json.data.map(mapMemberFromApi))
@@ -917,6 +927,39 @@ export function TableDetailClient({
 
   const exemptionSummary = selectedExemptMember ? `${selectedExemptMember.display_name} は支払い0円` : null
   const settlementAdjustmentSummary = [exemptionSummary, funAdjustmentSummary].filter(Boolean).join(" / ") || null
+
+  // 前回の会計で書いた受け取り先を、この端末に覚えておく。
+  useEffect(() => {
+    try { setLastPayeeNote(localStorage.getItem("wm-payee-note") || "") } catch { /* 覚えていなくても動く */ }
+  }, [])
+  const savePayeeNote = async (value: string) => {
+    if (payeeSaving) return
+    setPayeeSaving(true)
+    try {
+      const res = await fetch(`/api/tables/${table.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", ...getApiHeaders() },
+        body: JSON.stringify({ payeeNote: value.trim() || null }), signal: AbortSignal.timeout(15000),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "受け取り先を保存できませんでした")
+      setPayeeNote(data.payee_note ?? null); setPayeeDraft(data.payee_note ?? "")
+      try { if (data.payee_note) { localStorage.setItem("wm-payee-note", data.payee_note); setLastPayeeNote(data.payee_note) } } catch { /* 覚えていなくても動く */ }
+      toast.success(data.payee_note ? "受け取り先を保存しました" : "受け取り先を消しました")
+    } catch (error) { toast.error(error instanceof Error && error.name !== "TimeoutError" ? error.message : "保存結果を確認できません。再読み込みして確認してください。") }
+    finally { setPayeeSaving(false) }
+  }
+  const changeRecordSharing = async (enabled: boolean) => {
+    try {
+      const res = await fetch(`/api/tables/${table.id}/record`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...getApiHeaders() },
+        body: JSON.stringify({ enabled }), signal: AbortSignal.timeout(15000),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "記録のリンクを変更できませんでした")
+      setRecordToken(data.record_token ?? null)
+      toast.success(data.record_token ? "見返せるリンクを付けました" : "リンクを止めました。以前のリンクは開けません")
+    } catch (error) { toast.error(error instanceof Error && error.name !== "TimeoutError" ? error.message : "保存結果を確認できません。再読み込みして確認してください。") }
+  }
 
   const [isCalculating, setIsCalculating] = useState(false)
   const calculatePayments = async () => {
@@ -1497,6 +1540,22 @@ export function TableDetailClient({
               </Select>
             </div>
 
+            {isTableOwner && !table.is_archived && (
+              <div className="space-y-2">
+                <Label htmlFor="payee-note" className="text-sm font-medium text-muted-foreground">受け取り先（任意）</Label>
+                <div className="flex gap-2">
+                  <Input id="payee-note" maxLength={200} placeholder="例: PayPay ID、振込先の口座" value={payeeDraft} onChange={(e) => setPayeeDraft(e.target.value)} className="h-11 text-base" />
+                  <Button type="button" variant="outline" className="h-11 shrink-0 bg-card" disabled={payeeSaving || payeeDraft.trim() === (payeeNote ?? "")} onClick={() => savePayeeNote(payeeDraft)}>保存</Button>
+                </div>
+                {!payeeDraft && !payeeNote && lastPayeeNote && (
+                  <button type="button" className="text-left text-xs font-medium text-[var(--wm-accent-pressed)] underline underline-offset-4" onClick={() => setPayeeDraft(lastPayeeNote)}>
+                    前回の受け取り先を使う: {lastPayeeNote}
+                  </button>
+                )}
+                <p className="text-xs text-muted-foreground">共有の文面と記録のページに出ます。記録のリンクを開いた人にも見えます。</p>
+              </div>
+            )}
+
             <div className="space-y-2">
               <Label className="text-sm font-medium text-muted-foreground">割り方</Label>
               <div className="flex gap-2">
@@ -1804,6 +1863,9 @@ export function TableDetailClient({
           members={members}
           orders={orders}
           adjustmentSummary={settlementAdjustmentSummary}
+          payeeNote={payeeNote}
+          recordUrl={recordToken && typeof window !== "undefined" ? `${window.location.origin}/record/${recordToken}` : null}
+          onRecordChange={isTableOwner ? changeRecordSharing : undefined}
         />
         </>)}
       </div>

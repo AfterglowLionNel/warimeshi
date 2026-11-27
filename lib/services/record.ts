@@ -9,8 +9,8 @@ import type { FunAdjustment } from "./settlement"
 // 会計の記録ページ（/record/<token>）と MCP が使う、読み取りだけの内容。
 // ログインを求めないので、招待コード・パスワード・利用者の ID・メールアドレスは一切返さない。
 
-// 記録ページの画面を公開するまでは false。共有の開始（Web の API と MCP の share_record）を出さない。
-export const RECORD_PAGE_READY = false
+// false にすると、記録ページと共有の開始（Web の API と MCP の share_record）をまとめて止められる。
+export const RECORD_PAGE_READY = true
 
 export type BillRecord = {
   name: string
@@ -57,13 +57,25 @@ function adjustmentTexts(settings: Settings, names: Map<string, string>) {
   return texts
 }
 
+// 同じ人が同じ品を何度も頼んだ分は、1行にまとめて数を足す（品名・単価・シェアの人数が同じもの）。
+function mergeSameItems(rows: { itemName: string | null; unitPrice: number; quantity: number; amount: number; sharedWith: number | null }[]) {
+  const merged = new Map<string, BillRecord["members"][number]["orders"][number]>()
+  for (const row of rows) {
+    const key = JSON.stringify([row.itemName, row.unitPrice, row.sharedWith])
+    const found = merged.get(key)
+    if (found) { found.quantity += row.quantity; found.amount += row.amount }
+    else merged.set(key, { itemName: row.itemName, quantity: row.quantity, amount: row.amount, sharedWith: row.sharedWith })
+  }
+  return [...merged.values()]
+}
+
 export async function getRecordByToken(token: string): Promise<BillRecord | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null
   const [table] = await db.select().from(tables).where(eq(tables.recordToken, token)).limit(1)
   if (!table) return null
   const members = await db.select({ id: tableMembers.id, displayName: tableMembers.displayName }).from(tableMembers)
     .where(eq(tableMembers.tableId, table.id)).orderBy(tableMembers.joinedAt, tableMembers.id)
-  const activeOrders = await db.select({ id: orders.id, memberId: orders.memberId, itemName: orders.itemName, quantity: orders.quantity, lineTotal: orders.lineTotal, sharedGroupId: orders.sharedGroupId, updatedAt: orders.updatedAt, createdAt: orders.createdAt })
+  const activeOrders = await db.select({ id: orders.id, memberId: orders.memberId, itemName: orders.itemName, unitPrice: orders.unitPrice, quantity: orders.quantity, lineTotal: orders.lineTotal, sharedGroupId: orders.sharedGroupId, updatedAt: orders.updatedAt, createdAt: orders.createdAt })
     .from(orders).where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
   const paymentRows = await db.select({ fromMemberId: payments.fromMemberId, toMemberId: payments.toMemberId, amount: payments.amount, isPaid: payments.isPaid })
     .from(payments).where(eq(payments.tableId, table.id))
@@ -97,7 +109,7 @@ export async function getRecordByToken(token: string): Promise<BillRecord | null
         amount: settled ? settings.memberAmounts?.[m.id] ?? 0 : null,
         paid: settled && m.id !== payerId && paidBy.has(m.id) ? paidBy.get(m.id)! : null,
         orderSubtotal: own.reduce((sum, o) => sum + o.lineTotal, 0),
-        orders: own.map(o => ({ itemName: o.itemName, quantity: o.quantity, amount: o.lineTotal, sharedWith: o.sharedGroupId ? groupSize.get(o.sharedGroupId) ?? null : null })),
+        orders: mergeSameItems(own.map(o => ({ itemName: o.itemName, unitPrice: o.unitPrice, quantity: o.quantity, amount: o.lineTotal, sharedWith: o.sharedGroupId ? groupSize.get(o.sharedGroupId) ?? null : null }))),
       }
     }),
     transfers: settled ? paymentRows.filter(p => names.has(p.fromMemberId) && names.has(p.toMemberId)).map(p => ({ from: names.get(p.fromMemberId)!, to: names.get(p.toMemberId)!, amount: p.amount, isPaid: p.isPaid })) : [],

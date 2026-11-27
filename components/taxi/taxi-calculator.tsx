@@ -148,6 +148,8 @@ export function TaxiCalculator({
   const [segmentMeterFare, setSegmentMeterFare] = useState("")
   // 「高速料金など、全員で均等に頭割りしたい固定額」(任意)
   const [segmentEqualSurcharge, setSegmentEqualSurcharge] = useState("")
+  // 区間別の割り方。新しい計算は「乗った距離に比例」。保存済みの古い記録は「区間ごと」のまま開く。
+  const [splitMethod, setSplitMethod] = useState<"distance" | "segment">("distance")
   const [isSaving, setIsSaving] = useState(false)
   const [isReading, setIsReading] = useState(false)
   const [saveStatus, setSaveStatus] = useState("")
@@ -175,6 +177,7 @@ export function TaxiCalculator({
     setSameDistance(input.sameDistance); setSamePersonCount(input.samePersonCount); setStartName(input.startName)
     setSegments(input.segments); setModifiers(input.modifiers); setNightSurcharge(input.nightSurcharge)
     setSegmentInputMode(input.segmentInputMode); setSegmentMeterFare(input.segmentMeterFare); setSegmentEqualSurcharge(input.segmentEqualSurcharge)
+    setSplitMethod(input.splitMethod)
     setSavedSnapshot(JSON.stringify({ vehicleType: savedVehicle, mode: savedMode, settings: savedSettings, input }))
   }, [])
   const loadRecord = useCallback(async (replace: boolean) => {
@@ -279,7 +282,7 @@ export function TaxiCalculator({
         settings.extraFromKm < (settings.baseKm || 0))
     )
 
-  const calculation = { mode, settings, input: { totalAmount, totalPersonCount, sameDistance, samePersonCount, startName, segments, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge } }
+  const calculation = { mode, settings, input: { totalAmount, totalPersonCount, sameDistance, samePersonCount, startName, segments, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge, splitMethod } }
   const results = calculateTaxi(calculation)
   const snapshot = JSON.stringify({ vehicleType, ...calculation })
   const saveRecord = async () => {
@@ -429,6 +432,24 @@ export function TaxiCalculator({
             </button>
           </div>
 
+          {/* 割り方: 乗った距離に比例（初期値）/ 区間ごと（従来） */}
+          <div className="space-y-1.5">
+            <div className="text-[12px] font-semibold text-[var(--wm-ink-2)]">割り方</div>
+            <div className="wm-tabs" role="group" aria-label="割り方">
+              <button type="button" className={`wm-tab ${splitMethod === "distance" ? "is-active" : ""}`} onClick={() => setSplitMethod("distance")} aria-pressed={splitMethod === "distance"}>
+                乗った距離に比例
+              </button>
+              <button type="button" className={`wm-tab ${splitMethod === "segment" ? "is-active" : ""}`} onClick={() => setSplitMethod("segment")} aria-pressed={splitMethod === "segment"}>
+                区間ごとに割る
+              </button>
+            </div>
+            <p className="text-[11.5px] leading-relaxed text-[var(--wm-ink-3)]">
+              {splitMethod === "distance"
+                ? "運賃を、それぞれが乗った距離の割合で分けます。遠くまで乗った人ほど、距離の分だけ多く払います。"
+                : "区間ごとの運賃を、その区間に乗っていた人で割ります。最後まで乗る人は、1人で乗った区間を全額払うので高くなります。"}
+            </p>
+          </div>
+
           {/* 使い方ヒント */}
           {showSegmentHint && (
             <div className="rounded-[12px] bg-[var(--wm-accent-soft)] p-3 text-[12px] leading-relaxed text-[var(--wm-accent-pressed)]">
@@ -439,8 +460,8 @@ export function TaxiCalculator({
                   {segmentInputMode === "fare" ? (
                     <>
                       <div>
-                        降りる時にメーターに出た合計金額と、各区間のだいたいの距離を入れてください。
-                        距離比 × 区間ごとの乗車人数で1人あたりを自動で按分します。料金設定の入力は不要です。
+                        降りる時にメーターに出た合計金額と、各区間（前の降車地からの距離）のだいたいの距離を入れてください。
+                        {splitMethod === "distance" ? "それぞれが乗った距離の割合で、1人あたりを自動で分けます。" : "距離比 × 区間ごとの乗車人数で、1人あたりを自動で分けます。"}料金設定の入力は不要です。
                       </div>
                       <div className="mt-1.5 rounded-[8px] bg-white/60 p-2 text-[11px] text-[var(--wm-ink-2)]">
                         例: メーター ¥3,200 / 居酒屋 → <span className="font-semibold">たかしの家 (2km)</span> → <span className="font-semibold">ゆうきのアパート (3km)</span>
@@ -743,7 +764,7 @@ export function TaxiCalculator({
                               )}
                             </div>
                             <div className="wm-num mt-0.5 text-[11px] text-[var(--wm-ink-3)]">
-                              {seg.distanceKm.toFixed(1)} km · {seg.riderCount}人乗車
+                              {results.splitMethod === "distance" ? `出発から ${seg.distanceFromStart.toFixed(1)} km` : `${seg.distanceKm.toFixed(1)} km · ${seg.riderCount}人乗車`}
                             </div>
                           </div>
                           <div className="text-right">
@@ -757,18 +778,31 @@ export function TaxiCalculator({
                         {isExpanded && (
                           <div className="mt-2.5 space-y-1 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-[11px]">
                             <div className="font-semibold text-foreground">計算式</div>
-                            <div className="text-[var(--wm-ink-3)]">
-                              区間料金 = 距離 × km 単価
-                            </div>
-                            <div className="wm-num text-foreground">
-                              = {seg.distanceKm.toFixed(1)} km × ¥{Math.round(results.pricePerKm).toLocaleString()}/km = ¥{seg.segmentFare.toLocaleString()}
-                            </div>
-                            <div className="text-[var(--wm-ink-3)] mt-1">
-                              距離按分 ÷ 乗車人数
-                            </div>
-                            <div className="wm-num text-foreground">
-                              = ¥{seg.segmentFare.toLocaleString()} ÷ {seg.riderCount}人 = ¥{seg.perPersonShare.toLocaleString()}
-                            </div>
+                            {results.splitMethod === "distance" ? (
+                              <>
+                                <div className="text-[var(--wm-ink-3)]">
+                                  距離分の運賃 × 乗った距離 ÷ 全員の乗った距離の合計
+                                </div>
+                                <div className="wm-num text-foreground">
+                                  = ¥{(results.totalFare - results.equalSurcharge).toLocaleString()} × {seg.distanceFromStart.toFixed(1)} km ÷ {results.segments.reduce((sum, row) => sum + row.distanceFromStart * row.dropCount, 0).toFixed(1)} km
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-[var(--wm-ink-3)]">
+                                  区間料金 = 距離 × km 単価
+                                </div>
+                                <div className="wm-num text-foreground">
+                                  = {seg.distanceKm.toFixed(1)} km × ¥{Math.round(results.pricePerKm).toLocaleString()}/km = ¥{seg.segmentFare.toLocaleString()}
+                                </div>
+                                <div className="text-[var(--wm-ink-3)] mt-1">
+                                  距離按分 ÷ 乗車人数（前の区間の分も足す）
+                                </div>
+                                <div className="wm-num text-foreground">
+                                  = ¥{seg.segmentFare.toLocaleString()} ÷ {seg.riderCount}人 = ¥{seg.perPersonShare.toLocaleString()}
+                                </div>
+                              </>
+                            )}
                             {results.pickupPerPerson > 0 && (
                               <div className="text-[var(--wm-ink-3)] mt-1">
                                 + 均等加算 (均等分割) = ¥{results.pickupPerPerson.toLocaleString()}/人

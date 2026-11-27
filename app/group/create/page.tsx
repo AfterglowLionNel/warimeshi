@@ -24,6 +24,9 @@ export default function CreateTablePage() {
   const [eventDate, setEventDate] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [usePassword, setUsePassword] = useState(false);
+  // 前の会計の参加者を、名前だけの参加者として写す。
+  const [copyFrom, setCopyFrom] = useState("");
+  const [pastBills, setPastBills] = useState<{ id: string; name: string; event_date: string; member_count: number }[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const router = useRouter();
@@ -37,6 +40,7 @@ export default function CreateTablePage() {
       const saved = JSON.parse(sessionStorage.getItem("wm-table-draft") || "null");
       if (saved && typeof saved.tableName === "string" && typeof saved.eventDate === "string" && typeof saved.displayName === "string") {
         setTableName(saved.tableName); setEventDate(saved.eventDate); setDisplayName(saved.displayName); setUsePassword(!!saved.usePassword);
+        if (typeof saved.copyFrom === "string") setCopyFrom(saved.copyFrom);
         const settings = billingSettingsSchema.safeParse(saved.billing);
         if (settings.success) setBilling(settings.data);
       }
@@ -47,8 +51,18 @@ export default function CreateTablePage() {
     return () => { window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); };
   }, []);
   useEffect(() => {
-    if (draftLoaded) try { sessionStorage.setItem("wm-table-draft", JSON.stringify({ tableName, eventDate, displayName, usePassword, billing })); } catch { /* optional persistence */ }
-  }, [draftLoaded, tableName, eventDate, displayName, usePassword, billing]);
+    if (draftLoaded) try { sessionStorage.setItem("wm-table-draft", JSON.stringify({ tableName, eventDate, displayName, usePassword, billing, copyFrom })); } catch { /* optional persistence */ }
+  }, [draftLoaded, tableName, eventDate, displayName, usePassword, billing, copyFrom]);
+  // 自分が参加している会計のうち、ほかに参加者がいるものを新しい順に出す。取れなくても作成はできる。
+  useEffect(() => {
+    let active = true;
+    const token = getGuestToken();
+    fetch("/api/tables", { headers: token ? { "X-Guest-Token": token } : {}, signal: AbortSignal.timeout(15000) })
+      .then(res => res.ok ? res.json() : { tables: [] })
+      .then(data => { if (active) setPastBills((data.tables ?? []).filter((t: { member_count: number }) => t.member_count > 1).slice(0, 20)); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const goToStep = (next: number) => {
     window.history.pushState(null, "", next === 2 ? "#settings" : window.location.pathname);
     setStep(next); setSaveError(null); heading.current?.focus();
@@ -94,7 +108,8 @@ export default function CreateTablePage() {
         headers["X-Guest-Token"] = guestToken;
       }
 
-      const payload = { tableName, eventDate, displayName, usePassword, billingSettings: settings.data };
+      const source = pastBills.some(bill => bill.id === copyFrom) ? copyFrom : "";
+      const payload = { tableName, eventDate, displayName, usePassword, billingSettings: settings.data, ...(source ? { copyMembersFromTableId: source } : {}) };
       const requestId = await operationId("wm-create-table", payload);
       const res = await fetch("/api/tables", {
         signal: AbortSignal.timeout(15000),
@@ -188,6 +203,22 @@ export default function CreateTablePage() {
                 />
                 <p className="text-xs text-muted-foreground">このテーブルでの表示名です（テーブルごとに変更可能）</p>
               </div>
+
+              {pastBills.length > 0 && (
+                <div className="space-y-2">
+                  <Label htmlFor="copy-members">前の会計のメンバーを入れる（任意）</Label>
+                  <select
+                    id="copy-members"
+                    value={pastBills.some(bill => bill.id === copyFrom) ? copyFrom : ""}
+                    onChange={(e) => setCopyFrom(e.target.value)}
+                    className="h-11 w-full rounded-md border border-input bg-background px-3 text-base"
+                  >
+                    <option value="">入れない</option>
+                    {pastBills.map(bill => <option key={bill.id} value={bill.id}>{bill.name}（{bill.event_date}・{bill.member_count}人）</option>)}
+                  </select>
+                  <p className="text-xs text-muted-foreground">選んだ会計の参加者を、名前だけで最初から入れます。二次会や、いつもの顔ぶれのときに使えます。</p>
+                </div>
+              )}
 
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div className="flex items-center gap-2">

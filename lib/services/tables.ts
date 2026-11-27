@@ -215,6 +215,8 @@ export async function listTables(userId: string) {
         member_count: countData?.count || 0,
         order_count: Number(summary?.count ?? 0),
         total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
+        // 記録のリンク（共有中のときだけ）。一覧から見返せるようにする。
+        record_token: table.recordToken,
         created_at: table.createdAt.toISOString(),
       };
     });

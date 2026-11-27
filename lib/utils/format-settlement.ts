@@ -30,6 +30,9 @@ interface SettlementFormatOptions {
   adjustmentSummary?: string | null
   memberSummaries?: SettlementMemberSummary[]
   breakdowns?: SettlementBreakdownMember[]
+  // 受け取り先（PayPay の ID や振込先）と、あとから見返せる記録ページのリンク。
+  payeeNote?: string | null
+  recordUrl?: string | null
 }
 
 /** 内訳の小計は注文の金額そのまま。税抜の会計とお通しのある会計では、各自の金額と合わない理由を見出しに書く。 */
@@ -110,6 +113,11 @@ export function formatSettlement(
     }
   }
 
+  if (options.payeeNote?.trim()) {
+    lines.push("")
+    lines.push(`受け取り先: ${options.payeeNote.trim()}`)
+  }
+
   if (options.adjustmentSummary) {
     lines.push("")
     lines.push("調整")
@@ -133,8 +141,40 @@ export function formatSettlement(
     }
   }
 
+  if (options.recordUrl) {
+    lines.push("")
+    lines.push(`注文と金額の記録: ${options.recordUrl}`)
+  }
+
   lines.push("")
   lines.push("warimeshiで計算しました")
 
+  return lines.join("\n")
+}
+
+/** LINE で送る短い文面。各自の金額と受け取り先だけを書き、内訳は記録ページのリンクに任せる。 */
+export function formatSettlementSummary(
+  tableName: string,
+  options: Pick<SettlementFormatOptions, "totalAmount" | "eventDate" | "payerName" | "memberSummaries" | "payeeNote" | "recordUrl" | "adjustmentSummary">,
+): string {
+  const lines: string[] = [`【${tableName}】割り勘`]
+  const eventDate = formatEventDate(options.eventDate)
+  if (eventDate) lines.push(eventDate)
+  if (options.totalAmount !== undefined) lines.push(`合計 ${formatYen(options.totalAmount)}`)
+  lines.push("")
+  for (const member of options.memberSummaries ?? []) {
+    lines.push(`${member.memberName} ${formatYen(member.amount)}${member.isPayer ? "（会計した人）" : ""}`)
+  }
+  if (options.payerName) {
+    lines.push("")
+    lines.push(`${options.payerName} さんに送ってください`)
+  }
+  if (options.payeeNote?.trim()) lines.push(`受け取り先: ${options.payeeNote.trim()}`)
+  if (options.adjustmentSummary) lines.push(`調整: ${options.adjustmentSummary}`)
+  if (options.recordUrl) {
+    lines.push("")
+    lines.push(`注文の内訳はこちら`)
+    lines.push(options.recordUrl)
+  }
   return lines.join("\n")
 }

@@ -4,7 +4,8 @@ import { useRef } from "react"
 import { billingSettings, calculateBill } from "@/lib/utils/billing"
 import { BillBreakdown } from "./bill-breakdown"
 import { BillingEditor } from "./billing-editor"
-import { MenuWorkspace } from "./menu-workspace"
+import { MenuOrderPad } from "./menu-order-pad"
+import { ViewSwitch, type GroupView } from "./detail/view-switch"
 import { AddOrderDialog } from "./detail/add-order-dialog"
 import { TotalCard } from "./detail/total-card"
 import { sharedOrderSource } from "@/lib/utils/shared-order"
@@ -44,10 +45,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table as UITable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpDown,
   Calendar,
   Car,
@@ -62,6 +61,7 @@ import {
   Radio,
   Save,
   Search,
+  Settings,
   Share2,
   Sparkles,
   Trash2,
@@ -266,12 +266,11 @@ export function TableDetailClient({
   // リデザイン用 UI 状態
   const [inviteOpen, setInviteOpen] = useState(false)
   const [addOrderOpen, setAddOrderOpen] = useState(false)
-  const [showAllOrders, setShowAllOrders] = useState(false)
 
   const [filterMember, setFilterMember] = useState<string>("__all__")
   const [searchQuery, setSearchQuery] = useState("")
-  const [sortField, setSortField] = useState<SortField>("display_name")
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc")
+  const [sortField, setSortField] = useState<SortField>("created_at")
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
   const [currentPage, setCurrentPage] = useState(1)
 
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null)
@@ -291,21 +290,32 @@ export function TableDetailClient({
     quantity?: string
   } | null>(null)
 
-  // View toggle (orders / checkout) — hash-based for back button support
-  const [view, setView] = useState<"orders" | "checkout">("orders")
+  // 表示の切り替え（注文 / メニュー / お会計）。戻るボタンで戻れるよう、ハッシュに持つ。
+  const [view, setView] = useState<GroupView>("orders")
+  const [cartCount, setCartCount] = useState(0)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [showOrderFilters, setShowOrderFilters] = useState(false)
+  const settingsButtonRef = useRef<HTMLButtonElement>(null)
+  const viewKey = `wm-view:${table.id}`
   useEffect(() => {
-    const sync = () => setView(window.location.hash === "#checkout" ? "checkout" : "orders")
-    sync()
+    const fromHash = (): GroupView | null => window.location.hash === "#checkout" ? "checkout" : window.location.hash === "#menu" ? "menu" : null
+    // ハッシュが無いときは、この会計で最後に開いていた表示に戻す。
+    let remembered: GroupView = "orders"
+    try { const saved = sessionStorage.getItem(viewKey); if (saved === "menu" || saved === "checkout") remembered = saved } catch { /* 覚えていなくても動く */ }
+    setView(fromHash() ?? (window.location.hash ? "orders" : remembered))
+    const sync = () => setView(fromHash() ?? "orders")
     window.addEventListener("hashchange", sync)
     return () => window.removeEventListener("hashchange", sync)
-  }, [])
-  const goToView = useCallback((next: "orders" | "checkout") => {
+  }, [viewKey])
+  const goToView = useCallback((next: GroupView) => {
     if (typeof window === "undefined") return
-    const newHash = next === "checkout" ? "#checkout" : ""
+    const newHash = next === "orders" ? "" : `#${next}`
     window.history.pushState(null, "", window.location.pathname + window.location.search + newHash)
+    try { sessionStorage.setItem(viewKey, next) } catch { /* 覚えていなくても動く */ }
+    setEditingOrderId(null); setEditForm(null); setEditingGroupId(null); setEditGroupForm(null)
     setView(next)
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior })
-  }, [])
+  }, [viewKey])
 
   // Settlement state
   const [payerId, setPayerId] = useState<string>(currentMembership.id)
@@ -948,10 +958,10 @@ export function TableDetailClient({
                     className="h-[5px] w-[5px] rounded-full"
                     style={{ background: connected ? "var(--wm-success)" : "var(--wm-ink-3)" }}
                   />
-                  {connected ? "接続中" : "再接続を試行中"}
+                  <span className="max-[359px]:sr-only">{connected ? "接続中" : "再接続を試行中"}</span>
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-3 text-[11px] text-[var(--wm-ink-3)]">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 whitespace-nowrap text-[11px] text-[var(--wm-ink-3)]">
                 <span className="flex items-center gap-1">
                   <Calendar className="h-3 w-3" />
                   {new Date(table.event_date).toLocaleDateString("ja-JP")}
@@ -972,30 +982,42 @@ export function TableDetailClient({
               <button
                 type="button"
                 onClick={(e) => { inviteButtonRef.current = e.currentTarget; setInviteOpen(true) }}
-                aria-label="共有"
+                aria-label="招待"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] transition hover:bg-[var(--wm-surface)]"
               >
                 <Share2 className="h-4 w-4" />
               </button>
+              <button
+                ref={settingsButtonRef}
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="設定"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] transition hover:bg-[var(--wm-surface)]"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
               <Button asChild variant="outline" size="sm" className="bg-card">
-                <Link href={`/group/table/${table.invite_token}/taxi`}>
-                  <Car className="mr-1 h-4 w-4" />
-                  代行
+                <Link href={`/group/table/${table.invite_token}/taxi`} aria-label="代行・タクシーの割り勘">
+                  <Car className="h-4 w-4 min-[360px]:mr-1" />
+                  <span className="max-[359px]:hidden">代行</span>
                 </Link>
               </Button>
             </div>
+          </div>
+          <div className="mx-auto mt-3 w-full max-w-md">
+            <ViewSwitch view={view} onChange={goToView} cartCount={cartCount} />
+            {/* メニューの表示のとき、「だれの注文」の帯がここに入る */}
+            <div id="wm-menu-who-slot" hidden={view !== "menu"} />
           </div>
         </div>
       </header>
 
       <div className="mx-auto w-full max-w-md px-4 pb-4 pt-3 space-y-4">
-        <TotalCard bill={totals.bill} byMember={totals.byMember} orderCount={orders.length} memberCount={members.length} memberColorMap={memberColorMap} connected={connected} />
+        <TotalCard bill={totals.bill} byMember={totals.byMember} orderCount={orders.length} memberCount={members.length} memberColorMap={memberColorMap} connected={connected} compact={view === "menu"} />
 
-        <section aria-label="税とお通しの内訳" className="space-y-4 rounded-xl border bg-card p-4">
-          <BillBreakdown bill={totals.bill} />
-          {isTableOwner && !table.is_archived && <BillingEditor tableId={table.id} value={billing} version={billingVersion} orderSubtotal={totals.orderSubtotal} onSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} />}
-        </section>
-        {!table.is_archived && <div hidden={view !== "orders"}><MenuWorkspace tableId={table.id} userId={currentUser.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} /></div>}
+        {table.is_archived
+          ? view === "menu" && <p className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] px-4 py-6 text-sm text-[var(--wm-ink-2)]">アーカイブ済みの会計には注文を足せません。</p>
+          : <div hidden={view !== "menu"}><MenuOrderPad tableId={table.id} userId={currentUser.id} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => goToView("orders")} /></div>}
         {view === "orders" && (<>
         {/* メンバー横スクロール */}
         <section>
@@ -1100,28 +1122,22 @@ export function TableDetailClient({
           )}
         </section>
 
-        {/* 最近の注文フィード */}
-        <section>
+        {/* 注文の一覧（その場で直せる） */}
+        <section aria-labelledby="orders-heading" className="pb-20 md:pb-16">
           <div className="mb-2.5 flex items-center justify-between gap-2">
-            <h2 className="wm-h3 text-[14px] font-semibold">
-              最近の注文
-              {orders.length > 5 && (
-                <span className="ml-1.5 text-[11px] font-normal text-[var(--wm-ink-3)]">
-                  (新しい5件)
-                </span>
-              )}
+            <h2 id="orders-heading" className="wm-h3 text-[14px] font-semibold">
+              注文一覧
+              <span className="wm-num ml-1.5 text-[11px] font-normal text-[var(--wm-ink-3)]">{orders.length}件</span>
             </h2>
             {orders.length > 0 && (
               <button
                 type="button"
-                onClick={() => setShowAllOrders(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--wm-line)] bg-card px-2.5 py-1 text-[11.5px] font-semibold text-[var(--wm-ink-2)] shadow-sm transition-colors hover:border-[var(--wm-accent)]/40 hover:text-foreground active:bg-[var(--wm-surface)]"
+                aria-expanded={showOrderFilters}
+                onClick={() => setShowOrderFilters((value) => !value)}
+                className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--wm-line)] bg-card px-3 text-[11.5px] font-semibold text-[var(--wm-ink-2)] shadow-sm transition-colors hover:text-foreground active:bg-[var(--wm-surface)]"
               >
                 <List className="h-3 w-3" />
-                <span>すべて見る</span>
-                <span className="wm-num text-[10.5px] font-bold text-[var(--wm-accent-pressed)]">
-                  {orders.length}件
-                </span>
+                絞り込み・並び替え
               </button>
             )}
           </div>
@@ -1129,95 +1145,12 @@ export function TableDetailClient({
             <div className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] bg-[var(--wm-surface)]/40 px-4 py-8 text-center">
               <div className="text-[14px] font-medium">まだ注文がありません</div>
               <div className="mt-1 text-[12px] text-[var(--wm-ink-3)]">
-                右下の「+ 注文を追加」から登録できます
+                右下の「注文を追加」か、上の「メニュー」から登録できます
               </div>
             </div>
-          ) : (
-            <div className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
-              {[...orders]
-                .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-                .slice(0, 5)
-                .map((o, i) => {
-                  const m = members.find((mm) => mm.id === o.member_id)
-                  const initial = m?.display_name.charAt(0) || "?"
-                  const ago = (() => {
-                    const diff = Date.now() - new Date(o.created_at).getTime()
-                    const min = Math.floor(diff / 60000)
-                    if (min < 1) return "今"
-                    if (min < 60) return `${min}分前`
-                    const hr = Math.floor(min / 60)
-                    if (hr < 24) return `${hr}時間前`
-                    return `${Math.floor(hr / 24)}日前`
-                  })()
-                  return (
-                    <div
-                      key={o.id}
-                      className={`flex items-center gap-2.5 px-3.5 py-3 ${
-                        i ? "border-t border-[var(--wm-line)]" : ""
-                      }`}
-                    >
-                      <span
-                        className="wm-avatar shrink-0"
-                        style={{
-                          width: 28,
-                          height: 28,
-                          fontSize: 11,
-                          background: memberColorMap[o.member_id] || "var(--wm-ink)",
-                        }}
-                      >
-                        {initial}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13.5px] font-medium">
-                          {o.item_name || <span className="text-[var(--wm-ink-3)]">(名称なし)</span>}
-                        </div>
-                        <div className="wm-meta mt-0.5">
-                          {m?.display_name || "?"} · {ago}
-                        </div>
-                      </div>
-                      {o.quantity > 1 && (
-                        <span className="wm-num text-[12px] text-[var(--wm-ink-3)]">×{o.quantity}</span>
-                      )}
-                      <span className="wm-num min-w-[60px] text-right text-[14px] font-semibold">
-                        ¥{(o.unit_price * o.quantity).toLocaleString()}
-                      </span>
-                    </div>
-                  )
-                })}
-              {orders.length > 5 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllOrders(true)}
-                  className="flex w-full items-center justify-center gap-1.5 border-t border-[var(--wm-line)] bg-[var(--wm-surface)]/40 px-3 py-2.5 text-[12.5px] font-semibold text-[var(--wm-accent-pressed)] transition-colors hover:bg-[var(--wm-surface)] active:bg-[var(--wm-surface)]/80"
-                >
-                  <List className="h-3.5 w-3.5" />
-                  残り{orders.length - 5}件をまとめて見る
-                  <span className="text-[var(--wm-ink-3)]">›</span>
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* 全注文 (詳細表) — 「すべて見る」でポップアップ表示 */}
-        <Dialog
-          open={showAllOrders}
-          onOpenChange={(open) => {
-            setShowAllOrders(open)
-            if (!open) {
-              cancelEdit()
-              cancelGroupEdit()
-            }
-          }}
-        >
-          <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl flex-col overflow-hidden p-0 sm:h-[calc(100dvh-3rem)] sm:max-h-[calc(100dvh-3rem)] sm:w-full">
-            <DialogHeader className="border-b px-4 py-4 pr-12 text-left sm:px-6 sm:pr-14">
-              <DialogTitle>注文一覧</DialogTitle>
-              <DialogDescription>
-                表示{displayOrders.length}件 / 注文{orders.length}件 / 合計{formatCurrency(totals.totalAmount)}
-              </DialogDescription>
-
-              <div className="space-y-2 pt-2">
+          ) : (<>
+            {showOrderFilters && (
+              <div className="mb-3 space-y-2">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Select
                   value={filterMember}
@@ -1280,17 +1213,15 @@ export function TableDetailClient({
                   {sortDirection === "asc" ? "昇順" : "降順"}
                 </Button>
               </div>
-            </div>
-            </DialogHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-6">
+              </div>
+            )}
             {paginatedDisplayOrders.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
                 {searchQuery || filterMember !== "__all__" ? "該当する注文はありません" : "注文はありません"}
               </p>
             ) : (
               <>
-                {/* Mobile Card View */}
-                <div className="sm:hidden space-y-2">
+                <div className="space-y-2">
                   {paginatedDisplayOrders.map((displayOrder) => {
                     const firstOrder = displayOrder.orders[0]
                     if (!firstOrder) return null
@@ -1504,257 +1435,12 @@ export function TableDetailClient({
                   })}
                 </div>
 
-                {/* Desktop Table View */}
-                <div className="hidden sm:block overflow-x-auto -mx-4 px-4">
-                  <UITable>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>名前</TableHead>
-                        <TableHead>商品名</TableHead>
-                        <TableHead className="text-right">金額</TableHead>
-                        <TableHead className="w-24" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {paginatedDisplayOrders.map((displayOrder) => {
-                        const firstOrder = displayOrder.orders[0]
-                        if (!firstOrder) return null
-                        return (
-                          <TableRow key={displayOrder.key}>
-                            {!displayOrder.isGrouped && editingOrderId === firstOrder.id && editForm ? (
-                              <>
-                                <TableCell>
-                                  <Select
-                                    value={editForm.member_id}
-                                    onValueChange={(v) => setEditForm({ ...editForm, member_id: v })}
-                                  >
-                                    <SelectTrigger className="h-8 w-24">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {members.map((m) => (
-                                        <SelectItem key={m.id} value={m.id}>
-                                          {m.display_name}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                </TableCell>
-                                <TableCell>
-                                  <Input
-                                    className="h-8"
-                                    value={editForm.item_name}
-                                    onChange={(e) => setEditForm({ ...editForm, item_name: e.target.value })}
-                                  />
-                                </TableCell>
-                                <TableCell className="text-right font-medium">
-                                  <div className="flex items-center gap-2 justify-end">
-                                    <Input
-                                      type="number"
-                                      className="h-8 w-24 text-right"
-                                      min="0"
-                                      value={editForm.unit_price}
-                                      onChange={(e) => setEditForm({ ...editForm, unit_price: e.target.value })}
-                                    />
-                                    <span>×</span>
-                                    <Input
-                                      type="number"
-                                      className="h-8 w-16 text-right"
-                                      min="1"
-                                      value={editForm.quantity}
-                                      onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })}
-                                    />
-                                  </div>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex items-center gap-1">
-                                    <Button variant="ghost" size="icon" aria-label="注文の編集を保存" className="h-11 w-11" onClick={() => saveEdit(firstOrder.id)}>
-                                      <Save className="h-3 w-3" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" aria-label="編集をキャンセル" className="h-11 w-11" onClick={cancelEdit}>
-                                      <X className="h-3 w-3" />
-                                    </Button>
-                                  </div>
-                                </TableCell>
-                              </>
-                            ) : displayOrder.isGrouped && editingGroupId === displayOrder.key && editGroupForm ? (
-                              <>
-                                <TableCell>
-                                  <div className="flex flex-wrap gap-1">
-                                    {displayOrder.orders.map((o) => (
-                                      <span
-                                        key={o.id}
-                                        className="inline-flex px-2 py-0.5 rounded text-xs font-medium"
-                                        style={{ backgroundColor: memberColorMap[o.member_id] || "#e2e8f0" }}
-                                      >
-                                        {o.member?.display_name}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </TableCell>
-                                <TableCell>
-                                  <Input
-                                    className="h-8"
-                                    value={editGroupForm.item_name}
-                                    onChange={(e) => setEditGroupForm({ ...editGroupForm, item_name: e.target.value })}
-                                  />
-                                </TableCell>
-                                <TableCell className="text-right font-medium">
-                                  {editGroupForm.unit_price !== undefined && <div className="flex gap-2">
-                              <label className="min-w-0 flex-1"><span className="text-sm">単価（円）</span><Input type="number" inputMode="numeric" min={0} max={10000000} step={1} value={editGroupForm.unit_price} onChange={e => setEditGroupForm({ ...editGroupForm, unit_price: e.target.value, total_amount: String(Number(e.target.value) * Number(editGroupForm.quantity)) })} /></label>
-                              <label className="w-24"><span className="text-sm">総数量</span><Input type="number" inputMode="numeric" min={1} max={10000} step={1} value={editGroupForm.quantity} onChange={e => setEditGroupForm({ ...editGroupForm, quantity: e.target.value, total_amount: String(Number(editGroupForm.unit_price) * Number(e.target.value)) })} /></label>
-                            </div>}
-                            <Input aria-label="共有注文の合計金額（円）" readOnly={editGroupForm.unit_price !== undefined}
-                                    type="number"
-                                    className="h-8 w-28 text-right ml-auto"
-                                    min="0"
-                                    value={editGroupForm.total_amount}
-                                    onChange={(e) => setEditGroupForm({ ...editGroupForm, total_amount: e.target.value })}
-                                  />
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex items-center gap-1">
-                                    <Button variant="ghost" size="icon" aria-label="共有注文の編集を保存" className="h-11 w-11" onClick={() => saveGroupEdit(displayOrder)}>
-                                      <Save className="h-3 w-3" />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" aria-label="編集をキャンセル" className="h-11 w-11" onClick={cancelGroupEdit}>
-                                      <X className="h-3 w-3" />
-                                    </Button>
-                                  </div>
-                                </TableCell>
-                              </>
-                            ) : (
-                              <>
-                                <TableCell className="font-medium">
-                                  {displayOrder.isGrouped ? (
-                                    <div className="flex flex-wrap gap-1">
-                                      {displayOrder.orders.map((o) => (
-                                        <span
-                                          key={o.id}
-                                          className="inline-flex px-2 py-0.5 rounded text-xs font-medium"
-                                          style={{ backgroundColor: memberColorMap[o.member_id] || "#e2e8f0" }}
-                                        >
-                                          {o.member?.display_name}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <span
-                                      className="inline-flex px-2 py-1 rounded-md"
-                                      style={{ backgroundColor: memberColorMap[firstOrder.member_id] || undefined }}
-                                    >
-                                      {firstOrder.member?.display_name}
-                                    </span>
-                                  )}
-                                </TableCell>
-                                <TableCell>{displayOrder.itemName || <span className="text-muted-foreground">-</span>}</TableCell>
-                                <TableCell className="text-right">
-                                  <span className="font-medium">{formatCurrency(displayOrder.totalAmount)}</span>
-                                  {displayOrder.source && <span className="ml-1 text-sm">({formatCurrency(displayOrder.source.unitPrice)} × {displayOrder.source.quantity})</span>}
-                                  {displayOrder.isGrouped && (
-                                    <span className="text-xs text-muted-foreground ml-1">(1人{formatCurrency(displayOrder.perPerson)})</span>
-                                  )}
-                                  {!displayOrder.isGrouped && firstOrder.quantity > 1 && (
-                                    <span className="text-xs text-muted-foreground ml-1">
-                                      ({formatCurrency(firstOrder.unit_price)}×{firstOrder.quantity})
-                                    </span>
-                                  )}
-                                </TableCell>
-                                <TableCell>
-                                  {displayOrder.isGrouped ? (
-                                    <div className="flex items-center gap-1">
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-7 w-7"
-                                        aria-label="共有注文を編集" onClick={() => startGroupEdit(displayOrder)}
-                                      >
-                                        <Pencil className="h-3 w-3" />
-                                      </Button>
-                                      <AlertDialog>
-                                        <AlertDialogTrigger asChild>
-                                          <Button aria-label="注文を削除" variant="ghost" size="icon" className="h-11 w-11 text-destructive hover:text-destructive">
-                                            <Trash2 className="h-3 w-3" />
-                                          </Button>
-                                        </AlertDialogTrigger>
-                                        <AlertDialogContent>
-                                          <AlertDialogHeader>
-                                            <AlertDialogTitle>共有注文を削除しますか？</AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                              {displayOrder.memberNames.join(", ")}の注文を全て削除します。
-                                            </AlertDialogDescription>
-                                          </AlertDialogHeader>
-                                          <AlertDialogFooter>
-                                            <AlertDialogCancel>キャンセル</AlertDialogCancel>
-                                            <AlertDialogAction
-                                              onClick={async () => {
-                                                for (const o of displayOrder.orders) {
-                                                  await deleteOrder(o.id)
-                                                }
-                                              }}
-                                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                            >
-                                              削除する
-                                            </AlertDialogAction>
-                                          </AlertDialogFooter>
-                                        </AlertDialogContent>
-                                      </AlertDialog>
-                                    </div>
-                                  ) : canManageOrder(firstOrder) ? (
-                                    <div className="flex items-center gap-1">
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-7 w-7"
-                                        aria-label="注文を編集" onClick={() => startEdit(firstOrder)}
-                                      >
-                                        <Pencil className="h-3 w-3" />
-                                      </Button>
-                                      <AlertDialog>
-                                        <AlertDialogTrigger asChild>
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-7 w-7 text-destructive hover:text-destructive"
-                                          >
-                                            <Trash2 className="h-3 w-3" />
-                                          </Button>
-                                        </AlertDialogTrigger>
-                                        <AlertDialogContent>
-                                          <AlertDialogHeader>
-                                            <AlertDialogTitle>注文を削除しますか？</AlertDialogTitle>
-                                            <AlertDialogDescription>この操作は取り消せません。</AlertDialogDescription>
-                                          </AlertDialogHeader>
-                                          <AlertDialogFooter>
-                                            <AlertDialogCancel>キャンセル</AlertDialogCancel>
-                                            <AlertDialogAction
-                                              onClick={() => deleteOrder(firstOrder.id)}
-                                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                            >
-                                              削除する
-                                            </AlertDialogAction>
-                                          </AlertDialogFooter>
-                                        </AlertDialogContent>
-                                      </AlertDialog>
-                                    </div>
-                                  ) : null}
-                                </TableCell>
-                              </>
-                            )}
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </UITable>
-                </div>
-
               </>
             )}
-            </div>
 
-            {/* ページネーション (DialogContent 直下 = 常に下端に固定で見える) */}
+            {/* ページの切り替え */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--wm-line)] bg-card px-4 py-3 sm:px-6">
+              <div className="mt-3 flex items-center justify-between gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -1781,49 +1467,12 @@ export function TableDetailClient({
                 </Button>
               </div>
             )}
-          </DialogContent>
-        </Dialog>
-
-        {/* お会計に進む CTA (orders view のみ) */}
-        <button
-          type="button"
-          onClick={() => goToView("checkout")}
-          disabled={orders.length === 0 && totals.bill.coverSubtotal === 0}
-          className="w-full rounded-2xl px-5 py-5 text-left text-white transition active:scale-[0.99] disabled:opacity-40 disabled:active:scale-100"
-          style={{ background: "var(--wm-ink)", boxShadow: "0 8px 22px rgba(45, 41, 38, 0.18)" }}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[10.5px] font-bold tracking-[.12em] opacity-60">NEXT STEP</div>
-              <div className="mt-1 text-[18px] font-bold leading-tight">お会計に進む</div>
-              <div className="mt-0.5 text-[11.5px] opacity-70">割り勘・支払い設定の画面</div>
-            </div>
-            <ArrowRight className="mt-1 h-5 w-5 shrink-0" />
-          </div>
-          <div className="mt-3 flex items-center gap-2 text-[11.5px] opacity-80">
-            <span className="wm-num font-semibold">¥{totals.totalAmount.toLocaleString()}</span>
-            <span>·</span>
-            <span>{orders.length}件の注文</span>
-            <span>·</span>
-            <span>{members.length}人で割り勘</span>
-          </div>
-          {orders.length === 0 && totals.bill.coverSubtotal === 0 && (
-            <div className="mt-2 text-[11px] opacity-70">注文を1件以上追加すると進めます</div>
-          )}
-        </button>
+          </>)}
+        </section>
         </>)}
 
         {view === "checkout" && (<>
         {!settingsLoaded && <p role="status">{settingsError ? "会計設定を読み込めませんでした" : "会計設定を読み込んでいます"} {settingsError && <Button onClick={() => setSettingsRetry(v => v + 1)}>再試行</Button>}</p>}
-        {/* お会計ビュー: 戻るボタン */}
-        <button
-          type="button"
-          onClick={() => goToView("orders")}
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--wm-ink-2)] hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          注文一覧に戻る
-        </button>
         {!canSettle && !table.is_archived && <p className="text-sm text-muted-foreground">会計の設定と確定は幹事だけができます。支払い済みのチェックは、払う人と受け取る人も付けられます。</p>}
         <fieldset disabled={!settingsLoaded || isCalculating || table.is_archived || !canSettle} className="min-w-0 space-y-4">
 
@@ -2246,6 +1895,26 @@ export function TableDetailClient({
                 </Button>
               </div>
             )}
+
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 設定 Dialog（税とお通し・参加の受付・メンバー） */}
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent className="max-w-md" onCloseAutoFocus={(event) => { if (settingsButtonRef.current?.isConnected) { event.preventDefault(); settingsButtonRef.current.focus() } }}>
+          <DialogHeader>
+            <DialogTitle>設定</DialogTitle>
+            <DialogDescription>税とお通し、参加の受付、メンバーをここで変えます</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <section aria-label="税とお通し" className="space-y-3">
+              <div className="text-sm font-semibold">税とお通し</div>
+              <BillBreakdown bill={totals.bill} />
+              {isTableOwner && !table.is_archived
+                ? <BillingEditor tableId={table.id} value={billing} version={billingVersion} orderSubtotal={totals.orderSubtotal} onSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} />
+                : <p className="text-xs text-muted-foreground">{table.is_archived ? "アーカイブ済みの会計は変更できません。" : "税とお通しは幹事が変えられます。"}</p>}
+            </section>
 
             {isTableOwner && (
               <div className="flex items-center justify-between border-t border-[var(--wm-line)] pt-3">

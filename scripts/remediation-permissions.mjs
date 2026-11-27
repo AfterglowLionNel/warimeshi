@@ -170,26 +170,32 @@ try {
       const writeAllowed = actor.member && state !== "archived"
       const status = allowed => !actor.id ? 401 : allowed ? 200 : 403
       const sharedExpected = initial.orders.filter(row => row.shared_group_id === f.sharedId).map(row => ({ id: row.id, updatedAt: row.updated_at }))
+      // 1件の編集は、読み込んだときの更新時刻を添える（別の人の変更を上書きしないための確認）。
+      const stamp = orderId => new Date(initial.orders.find(row => row.id === orderId).updated_at).toISOString()
+      // 支払い済みの切り替えは、幹事・払う本人・受け取る人・その名前だけの参加者を足した人ができる。
+      const firstPayment = initial.payments.find(row => row.id === f.paymentId)
+      const ownMembers = f.roster.filter(member => member.userId === actor.id).map(member => member.id)
+      const paymentParty = isOwner || [firstPayment.from_member_id, firstPayment.to_member_id].some(memberId => ownMembers.includes(memberId) || (memberId === f.proxyId && f.proxyCreator === actor.id))
       const operations = [
         { name: "tables.list", path: "/api/tables", expected: actor.id ? 200 : 401, verify: data => !actor.id || data.tables.some(table => table.id === f.id) === readAllowed },
         ...["orders", "payments", "table-members", "taxi-records"].map(name => ({ name: `${name}.read`, path: `/api/${name}?tableId=${f.id}`, expected: status(readAllowed) })),
         { name: "table.read", path: `/api/tables/${f.id}`, expected: status(readAllowed) },
         { name: "events.read", path: `/api/tables/${f.id}/events`, stream: true, expected: status(readAllowed), verify: data => !readAllowed || data.connected },
         { name: "orders.create", path: "/api/orders", method: "POST", body: { requestId: randomUUID(), orders: [{ table_id: f.id, member_id: f.ownerMember, item_name: "追加", unit_price: 700, quantity: 1 }] }, expected: status(writeAllowed), changed: true },
-        { name: "orders.edit-own", path: `/api/orders/${f.memberOrderId}`, method: "PATCH", body: { unit_price: 800 }, expected: status(writeAllowed), changed: true },
-        { name: "orders.edit-other", path: `/api/orders/${f.orderId}`, method: "PATCH", body: { unit_price: 800 }, expected: status(writeAllowed && isOwner), changed: true },
+        { name: "orders.edit-own", path: `/api/orders/${f.memberOrderId}`, method: "PATCH", body: { unit_price: 800, expected_updated_at: stamp(f.memberOrderId) }, expected: status(writeAllowed), changed: true },
+        { name: "orders.edit-other", path: `/api/orders/${f.orderId}`, method: "PATCH", body: { unit_price: 800, expected_updated_at: stamp(f.orderId) }, expected: status(writeAllowed), changed: true },
         { name: "orders.delete-own", path: `/api/orders/${f.memberOrderId}`, method: "DELETE", expected: status(writeAllowed), changed: true },
-        { name: "orders.delete-other", path: `/api/orders/${f.orderId}`, method: "DELETE", expected: status(writeAllowed && isOwner), changed: true },
-        { name: "orders.edit-shared", path: "/api/orders", method: "PATCH", body: { tableId: f.id, sharedGroupId: f.sharedId, expected: sharedExpected, itemName: "共有変更", totalAmount: 601 }, expected: status(writeAllowed && isOwner), changed: true },
+        { name: "orders.delete-other", path: `/api/orders/${f.orderId}`, method: "DELETE", expected: status(writeAllowed), changed: true },
+        { name: "orders.edit-shared", path: "/api/orders", method: "PATCH", body: { tableId: f.id, sharedGroupId: f.sharedId, expected: sharedExpected, itemName: "共有変更", totalAmount: 601 }, expected: status(writeAllowed), changed: true },
         { name: "payments.calculate", path: "/api/payments", method: "POST", body: { tableId: f.id, payerId: f.ownerMember, splitMode: "equal" }, expected: status(writeAllowed && isOwner), verify: data => !(writeAllowed && isOwner) || Object.values(data.memberAmounts).every(amount => Number.isSafeInteger(amount) && amount >= 0) && Object.values(data.memberAmounts).reduce((sum, amount) => sum + amount, 0) === 2200 },
-        { name: "payments.mark-paid", path: `/api/payments/${f.paymentId}`, method: "PATCH", body: { isPaid: true }, expected: status(writeAllowed), changed: true },
+        { name: "payments.mark-paid", path: `/api/payments/${f.paymentId}`, method: "PATCH", body: { isPaid: true }, expected: status(writeAllowed && paymentParty), changed: true },
         { name: "taxi.save", path: "/api/taxi-records", method: "POST", body: { tableId: f.id, baseRevision: null, vehicleType: "taxi", mode: "total", settings: { baseKm: 1, basePrice: 500, perKmPrice: 300, pickupFee: 0 }, input: { totalAmount: "1000", totalPersonCount: 4 } }, expected: status(writeAllowed), changed: true },
-        { name: "members.join-or-replay", path: "/api/table-members", method: "POST", body: { tableId: f.id, displayName: "本人" }, expected: status(state !== "archived" && (actor.member || state === "normal")) },
+        { name: "members.join-or-replay", path: "/api/table-members", method: "POST", body: { tableId: f.id, displayName: "本人" }, expected: status(state !== "archived" && actor.member) },
         { name: "members.add-proxy", path: "/api/table-members", method: "POST", body: { tableId: f.id, displayName: "代理追加", isGuest: true }, expected: status(writeAllowed && (state === "normal" || isOwner)), changed: true },
         { name: "members.remove-proxy", path: `/api/table-members?memberId=${f.proxyId}`, method: "DELETE", expected: status(writeAllowed && (isOwner || actor.id === f.proxyCreator)), changed: true },
         { name: "members.remove-other-proxy", path: `/api/table-members?memberId=${f.otherProxyId}`, method: "DELETE", expected: status(writeAllowed && isOwner), changed: true },
-        { name: "members.remove-proxy-with-paid-record", path: `/api/table-members?memberId=${f.proxyId}`, method: "DELETE", paidSetup: true, expected: writeAllowed && (isOwner || actor.id === f.proxyCreator) ? 409 : status(false) },
-        { name: "members.leave-or-remove-other", path: `/api/table-members?memberId=${isOwner ? f.roster[1].id : f.ownMember}`, method: "DELETE", expected: status(writeAllowed), changed: true },
+        { name: "members.remove-proxy-with-paid-record", path: `/api/table-members?memberId=${f.proxyId}`, method: "DELETE", paidSetup: "proxy", expected: writeAllowed && (isOwner || actor.id === f.proxyCreator) ? 409 : status(false) },
+        { name: "members.leave-or-remove-other", path: `/api/table-members?memberId=${isOwner ? f.roster[1].id : f.ownMember}`, method: "DELETE", expected: writeAllowed ? 409 : status(false) },
         { name: "members.remove-owner", path: `/api/table-members?memberId=${f.ownerMember}`, method: "DELETE", expected: status(false) },
         { name: "table.settings", path: `/api/tables/${f.id}`, method: "PATCH", body: { isLocked: state !== "locked" }, expected: status(writeAllowed && isOwner), changed: true },
         { name: "table.archive-or-restore", path: "/api/tables/archive", method: "POST", body: { tableId: f.id, archive: state !== "archived" }, expected: status(isOwner), changed: true },
@@ -197,7 +203,7 @@ try {
       ]
       for (const op of operations) {
         await reset(f.id, initial)
-        if (op.paidSetup) await sql`update payments set is_paid = true, paid_at = now() where id = ${f.paymentId} and table_id = ${f.id}`
+        if (op.paidSetup) await sql`update payments set is_paid = true, paid_at = now() where table_id = ${f.id} and from_member_id = ${f.proxyId}`
         const before = op.paidSetup ? digest(await snapshot(f.id)) : baseline
         const response = await api(op.path, actor, op.method, op.body, op.stream)
         const after = digest(await snapshot(f.id))
@@ -267,7 +273,7 @@ try {
   const retried = await api("/api/payments", guestOwner, "POST", { tableId: f.id, payerId: f.ownerMember, splitMode: "equal" })
   const afterRetry = await snapshot(f.id)
   const unique = new Set(afterRetry.payments.map(payment => payment.from_member_id)).size === afterRetry.payments.length
-  recovery.push({ name: "second payment insert fails and transaction is retried", failureStatus: faultResponse.status, noPartialWrite: digest(beforeFault) === digest(afterFault), retryStatus: retried.status, paymentCount: afterRetry.payments.length, uniquePayers: unique, total: Object.values(retried.data.memberAmounts || {}).reduce((sum, amount) => sum + amount, 0), passed: faultResponse.status === 500 && digest(beforeFault) === digest(afterFault) && retried.status === 200 && afterRetry.payments.length === 4 && unique && Object.values(retried.data.memberAmounts).reduce((sum, amount) => sum + amount, 0) === 2200 })
+  recovery.push({ name: "second payment insert fails and transaction is retried", failureStatus: faultResponse.status, noPartialWrite: digest(beforeFault) === digest(afterFault), retryStatus: retried.status, paymentCount: afterRetry.payments.length, uniquePayers: unique, total: Object.values(retried.data.memberAmounts || {}).reduce((sum, amount) => sum + amount, 0), passed: faultResponse.status === 503 && digest(beforeFault) === digest(afterFault) && retried.status === 200 && afterRetry.payments.length === 4 && unique && Object.values(retried.data.memberAmounts).reduce((sum, amount) => sum + amount, 0) === 2200 })
   for (const result of recovery) console.log(`${result.passed ? "PASS" : "FAIL"} ${result.name}`)
 } finally {
   // Remove only IDs created by this run, also checking the unique name prefix.

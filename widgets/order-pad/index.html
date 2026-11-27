@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>warimeshi 注文</title>
+<style>
+/* AI アプリ（Claude・ChatGPT）の中に出す注文の画面。外部の読み込みは無く、通信はすべてツールの呼び出しを通す。 */
+:root {
+  --ink: var(--color-text-primary, #1a1a1a);
+  --sub: var(--color-text-secondary, #6b635c);
+  --line: var(--color-border-primary, #e4dfd8);
+  --surface: var(--color-background-secondary, #f2f1ec);
+  --card: var(--color-background-primary, #ffffff);
+  --accent: #b74630;
+  --accent-pressed: #a93e2a;
+  --accent-soft: #f6e4de;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --font: var(--font-sans, "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif);
+}
+:root.dark {
+  --ink: var(--color-text-primary, #f1ece5);
+  --sub: var(--color-text-secondary, #a79e94);
+  --line: var(--color-border-primary, #3a342d);
+  --surface: var(--color-background-secondary, #26221d);
+  --card: var(--color-background-primary, #1d1a16);
+  --accent: #d9694f;
+  --accent-pressed: #c85a41;
+  --accent-soft: #3d2620;
+  --danger: #f2b8b5;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; color: var(--ink); font: 14px/1.5 var(--font); -webkit-text-size-adjust: 100%; }
+button { font: inherit; color: inherit; }
+.num { font-variant-numeric: tabular-nums; }
+.wrap { padding: 12px; display: grid; gap: 10px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.head h1 { margin: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.head .mode { flex: none; font-size: 12px; color: var(--sub); }
+.who { display: flex; align-items: center; gap: 8px; }
+.who .label { flex: none; font-size: 11px; font-weight: 700; line-height: 1.2; color: var(--sub); }
+.chips { display: flex; gap: 6px; overflow-x: auto; min-width: 0; flex: 1; padding-bottom: 2px; }
+.chip { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-pressed); }
+:root.dark .chip[aria-pressed="true"] { color: #f6c7ba; }
+.chip:disabled { opacity: .45; cursor: not-allowed; }
+.share { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 12px; font-weight: 600; color: var(--sub); cursor: pointer; }
+.share input { width: 18px; height: 18px; accent-color: var(--accent); }
+.hint { margin: 0; font-size: 12px; color: var(--sub); }
+.cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.cat { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.group { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
+.group h2 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 14px; font-size: 13px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.group h2 small { font-weight: 400; font-size: 11px; color: var(--sub); }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .name { min-width: 0; flex: 1; }
+.row .name b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.row .name span { font-size: 12.5px; color: var(--sub); }
+.step { flex: none; display: flex; align-items: center; gap: 4px; }
+.step button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; cursor: pointer; }
+.step button.plus { color: var(--accent-pressed); }
+.step button.plus.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.step button:disabled { opacity: .4; cursor: not-allowed; }
+.step .qty { min-width: 26px; text-align: center; font-size: 16px; font-weight: 700; }
+.bar { position: sticky; bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font-weight: 700; cursor: pointer; box-shadow: 0 8px 22px rgba(200, 85, 61, .32); }
+.bar .sum { font-size: 15px; }
+.bar .sum small { font-size: 11px; font-weight: 500; opacity: .85; margin-left: 4px; }
+.review h2 { margin: 0 0 6px; font-size: 13px; color: var(--sub); }
+.review .group + h2 { margin-top: 12px; }
+.total { display: flex; align-items: baseline; justify-content: space-between; margin-top: 12px; font-size: 14px; }
+.total b { font-size: 18px; }
+.actions { display: grid; gap: 8px; margin-top: 10px; }
+.primary { min-height: 48px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 700; cursor: pointer; }
+.secondary { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-weight: 600; cursor: pointer; }
+.primary:disabled, .secondary:disabled { opacity: .5; cursor: not-allowed; }
+.note { margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 13px; }
+.error { color: var(--danger); }
+.muted { color: var(--sub); font-size: 12px; margin: 0; }
+button:focus-visible, .share input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.superseded { opacity: .5; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted" role="status">メニューを読み込んでいます…</p></div>
+<script type="module">
+/*__EXT_APPS_BUNDLE__*/
+const { App, applyHostStyleVariables } = globalThis.ExtApps;
+(async () => {
+  const MAX_LINES = 50, MAX_QTY = 99;
+  const root = document.getElementById("app");
+  const app = new App({ name: "warimeshi-order-pad", version: "1.0.0" }, {}, { autoResize: true });
+  const state = { data: null, token: null, who: [], share: false, cart: [], view: "menu", busy: false, error: "", done: null };
+  const yen = (n) => "¥" + Number(n).toLocaleString("ja-JP");
+  const key = (ids) => [...ids].sort().join(",");
+  const el = (tag, props = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(props)) {
+      if (name === "class") node.className = value;
+      else if (name === "text") node.textContent = value;
+      else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+      else if (value === true) node.setAttribute(name, "");
+      else if (value !== false && value != null) node.setAttribute(name, String(value));
+    }
+    for (const child of [].concat(children)) if (child) node.append(child);
+    return node;
+  };
+
+  // 新しい画面が出たら、古い画面からは登録できないようにする。
+  let superseded = false;
+  try {
+    const seq = Date.now() + Math.random();
+    const channel = new BroadcastChannel("warimeshi-order-pad");
+    channel.onmessage = (event) => { if (event.data && event.data.seq > seq) { superseded = true; document.body.classList.add("superseded"); } };
+    channel.postMessage({ seq });
+  } catch { /* 使えない環境では何もしない */ }
+
+  const items = () => state.data.categories.flatMap((c) => c.items);
+  const itemOf = (id) => items().find((item) => item.menuItemId === id);
+  const nameOf = (id) => (state.data.members.find((m) => m.memberId === id) || {}).displayName || "不明";
+  const lineFor = (itemId, ids) => state.cart.find((l) => l.itemId === itemId && key(l.memberIds) === key(ids));
+  const count = () => state.cart.reduce((n, l) => n + l.qty, 0);
+  const subtotal = () => state.cart.reduce((n, l) => n + itemOf(l.itemId).unitPrice * l.qty, 0);
+  const canAdd = () => (state.share ? state.who.length >= 2 : state.who.length === 1);
+  // 1円単位まで割る。端数は先頭の人から1円ずつ。
+  const shares = (total, people) => { const base = Math.floor(total / people), rest = total - base * people; return rest ? [base + 1, base] : [base, base]; };
+
+  function change(itemId, ids, delta) {
+    state.error = "";
+    const line = lineFor(itemId, ids);
+    if (!line) {
+      if (delta <= 0) return;
+      if (state.cart.length >= MAX_LINES) { state.error = "一度に登録できるのは" + MAX_LINES + "行までです。先に登録してから続けてください。"; return render(); }
+      state.cart.push({ itemId, memberIds: [...ids], qty: 1 });
+    } else {
+      line.qty = Math.min(MAX_QTY, line.qty + delta);
+      if (line.qty <= 0) state.cart = state.cart.filter((l) => l !== line);
+    }
+    render();
+  }
+
+  function stepper(item, ids, qty, enabled) {
+    const box = el("div", { class: "step" });
+    if (qty > 0) {
+      box.append(el("button", { type: "button", "aria-label": item.name + "を1つ減らす", text: "−", onclick: () => change(item.menuItemId, ids, -1) }));
+      box.append(el("span", { class: "num qty", "aria-label": qty + "個", text: String(qty) }));
+    }
+    box.append(el("button", { type: "button", class: "plus" + (qty > 0 ? " on" : ""), disabled: !enabled || qty >= MAX_QTY, "aria-label": item.name + "を1つ増やす", text: "＋", onclick: () => change(item.menuItemId, ids, 1) }));
+    return box;
+  }
+
+  function whoBar() {
+    const chips = el("div", { class: "chips", role: "group", "aria-label": state.share ? "シェアする人" : "注文する人" });
+    for (const member of state.data.members) {
+      const selected = state.who.includes(member.memberId);
+      // 1人の名義で足せるのは、自分・自分が足した名前だけの参加者（幹事なら全員）。シェアなら全員を選べる。
+      const disabled = !state.share && !member.canAddOrdersFor;
+      chips.append(el("button", { type: "button", class: "chip", "aria-pressed": selected ? "true" : "false", disabled, text: member.displayName, onclick: () => {
+        if (!state.share) state.who = [member.memberId];
+        else state.who = selected ? state.who.filter((id) => id !== member.memberId) : [...state.who, member.memberId];
+        render();
+      } }));
+    }
+    const toggle = el("input", { type: "checkbox", "aria-label": "何人かでシェアする", onchange: (event) => {
+      state.share = event.target.checked;
+      if (!state.share) state.who = state.who.length ? [state.who[0]] : [state.data.selfMemberId].filter(Boolean);
+      render();
+    } });
+    toggle.checked = state.share;
+    const bar = el("div", { class: "who" }, [el("span", { class: "label", "aria-hidden": "true", text: "だれの注文" }), chips, el("label", { class: "share" }, [toggle, document.createTextNode("シェア")])]);
+    const out = [bar];
+    if (state.share) out.push(el("p", { class: "hint", text: state.who.length < 2 ? "シェアする人を2人以上選んでください。" : state.who.map(nameOf).join("・") + " の" + state.who.length + "人で割ります。" }));
+    return out;
+  }
+
+  function menuView() {
+    const out = [];
+    out.push(el("div", { class: "head" }, [el("h1", { text: state.data.billName }), el("span", { class: "mode", text: "金額は" + state.data.priceMode }) ]));
+    if (state.done) out.push(el("p", { class: "note", role: "status", text: state.done }));
+    if (!items().length) {
+      out.push(el("p", { class: "note", text: "この会計にはメニューがまだありません。メニューの写真を送って「この会計に保存して」と頼むと、ここに商品が並びます。" }));
+      return out;
+    }
+    out.push(...whoBar());
+    if (state.data.categories.length > 1) {
+      out.push(el("nav", { class: "cats", "aria-label": "メニューの区分" }, state.data.categories.map((c, index) => el("button", { type: "button", class: "cat", text: c.category, onclick: () => document.getElementById("cat-" + index)?.scrollIntoView({ block: "start" }) }))));
+    }
+    state.data.categories.forEach((c, index) => {
+      const section = el("section", { class: "group", id: "cat-" + index }, [el("h2", {}, [el("span", { text: c.category }), el("small", { class: "num", text: c.items.length + "品" })])]);
+      for (const item of c.items) {
+        const line = lineFor(item.menuItemId, state.who);
+        section.append(el("div", { class: "row" }, [
+          el("div", { class: "name" }, [el("b", { text: item.name }), el("span", { class: "num", text: yen(item.unitPrice) })]),
+          stepper(item, state.who, line ? line.qty : 0, canAdd()),
+        ]));
+      }
+      out.push(section);
+    });
+    if (state.error) out.push(el("p", { class: "note error", role: "alert", text: state.error }));
+    if (count() > 0) {
+      out.push(el("button", { type: "button", class: "bar", onclick: () => { state.view = "review"; state.error = ""; render(); } }, [
+        el("span", { class: "sum num" }, [document.createTextNode(count() + "品 " + yen(subtotal())), el("small", { text: "（" + state.data.priceMode + "）" })]),
+        el("span", { text: "確認して登録" }),
+      ]));
+    }
+    return out;
+  }
+
+  function reviewView() {
+    const out = [el("div", { class: "head" }, [el("h1", { text: "注文の確認" }), el("span", { class: "mode", text: "金額は" + state.data.priceMode })])];
+    const box = el("div", { class: "review" });
+    const groups = new Map();
+    for (const line of state.cart) { const k = key(line.memberIds); groups.set(k, [...(groups.get(k) || []), line]); }
+    for (const lines of groups.values()) {
+      const ids = lines[0].memberIds;
+      box.append(el("h2", { text: ids.length > 1 ? ids.map(nameOf).join("・") + " でシェア" : nameOf(ids[0]) }));
+      const section = el("section", { class: "group" });
+      for (const line of lines) {
+        const item = itemOf(line.itemId), total = item.unitPrice * line.qty;
+        let detail = yen(total);
+        if (ids.length > 1) { const [max, min] = shares(total, ids.length); detail += "（1人 " + (max === min ? yen(max) : yen(min) + "〜" + yen(max)) + "）"; }
+        section.append(el("div", { class: "row" }, [el("div", { class: "name" }, [el("b", { text: item.name }), el("span", { class: "num", text: detail })]), stepper(item, ids, line.qty, true)]));
+      }
+      box.append(section);
+    }
+    out.push(box);
+    out.push(el("div", { class: "total" }, [el("span", { text: count() + "品の小計（" + state.data.priceMode + "）" }), el("b", { class: "num", text: yen(subtotal()) })]));
+    if (state.error) out.push(el("p", { class: "note error", role: "alert", text: state.error }));
+    out.push(el("div", { class: "actions" }, [
+      el("button", { type: "button", class: "primary", disabled: state.busy || count() === 0, text: state.busy ? "登録中…" : "注文を登録", onclick: submit }),
+      el("button", { type: "button", class: "secondary", disabled: state.busy, text: "メニューに戻る", onclick: () => { state.view = "menu"; state.error = ""; render(); } }),
+    ]));
+    return out;
+  }
+
+  function render() {
+    if (!state.data) return;
+    if (state.view === "review" && count() === 0) state.view = "menu";
+    root.replaceChildren(...(state.view === "review" ? reviewView() : menuView()));
+  }
+
+  const summaryText = () => state.cart.map((l) => "- " + (l.memberIds.length > 1 ? l.memberIds.map(nameOf).join("・") + " でシェア" : nameOf(l.memberIds[0])) + ": " + itemOf(l.itemId).name + " ×" + l.qty).join("\n");
+
+  async function submit() {
+    if (state.busy || superseded || !count()) return;
+    state.busy = true; state.error = ""; render();
+    const lines = state.cart.map((l) => ({ menuItemId: l.itemId, quantity: l.qty, memberIds: l.memberIds }));
+    state.batchId = state.batchId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+    try {
+      if (!state.token) throw Object.assign(new Error("no token"), { fallback: true });
+      const result = await app.callServerTool({ name: "submit_pad_orders", arguments: { billId: state.data.billId, padToken: state.token, batchId: state.batchId, lines } });
+      const body = result.structuredContent || {};
+      if (result.isError) {
+        // 画面から呼べない AI アプリでは、チャットで登録を頼む。
+        if (/not found|unknown tool|not available/i.test(String((result.content && result.content[0] && result.content[0].text) || ""))) throw Object.assign(new Error("tool unavailable"), { fallback: true });
+        state.error = body.error || (result.content && result.content[0] && result.content[0].text) || "注文を登録できませんでした。";
+        if (body.code === "stale_menu" || body.code === "expired_pad") state.error += " AI に「注文の画面をもう一度出して」と頼んでください。";
+        state.batchId = null;
+        return;
+      }
+      const n = count();
+      const text = summaryText();
+      state.cart = []; state.batchId = null; state.view = "menu";
+      state.done = n + "品を注文に登録しました。会計の合計は " + yen(body.billAfter ? body.billAfter.totalAmount : 0) + " です。";
+      try { await app.updateModelContext({ content: [{ type: "text", text: "利用者が注文の画面から「" + state.data.billName + "」に次の注文を登録しました（登録済み。もう一度登録しないでください）。\n" + text }] }); } catch { /* 伝えられなくても登録は済んでいる */ }
+    } catch (error) {
+      if (error && error.fallback) {
+        try {
+          await app.sendMessage({ role: "user", content: [{ type: "text", text: "warimeshi の「" + state.data.billName + "」に、次の注文を登録してください。\n" + summaryText() }] });
+          state.cart = []; state.view = "menu";
+          state.done = "この AI アプリでは画面から直接登録できないため、チャットに注文の内容を送りました。AI の確認に答えると登録されます。";
+        } catch { state.error = "注文を送れませんでした。チャットで注文の内容を伝えてください。"; }
+      } else {
+        state.error = "登録の結果を確認できませんでした。もう一度「注文を登録」を押すと、同じ注文が二重になることはありません。";
+      }
+    } finally { state.busy = false; render(); }
+  }
+
+  function applyContext(context) {
+    if (!context) return;
+    document.documentElement.classList.toggle("dark", context.theme === "dark");
+    try { if (context.styles && context.styles.variables && applyHostStyleVariables) applyHostStyleVariables(context.styles.variables); } catch { /* 既定の色を使う */ }
+    const inset = context.safeAreaInsets;
+    if (inset) root.style.padding = [inset.top, inset.right, inset.bottom, inset.left].map((v) => (Number(v) || 0) + 12 + "px").join(" ");
+  }
+
+  app.ontoolresult = (params) => {
+    let data = params.structuredContent;
+    if (!data) {
+      const text = (params.content || []).map((c) => c.text || "").join("\n");
+      try { data = JSON.parse(text.slice(text.indexOf("{"))); } catch { data = null; }
+    }
+    if (!data || !Array.isArray(data.categories) || !Array.isArray(data.members)) {
+      root.replaceChildren(el("p", { class: "note error", role: "alert", text: (data && data.error) || "メニューを表示できませんでした。会計を選び直してください。" }));
+      return;
+    }
+    state.data = data;
+    state.token = (params._meta && params._meta["warimeshi/padToken"]) || null;
+    state.who = data.selfMemberId ? [data.selfMemberId] : [];
+    state.cart = []; state.view = "menu"; state.error = ""; state.done = null;
+    render();
+  };
+  app.onhostcontextchanged = applyContext;
+  try {
+    await app.connect();
+    applyContext(app.getHostContext());
+  } catch {
+    root.replaceChildren(el("p", { class: "note error", role: "alert", text: "この画面を表示できませんでした。チャットで注文の内容を伝えてください。" }));
+  }
+})();
+</script>
+</body>
+</html>

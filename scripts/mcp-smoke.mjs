@@ -102,7 +102,7 @@ try {
   const names = (list.data.result?.tools ?? []).map(t => t.name)
   // share_record は、記録ページを公開するまで出さない。
   const recordReady = names.includes("share_record")
-  check(`mcp: tools/list has ${recordReady ? 25 : 24} tools with annotations`, names.length === (recordReady ? 25 : 24) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  check(`mcp: tools/list has ${recordReady ? 27 : 26} tools with annotations`, names.length === (recordReady ? 27 : 26) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
   const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
@@ -215,6 +215,30 @@ try {
   const dishDeleted = await tool(access, "delete_shared_order", { billId, sharedGroupId: dish2[0].sharedGroupId, expected: dish2.map(o => ({ orderId: o.orderId, updatedAt: o.updatedAt })) })
   check("delete_shared_order: removes every row of the dish", dishDeleted.data?.deletedRows === 3 && (await dishRows()).length === 0)
 
+  const afterParty = await tool(access, "create_bill", { name: `MCP検証 ${run} 二次会`, eventDate: "2026-11-27", copyMembersFromBillId: billId, idempotencyKey: `k3-${run}` })
+  const afterPartyId = afterParty.data?.billId
+  // AI アプリの中に出す注文の画面（MCP Apps）
+  const toolDefs = list.data.result.tools
+  const padTool = toolDefs.find(t => t.name === "open_order_pad"), submitTool = toolDefs.find(t => t.name === "submit_pad_orders")
+  const padUri = padTool?._meta?.ui?.resourceUri
+  const resources = await rpc(access, "resources/list", {})
+  const padResource = await rpc(access, "resources/read", { uri: padUri })
+  const padContent = padResource.data.result?.contents?.[0]
+  check("order pad: tool points to a ui:// resource served as an MCP App", padUri === "ui://warimeshi/order-pad.html" && padTool._meta["ui/resourceUri"] === padUri && submitTool?._meta?.ui?.visibility?.join() === "app" && (resources.data.result?.resources ?? []).some(r => r.uri === padUri && r.mimeType === "text/html;profile=mcp-app") && padContent?.mimeType === "text/html;profile=mcp-app" && padContent.text.includes("globalThis.ExtApps") && !/src="https?:|href="https?:/.test(padContent.text), { size: padContent?.text?.length })
+  const padCall = await rpc(access, "tools/call", { name: "open_order_pad", arguments: { billId } })
+  const padResult = padCall.data.result ?? {}
+  const padToken = padResult._meta?.["warimeshi/padToken"]
+  check("open_order_pad: menu and members for the pad, token only in _meta", padResult.structuredContent?.categories?.[0]?.items?.[0]?.menuItemId === highball.menuItemId && padResult.structuredContent.members.length === 3 && typeof padToken === "string" && !JSON.stringify(padResult.structuredContent).includes(padToken) && !padResult.content[0].text.includes(padToken))
+  const padLines = [{ menuItemId: highball.menuItemId, quantity: 1, memberIds: [self.memberId] }, { menuItemId: menu.data.categories[1].items[0].menuItemId, quantity: 2, memberIds: [tanaka.memberId, sato.memberId] }]
+  const countOrders = async () => (await sql`select count(*)::int as n from orders where table_id = ${billId} and deleted_at is null`)[0].n
+  const beforePad = await countOrders()
+  const noToken = await tool(access, "submit_pad_orders", { billId, padToken: "aaaaaaaaaaaa.zzzz.bbbbbbbbbbbb", batchId: "batch-0001", lines: padLines })
+  const padSaved = await tool(access, "submit_pad_orders", { billId, padToken, batchId: "batch-0001", lines: padLines })
+  const padAgain = await tool(access, "submit_pad_orders", { billId, padToken, batchId: "batch-0001", lines: padLines })
+  check("submit_pad_orders: needs the pad token, saves once per batch", noToken.isError && noToken.data?.code === "expired_pad" && padSaved.data?.saved === 3 && padAgain.data?.replayed === true && await countOrders() === beforePad + 3, { saved: padSaved.data, again: padAgain.data })
+  const otherBillToken = await tool(access, "submit_pad_orders", { billId: afterPartyId ?? billId, padToken, batchId: "batch-0002", lines: padLines })
+  check("submit_pad_orders: a token for another bill is refused", !afterPartyId || otherBillToken.isError)
+
   // 受け取り先・記録の共有・支払い済み・参加者の削除・前回のメンバー
   const payee = await tool(access, "set_payee_note", { billId, payeeNote: "PayPay: mcp-smoke" })
   const billWithRecord = await tool(access, "get_bill", { billId })
@@ -242,7 +266,6 @@ try {
   const removed = await tool(access, "remove_member", { billId, memberId: extra.data.members[0].memberId })
   const keepsOrders = await tool(access, "remove_member", { billId, memberId: tanaka.memberId })
   check("remove_member: removes a member without orders, keeps one with orders", removed.data?.removed?.displayName === "来ない人" && keepsOrders.isError && keepsOrders.data?.code === "member_has_orders")
-  const afterParty = await tool(access, "create_bill", { name: `MCP検証 ${run} 二次会`, eventDate: "2026-11-27", copyMembersFromBillId: billId, idempotencyKey: `k3-${run}` })
   const afterPartyBill = await tool(access, "get_bill", { billId: afterParty.data?.billId })
   check("create_bill: copies the earlier bill's members by name", afterParty.data?.copiedMembers === 2 && afterPartyBill.data?.members?.length === 3 && afterPartyBill.data.members.filter(m => m.isProxy).map(m => m.displayName).sort().join() === ["佐藤", "田中"].sort().join(), { members: afterPartyBill.data?.members })
 

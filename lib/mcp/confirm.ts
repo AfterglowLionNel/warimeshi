@@ -44,3 +44,22 @@ export function requestIdFromNonce(grantId: string, nonce: string) {
   const h = createHash("sha256").update(grantId + ":" + nonce).digest("hex")
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
+
+// 注文の画面（AI アプリの中に出す UI）用の合い札。open_order_pad が発行し、画面からの登録（submit_pad_orders）で確かめる。
+// 画面を通さない呼び出しを防ぐためのもので、連携（grant）と会計に結び付ける。
+const PAD_TTL_MS = 2 * 60 * 60 * 1000
+
+export function issuePadToken(grantId: string, tableId: string) {
+  const nonce = randomBytes(9).toString("base64url")
+  const expires = (Date.now() + PAD_TTL_MS).toString(36)
+  return `${nonce}.${expires}.${sign(["pad", grantId, tableId, nonce, expires])}`
+}
+
+export function checkPadToken(token: string, grantId: string, tableId: string): ConfirmCheck {
+  const [nonce, expires, mac] = token.split(".")
+  if (!nonce || !expires || !mac || token.length > 120) return { ok: false, reason: "malformed" }
+  if (parseInt(expires, 36) < Date.now()) return { ok: false, reason: "expired" }
+  const a = Buffer.from(mac), b = Buffer.from(sign(["pad", grantId, tableId, nonce, expires]))
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: "mismatch" }
+  return { ok: true, nonce }
+}

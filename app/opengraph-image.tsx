@@ -37,14 +37,19 @@ export default async function Image() {
               width: 120,
               height: 120,
               borderRadius: 24,
-              backgroundColor: "#d97706",
+              backgroundColor: "#F4A63A",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               marginRight: 24,
             }}
           >
-            <span style={{ fontSize: 64, color: "white" }}>🍻</span>
+            {/* ロゴ（お椀を2つ並べた線が W になる形）。正本は assets/warimeshi.svg。 */}
+            <svg width="120" height="120" viewBox="0 0 512 512">
+              <path d="M108 150 V236 A74 74 0 0 0 256 236 V150" fill="none" stroke="#3A2418" strokeWidth="48" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M256 236 A74 74 0 0 0 404 236 V150" fill="none" stroke="#3A2418" strokeWidth="48" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M120 396 H392" fill="none" stroke="#3A2418" strokeWidth="48" strokeLinecap="round" />
+            </svg>
           </div>
           <span
             style={{

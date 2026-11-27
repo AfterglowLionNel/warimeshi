@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { Loader2, Sparkles, ArrowLeft } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { BrandMark } from "@/components/layout/brand-mark"
 
 export default function LoginPage() {
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
@@ -46,15 +47,7 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-10 text-center">
-          <div
-            className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-[18px] text-white"
-            style={{ background: "var(--wm-ink)" }}
-          >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 4h14l-1.5 16a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8L5 4z" />
-              <path d="M5 8h14" />
-            </svg>
-          </div>
+          <BrandMark size={56} className="mx-auto mb-4" />
           <h1 className="text-2xl font-bold tracking-tight">おかえりなさい</h1>
           <p className="mt-2 text-[13.5px] text-[var(--wm-ink-2)]">
             ログインすると別の端末でもグループの会計を利用できます

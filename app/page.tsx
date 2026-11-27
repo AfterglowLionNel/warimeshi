@@ -6,6 +6,7 @@ import { JoinSection } from "@/components/landing/join-section"
 import { FeaturesSection } from "@/components/landing/features-section"
 import { FaqSection } from "@/components/landing/faq-section"
 import { AccountMenu } from "@/components/layout/account-menu"
+import { BrandMark } from "@/components/layout/brand-mark"
 
 const HOME_FAQ_ITEMS = [
   {
@@ -140,15 +141,7 @@ export default async function HomePage() {
       <header className="sticky top-0 z-50 border-b border-[var(--wm-line)] bg-background/85 backdrop-blur-md">
         <div className="container mx-auto flex items-center justify-between px-5 py-3.5">
           <Link href="/" className="flex items-center gap-2 text-foreground">
-            <span
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-white"
-              style={{ background: "var(--wm-ink)" }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 4h14l-1.5 16a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8L5 4z" />
-                <path d="M5 8h14" />
-              </svg>
-            </span>
+            <BrandMark size={28} />
             <span style={{ fontFamily: "var(--font-inter)", fontWeight: 700, fontSize: 17, letterSpacing: "-0.01em" }}>
               warimeshi
             </span>

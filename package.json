@@ -121,12 +121,13 @@
   },
   "pnpm": {
     "overrides": {
-      "dompurify": "^3.4.17",
+      "dompurify": "^3.5.1",
+      "cross-spawn@7": "^7.1.2",
       "lodash": ">=4.17.21",
       "postcss": "^8.5.23",
       "picomatch": ">=4.0.4",
-      "minimatch": ">=10.2.5",
-      "brace-expansion": "^5.0.12",
+      "minimatch@>=7 <11.0.8": "^11.0.11",
+      "brace-expansion@5": "^5.0.12",
       "flatted": ">=3.4.2",
       "esbuild": "^0.28.1",
       "@babel/core": "^7.29.6",

@@ -1,5 +1,5 @@
 import Link from "next/link"
-export const metadata = { title: "データの取り扱い", alternates: { canonical: "/privacy" } }
+export const metadata = { title: "データの取り扱い", alternates: { canonical: "/privacy" }, robots: { index: false, follow: true } }
 export default function PrivacyPage() {
   return <main className="mx-auto max-w-2xl space-y-5 p-6"><h1 className="text-2xl font-bold">データの取り扱い</h1>
     <p>ソロの注文・メモは、このブラウザーの保存領域に残ります。ブラウザーのデータを消去すると復元できません。通常の割り勘計算の入力は保存されません。</p>

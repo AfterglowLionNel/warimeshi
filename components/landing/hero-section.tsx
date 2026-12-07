@@ -33,12 +33,12 @@ export function HeroSection() {
             <div className="flex flex-col sm:flex-row gap-2">
               <Button asChild size="lg" className="w-full sm:flex-1">
                 <Link href="/group">
-                  グループで始める
+                  グループ割り勘
                   <ArrowRight className="ml-1 h-4 w-4" />
                 </Link>
               </Button>
               <Button asChild variant="outline" size="lg" className="w-full sm:w-auto bg-transparent">
-                <Link href="/solo">ソロで試す</Link>
+                <Link href="/solo">ソロ注文メモ</Link>
               </Button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

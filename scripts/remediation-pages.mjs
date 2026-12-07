@@ -9,7 +9,7 @@ const development = process.env.REMEDIATION_MODE === "development"
 assert.equal(new URL(origin).hostname, "127.0.0.1", "Only a local preview is allowed")
 const output = process.env.REMEDIATION_ARTIFACTS || ".artifacts/remediation/production"
 await mkdir(output, { recursive: true })
-const paths = ["/", "/calc", "/solo", "/taxi", "/privacy", "/contact"]
+const paths = ["/", "/calc", "/solo", "/group", "/taxi", "/privacy", "/contact"]
 const results = []
 const record = (name, passed, actual) => { results.push({ name, passed: !!passed, actual }); console.log(`${passed ? "PASS" : "FAIL"} ${name}`) }
 const decode = text => text.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&#x27;", "'")
@@ -18,7 +18,7 @@ const tags = (html, tag) => html.match(new RegExp(`<${tag}\\b[^>]*>`, "g")) || [
 const meta = (html, key) => { const tag = tags(html, "meta").find(t => attribute(t, "name") === key || attribute(t, "property") === key); return tag ? attribute(tag, "content") : "" }
 const canonical = html => { const tag = tags(html, "link").find(t => attribute(t, "rel") === "canonical"); return tag ? attribute(tag, "href") : "" }
 const normalizedUrl = url => { try { return new URL(url).href } catch { return "" } }
-const get = path => fetch(origin + path, { redirect: "manual", signal: AbortSignal.timeout(45000) })
+const get = (path, headers) => fetch(origin + path, { headers, redirect: "manual", signal: AbortSignal.timeout(45000) })
 const titles = []
 const assets = new Set()
 const pageAssets = {}
@@ -33,7 +33,7 @@ for (const path of paths) {
   await writeFile(join(output, `${path === "/" ? "home" : path.slice(1)}.html`), html)
   record(`${path}: initial HTML, title, description, one h1`, response.status === 200 && title && meta(html, "description") && h1.length === 1, { status: response.status, title, h1: h1.length })
   record(`${path}: canonical and OG URL use the preview origin`, normalizedUrl(canonical(html)) === origin + path && normalizedUrl(meta(html, "og:url")) === origin + path, { canonical: canonical(html), og: meta(html, "og:url") })
-  record(`${path}: public index policy`, !meta(html, "robots").includes("noindex"), meta(html, "robots"))
+  record(`${path}: public index policy`, meta(html, "robots").includes("noindex") === (path === "/privacy"), meta(html, "robots"))
   record(`${path}: OG image and large X card`, meta(html, "og:image").startsWith(origin + "/opengraph-image") && meta(html, "twitter:card") === "summary_large_image", meta(html, "og:image"))
   const csp = response.headers.get("content-security-policy") || ""
   record(`${path}: ${development ? "development" : "production"} CSP and referrer protection`, csp.includes("'nonce-") && (development || !csp.includes("unsafe-eval")) && response.headers.get("referrer-policy") === "no-referrer", { csp, referrer: response.headers.get("referrer-policy") })
@@ -51,12 +51,15 @@ for (const asset of assets) {
   const type = response.headers.get("content-type") || ""
   record(`asset ${asset.split("/").at(-1)}`, response.status === 200 && bytes > 0 && !type.includes("text/html"), { status: response.status, bytes, type })
 }
-for (const path of ["/auth/login", "/group", "/group/create", "/solo/history", "/solo/audit-private"]) {
+for (const path of ["/auth/login", "/group/create", "/solo/history", "/solo/audit-private"]) {
   const response = await get(path)
   const html = await response.text()
   record(`${path}: noindex, no private canonical`, response.status === 200 && meta(html, "robots").includes("noindex") && !canonical(html) && response.headers.get("x-robots-tag")?.includes("noindex"), { status: response.status, robots: meta(html, "robots"), googlebot: meta(html, "googlebot"), canonical: canonical(html) })
 }
 const settings = await get("/settings")
+const guestGroup = await get("/group", { cookie: "wm_guest_token=local-robots-check" })
+const guestGroupHtml = await guestGroup.text()
+record("group with a guest cookie stays out of search", guestGroup.status === 200 && meta(guestGroupHtml, "robots").includes("noindex") && !canonical(guestGroupHtml) && guestGroup.headers.get("cache-control")?.includes("no-store"), meta(guestGroupHtml, "robots"))
 record("settings redirects with noindex", settings.status === 307 && settings.headers.get("x-robots-tag")?.includes("noindex"), settings.status)
 for (const path of ["/api/orders", "/api/payments", "/api/table-members", "/api/tables", "/api/taxi-records"]) {
   const response = await get(path)
@@ -66,7 +69,8 @@ const missing = await get("/audit-does-not-exist")
 record("missing public route returns 404", missing.status === 404, missing.status)
 const sitemap = await (await get("/sitemap.xml")).text()
 const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => decode(m[1]))
-record("sitemap is exactly the six public pages", JSON.stringify(locations.map(normalizedUrl).sort()) === JSON.stringify(paths.map(p => origin + p).sort()) && !sitemap.includes("<lastmod>"), locations)
+const sitemapPaths = ["/", "/calc", "/solo", "/group", "/taxi", "/menu", "/contact"]
+record("sitemap lists public search destinations", JSON.stringify(locations.map(normalizedUrl).sort()) === JSON.stringify(sitemapPaths.map(p => origin + p).sort()) && !sitemap.includes("<lastmod>"), locations)
 const robots = await (await get("/robots.txt")).text()
 record("robots exposes noindex pages and points to local sitemap", robots.includes(`${origin}/sitemap.xml`) && !/Disallow: \/(?:group|auth|solo)/.test(robots), robots)
 const manifest = await (await get("/manifest.json")).json()

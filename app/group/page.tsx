@@ -1,28 +1,32 @@
 import { calculateBill } from "@/lib/utils/billing";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { cache } from "react";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { users, tables, tableMembers, orders } from "@/lib/db/schema";
 import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm";
 import { GroupPageClient } from "@/components/group/group-page-client";
 
-export const metadata: Metadata = {
-  title: "グループ割り勘 | リンク共有・リアルタイム同期",
-  description: "飲み会や旅行のグループで割り勘計算。招待リンクを共有するだけで参加可能。注文をリアルタイムで共有し、誰が何を頼んだか一目で分かる。幹事の負担を軽減。",
-  alternates: {
-    canonical: "https://warimeshi.com/group",
-  },
-  robots: { index: false, follow: false },
-  openGraph: {
-    images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
-    title: "グループ割り勘 | リンク共有・リアルタイム同期",
-    description: "飲み会や旅行のグループで割り勘計算。招待リンクを共有するだけで参加可能。",
-  },
-};
+const getSession = cache(() => auth());
+const title = "グループ割り勘";
+const description = "招待リンクで集まって、飲み会や旅行の注文をみんなで記録。会計ごとに一人ひとりの負担額と支払い状況を確認できます。";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const session = await getSession();
+  const personal = Boolean(session?.user?.id) || (await cookies()).has("wm_guest_token");
+  return {
+    title,
+    description,
+    robots: { index: !personal, follow: !personal },
+    alternates: { canonical: personal ? null : "/group" },
+    openGraph: { title, description, url: "/group", images: [{ url: "/opengraph-image", width: 1200, height: 630 }] },
+  };
+}
 
 export default async function GroupPage() {
-  const session = await auth();
+  const session = await getSession();
 
   // If no session, render the client component which will handle guest auth
   if (!session?.user?.id) {

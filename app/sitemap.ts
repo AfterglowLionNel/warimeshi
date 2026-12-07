@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next"
-import { PUBLIC_PATHS, SITE_URL } from "@/lib/site"
+import { SITE_URL } from "@/lib/site"
 export default function sitemap(): MetadataRoute.Sitemap {
-  return PUBLIC_PATHS.map(path => ({ url: new URL(path, SITE_URL).href }))
+  const paths = ["/", "/solo", "/group", "/taxi", "/calc", "/menu", "/contact"]
+  return paths.map(path => ({ url: new URL(path, SITE_URL).href }))
 }

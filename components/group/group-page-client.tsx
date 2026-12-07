@@ -161,16 +161,8 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
     setIsGuest(false);
   };
 
-  if (isLoading) {
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </main>
-    );
-  }
-
-  if (!user) {
-    return <GuestLoginPrompt />;
+  if (isLoading || !user) {
+    return <GuestLoginPrompt checkingSession={isLoading} />;
   }
 
   return (
@@ -314,7 +306,7 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
   );
 }
 
-function GuestLoginPrompt() {
+function GuestLoginPrompt({ checkingSession }: { checkingSession: boolean }) {
   const [isCreatingGuest, setIsCreatingGuest] = useState(false);
   const [guestName, setGuestName] = useState("");
 
@@ -353,8 +345,8 @@ function GuestLoginPrompt() {
             <ArrowLeft className="h-4 w-4" />
             トップに戻る
           </Link>
-          <h1 className="text-xl font-bold text-primary">グループモード</h1>
-          <p className="text-sm text-muted-foreground">複数人での割り勘計算</p>
+          <h1 className="text-xl font-bold text-primary">グループ割り勘</h1>
+          <p className="text-sm text-muted-foreground">招待リンクで注文を共有し、誰がいくら払うかを会計ごとに確認できます。</p>
         </div>
       </header>
 
@@ -402,9 +394,9 @@ function GuestLoginPrompt() {
                 variant="outline"
                 className="w-full"
                 onClick={handleStartAsGuest}
-                disabled={isCreatingGuest}
+                disabled={checkingSession || isCreatingGuest}
               >
-                {isCreatingGuest ? (
+                {checkingSession ? "利用状況を確認中…" : isCreatingGuest ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                     作成中...

@@ -5,9 +5,12 @@ import { useSearchParams } from "next/navigation"
 import { Loader2, Sparkles, ArrowLeft } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { BrandMark } from "@/components/layout/brand-mark"
 
 export default function LoginPage() {
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
+  const [csrfError, setCsrfError] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [loading, setLoading] = useState<string | null>(null)
   const searchParams = useSearchParams()
   const redirectParam = searchParams.get("redirect")
@@ -21,14 +24,17 @@ export default function LoginPage() {
       : "/group"
 
   useEffect(() => {
-    fetch("/api/auth/csrf")
-      .then(res => res.json())
-      .then(data => setCsrfToken(data.csrfToken))
-      .catch(err => console.error("Failed to get CSRF token:", err))
-  }, [])
+    let active = true
+    setCsrfError(false)
+    fetch("/api/auth/csrf", { signal: AbortSignal.timeout(15000) })
+      .then(async res => { if (!res.ok) throw new Error("csrf"); return res.json() })
+      .then(data => { if (!data.csrfToken) throw new Error("csrf"); if (active) setCsrfToken(data.csrfToken) })
+      .catch(() => { if (active) setCsrfError(true) })
+    return () => { active = false }
+  }, [retry])
 
   return (
-    <div className="min-h-svh w-full bg-background">
+    <main className="min-h-svh w-full bg-background">
       <div className="mx-auto w-full max-w-sm px-6 pt-6">
         <div className="flex justify-end">
           <Link
@@ -41,23 +47,15 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-10 text-center">
-          <div
-            className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-[18px] text-white"
-            style={{ background: "var(--wm-ink)" }}
-          >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 4h14l-1.5 16a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8L5 4z" />
-              <path d="M5 8h14" />
-            </svg>
-          </div>
+          <BrandMark size={56} className="mx-auto mb-4" />
           <h1 className="text-2xl font-bold tracking-tight">おかえりなさい</h1>
           <p className="mt-2 text-[13.5px] text-[var(--wm-ink-2)]">
-            グループで会計を共有するにはログインが必要です
+            ログインすると別の端末でもグループの会計を利用できます
           </p>
         </div>
 
         <div className="mt-8 space-y-3">
-          {!csrfToken ? (
+          {csrfError ? <div role="alert">ログインを準備できませんでした。<Button onClick={() => setRetry(n => n + 1)}>再試行</Button></div> : !csrfToken ? (
             <div className="flex justify-center py-6">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
@@ -93,7 +91,7 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={loading !== null}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#06C755] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#05b34c] disabled:opacity-60"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[#087D38] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#06652E] disabled:opacity-60"
                 >
                   {loading === "line" ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -124,6 +122,6 @@ export default function LoginPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

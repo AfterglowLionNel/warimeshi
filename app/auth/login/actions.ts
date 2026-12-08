@@ -11,7 +11,7 @@ export async function signInWithGoogle() {
     if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
       throw error
     }
-    console.error("Google signIn error:", error)
+    console.error("Google signIn error:", { type: error instanceof Error ? error.name : "UnknownError" })
     redirect("/auth/error?error=Configuration")
   }
 }
@@ -24,7 +24,7 @@ export async function signInWithLine() {
     if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
       throw error
     }
-    console.error("LINE signIn error:", error)
+    console.error("LINE signIn error:", { type: error instanceof Error ? error.name : "UnknownError" })
     redirect("/auth/error?error=Configuration")
   }
 }

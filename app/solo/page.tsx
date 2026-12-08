@@ -26,7 +26,7 @@ export default function SoloEntryPage() {
 
         <div className="mt-4">
           <div className="text-[12px] text-[var(--wm-ink-3)]">ソロモード · 自動保存</div>
-          <h1 className="mt-1 text-[22px] font-bold tracking-tight">個人用の注文管理</h1>
+          <h1 className="mt-1 text-[22px] font-bold tracking-tight">ソロ注文メモ</h1>
         </div>
 
         {/* 黒地の合計カード (空状態) */}

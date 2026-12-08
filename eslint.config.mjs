@@ -54,6 +54,6 @@ export default tseslint.config(
     },
   },
   {
-    ignores: [".next/**", "node_modules/**", "*.config.*"],
+    ignores: [".next/**", ".next-*/**", ".artifacts/**", "node_modules/**", ".design-motion-knowledge/**", "_attic/**", "*.config.*", "lib/mcp/widget/*.generated.ts"],
   }
 )

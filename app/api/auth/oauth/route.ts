@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/security/read-json";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSameOrigin } from "@/lib/security/origin-check";
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   const originFail = requireSameOrigin(request);
   if (originFail) return originFail;
 
-  const body = await request.json().catch(() => null);
+  const body = await readJson(request);
   const parsed = postSchema.safeParse(body);
 
   if (!parsed.success) {

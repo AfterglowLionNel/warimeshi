@@ -22,6 +22,48 @@
       "when": 1769895330804,
       "tag": "0002_lush_rattler",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788912329550,
+      "tag": "0003_remediation_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790498346253,
+      "tag": "0004_menu_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795704563247,
+      "tag": "0005_money_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795711191202,
+      "tag": "0006_mcp_oauth",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795756594490,
+      "tag": "0007_menu_category_record",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795759889798,
+      "tag": "0008_payments_from_to_unique",
+      "breakpoints": true
     }
   ]
 }

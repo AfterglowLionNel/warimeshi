@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button";
 import type { Order, TableMember, User } from "@/lib/types/group";
 import { ArrowLeft, Loader2, Archive } from "lucide-react";
 import { TableDetailClient } from "./table-detail-client";
+import { fetchClientUser } from "@/lib/auth/client-user";
 import { getGuestToken } from "@/lib/guest/guest-session";
 
 interface TableData {
+  billing_settings?: import("@/lib/utils/billing").BillingSettings | null;
+  billing_version?: number;
   id: string;
   owner_user_id: string | null;
   name: string;
@@ -54,6 +57,9 @@ interface ApiMember {
 }
 
 interface ApiOrder {
+  sourceUnitPrice?: number | null;
+  sourceQuantity?: number | null;
+  menuItemId?: string | null;
   id: string;
   tableId: string;
   memberId: string;
@@ -106,6 +112,9 @@ function mapOrderFromApi(order: ApiOrder): Order & { member?: TableMember } {
     unit_price: order.unitPrice,
     quantity: order.quantity,
     line_total: order.lineTotal,
+    source_unit_price: order.sourceUnitPrice,
+    source_quantity: order.sourceQuantity,
+    menu_item_id: order.menuItemId,
     is_shared: order.isShared ?? false,
     shared_group_id: order.sharedGroupId ?? null,
     deleted_at: order.deletedAt,
@@ -124,8 +133,11 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   const [orders, setOrders] = useState<(Order & { member?: TableMember })[]>([]);
   const [dbUser, setDbUser] = useState<User | null>(null);
   const router = useRouter();
+  const [loadError, setLoadError] = useState(false);
 
   const fetchData = useCallback(async () => {
+    setLoadError(false);
+    setIsLoading(true);
     if (!table) {
       setIsLoading(false);
       return;
@@ -140,52 +152,10 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
 
     try {
       // First check authentication
-      let currentUserId: string | null = null;
-      let isGuestUser = false;
-      let currentUser: User | null = null;
-
-      if (guestToken) {
-        const guestRes = await fetch(`/api/auth/guest?token=${encodeURIComponent(guestToken)}`);
-        if (guestRes.ok) {
-          const guestData = (await guestRes.json()) as { userId: string; nickname?: string | null };
-          currentUserId = guestData.userId;
-          isGuestUser = true;
-          currentUser = {
-            id: guestData.userId,
-            firebase_uid: guestData.userId,
-            email: null,
-            nickname: guestData.nickname || "ゲスト",
-            is_admin: false,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-        }
-      }
-
-      if (!currentUserId) {
-        const profileRes = await fetch("/api/users/profile");
-        if (profileRes.ok) {
-          const profileData = (await profileRes.json()) as {
-            id: string;
-            email: string | null;
-            nickname: string | null;
-            isAdmin?: boolean;
-            createdAt?: string;
-            updatedAt?: string;
-          };
-          currentUserId = profileData.id;
-          isGuestUser = false;
-          currentUser = {
-            id: profileData.id,
-            firebase_uid: profileData.id,
-            email: profileData.email,
-            nickname: profileData.nickname,
-            is_admin: profileData.isAdmin || false,
-            created_at: profileData.createdAt || new Date().toISOString(),
-            updated_at: profileData.updatedAt || new Date().toISOString(),
-          };
-        }
-      }
+      const identity = await fetchClientUser();
+      const currentUserId = identity?.id;
+      const isGuestUser = identity?.isGuest ?? false;
+      const currentUser = identity ? mapUserFromApi(identity) : null;
 
       if (!currentUserId) {
         router.push(`/group/join/${token}`);
@@ -236,8 +206,8 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
         const ordersFormatted = (ordersData.data ?? []).map(mapOrderFromApi);
         setOrders(ordersFormatted);
       }
-    } catch (err) {
-      console.error("Error fetching table data:", err);
+    } catch {
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
@@ -246,6 +216,8 @@ export function TableDetailPageClient({ table, token, ownerName = "作成者", e
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  if (loadError) return <main role="alert">読み込めませんでした。<Button onClick={fetchData}>再試行</Button></main>;
 
   if (error === "table_not_found" || !table) {
     return (

@@ -1,0 +1,3 @@
+next-env.d.ts text eol=lf
+# License notices retain the upstream text's formatting.
+public/licenses/* -whitespace

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, useRef } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,7 @@ import {
 
 const PERSON_MIN = 1
 const PERSON_MAX = 30
-const AMOUNT_MAX = 99_999_999
+const AMOUNT_MAX = 100_000_000
 
 type SplitMode = "equal" | "weighted"
 type WeightTier = "less" | "normal" | "more"
@@ -77,12 +77,12 @@ function PersonStepper({
         onClick={() => onChange(clampPersonCount(value - 1))}
         disabled={value <= PERSON_MIN}
         className="inline-flex h-12 w-12 items-center justify-center text-[var(--wm-ink-2)] transition active:bg-[var(--wm-surface)] disabled:opacity-30"
-        aria-label="減らす"
+        aria-label="人数を減らす"
       >
         <Minus className="h-5 w-5" />
       </button>
       <div className="flex min-w-[80px] items-center justify-center border-x border-[var(--wm-line)] px-3">
-        <span className="wm-num text-[22px] font-bold tabular-nums leading-none">{value}</span>
+        <span role="status" aria-label={`${value}人`} className="wm-num text-[22px] font-bold tabular-nums leading-none">{value}</span>
         <span className="ml-0.5 text-[12px] text-[var(--wm-ink-3)]">人</span>
       </div>
       <button
@@ -90,7 +90,7 @@ function PersonStepper({
         onClick={() => onChange(clampPersonCount(value + 1))}
         disabled={value >= PERSON_MAX}
         className="inline-flex h-12 w-12 items-center justify-center text-[var(--wm-ink-2)] transition active:bg-[var(--wm-surface)] disabled:opacity-30"
-        aria-label="増やす"
+        aria-label="人数を増やす"
       >
         <Plus className="h-5 w-5" />
       </button>
@@ -106,7 +106,9 @@ function makePerson(): Person {
 
 export function SplitCalculator() {
   const [amount, setAmount] = useState("")
-  const [persons, setPersons] = useState<Person[]>(() => [makePerson(), makePerson()])
+  const [personDrafts, setPersons] = useState<Person[]>(() => [makePerson(), makePerson()])
+  const [personCount, setVisibleCount] = useState(2)
+  const persons = useMemo(() => personDrafts.slice(0, personCount), [personDrafts, personCount])
   const [showNamesEditor, setShowNamesEditor] = useState(false)
   const [splitMode, setSplitMode] = useState<SplitMode>("equal")
   const [weights, setWeights] = useState<Record<string, WeightTier>>({})
@@ -114,7 +116,8 @@ export function SplitCalculator() {
   const [showFun, setShowFun] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const personCount = persons.length
+  const [copyText, setCopyText] = useState<string | null>(null)
+  const copyRef = useRef<HTMLTextAreaElement>(null)
 
   const displayNameFor = useCallback(
     (p: Person, idx: number) => p.name.trim() || `${idx + 1}人目`,
@@ -123,13 +126,14 @@ export function SplitCalculator() {
 
   const setPersonCount = (next: number) => {
     const target = clampPersonCount(next)
+    setVisibleCount(target)
     setPersons((prev) => {
       if (target === prev.length) return prev
       if (target > prev.length) {
         const adding = Array.from({ length: target - prev.length }, () => makePerson())
         return [...prev, ...adding]
       }
-      return prev.slice(0, target)
+      return prev
     })
   }
 
@@ -140,20 +144,6 @@ export function SplitCalculator() {
       setFunAdjustment({ type: "none" })
     }
   }, [persons, funAdjustment])
-
-  // 削除された人の weights もクリーンアップ
-  useEffect(() => {
-    setWeights((prev) => {
-      const ids = new Set(persons.map((p) => p.id))
-      let changed = false
-      const next: Record<string, WeightTier> = {}
-      for (const [id, w] of Object.entries(prev)) {
-        if (ids.has(id)) next[id] = w
-        else changed = true
-      }
-      return changed ? next : prev
-    })
-  }, [persons])
 
   // 「金額に差をつける」が ON のときは名前編集を自動展開 (操作対象が見えるように)
   useEffect(() => {
@@ -199,8 +189,8 @@ export function SplitCalculator() {
     onResult: handleRouletteResult,
   })
 
-  const total = Number.parseInt(amount, 10)
-  const validTotal = Number.isFinite(total) && total > 0
+  const total = Number(amount)
+  const validTotal = /^\d+$/.test(amount) && Number.isSafeInteger(total) && total >= 0 && total <= AMOUNT_MAX
 
   const result = useMemo(() => {
     if (!validTotal) return null
@@ -327,13 +317,13 @@ export function SplitCalculator() {
     ? virtualMembers.find((m) => m.id === roulettePreviewMemberId)
     : null
 
-  const handleCopy = async () => {
+  const handleCopy = async (manual = false) => {
     if (!result || !breakdown) return
     const hasCustom = persons.some((p) => p.name.trim() !== "")
     const lines: string[] = []
     lines.push(`合計 ¥${total.toLocaleString()} を ${personCount} 人で割り勘`)
     if (funSummary) lines.push(`★ ${funSummary}`)
-    if (hasCustom || funAdjustment.type !== "none") {
+    if (hasCustom || funAdjustment.type !== "none" || new Set(breakdown.map(b => b.amount)).size > 1) {
       breakdown.forEach((b) => {
         lines.push(`${b.displayName}: ¥${b.amount.toLocaleString()}${b.isTarget ? " ★" : ""}`)
       })
@@ -341,13 +331,16 @@ export function SplitCalculator() {
       const per = breakdown[0]?.amount ?? 0
       lines.push(`1人あたり ¥${per.toLocaleString()}`)
     }
+    if (manual) { setCopyText(lines.join("\n")); return }
     try {
       await navigator.clipboard.writeText(lines.join("\n"))
       setCopied(true)
       toast.success("結果をコピーしました")
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      toast.error("コピーに失敗しました")
+      setCopyText(lines.join("\n"))
+      requestAnimationFrame(() => { copyRef.current?.focus(); copyRef.current?.select() })
+      toast.error("下の結果を選択して手動でコピーしてください")
     }
   }
 
@@ -360,7 +353,7 @@ export function SplitCalculator() {
     <div className="space-y-3">
       {/* 割り方 (合計金額の上に配置) */}
       <div className="wm-card p-3 space-y-2">
-        <Label className="text-[11px] font-semibold tracking-wider text-[var(--wm-ink-3)]">
+        <Label className="text-base font-semibold tracking-wider text-[var(--wm-ink-3)]">
           割り方
         </Label>
         <div className="grid grid-cols-2 gap-1.5">
@@ -389,39 +382,39 @@ export function SplitCalculator() {
             金額に差をつける
           </button>
         </div>
-        <p className="text-[11px] leading-relaxed text-[var(--wm-ink-3)]">
+        <p className="text-[14px] leading-relaxed text-[var(--wm-ink-3)]">
           {splitMode === "weighted"
             ? "「多め (×1.5)」「普通 (×1.0)」「少なめ (×0.5)」を各人に設定。よく飲む人を多めにできます。"
             : "全員を均等に割ります。"}
         </p>
       </div>
 
+      <p className="text-sm">この画面の入力は保存されません。結果を残すにはコピーしてください。</p>
+      <p id="calc-amount-help" role="status">{amount && !validTotal ? "金額は0〜100,000,000円の整数で入力してください" : "円単位の合計金額を入力してください"}</p>
       {/* 金額・人数入力 */}
       <div className="wm-card p-4 space-y-4">
         <div>
-          <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">合計金額</Label>
+          <Label htmlFor="calc-amount" className="text-base font-semibold text-[var(--wm-ink-2)]">合計金額</Label>
           <div className="relative mt-1.5">
             <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
             <Input
-              type="number"
+              id="calc-amount" name="amount" autoComplete="off" aria-describedby="calc-amount-help"
+              type="text"
               inputMode="numeric"
               min="0"
               max={AMOUNT_MAX}
               placeholder="例: 12800"
               className="wm-num h-14 pl-10 pr-4 text-right text-[26px] font-bold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
+              aria-invalid={amount !== "" && !validTotal}
               value={amount}
               onChange={(e) => {
-                const v = e.target.value.replace(/[^\d]/g, "")
-                if (v === "") return setAmount("")
-                const n = Number.parseInt(v, 10)
-                if (n > AMOUNT_MAX) return
-                setAmount(String(n))
+                setAmount(e.target.value)
               }}
             />
           </div>
         </div>
         <div className="flex items-center justify-between">
-          <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">人数</Label>
+          <Label className="text-base font-semibold text-[var(--wm-ink-2)]">人数</Label>
           <PersonStepper value={personCount} onChange={setPersonCount} />
         </div>
 
@@ -453,6 +446,7 @@ export function SplitCalculator() {
                     </span>
                     <Input
                       className="h-9 flex-1 text-[13.5px]"
+                      aria-label={`${i + 1}人目の名前`}
                       placeholder={`${i + 1}人目 (例: たかし)`}
                       value={p.name}
                       onChange={(e) => {
@@ -574,7 +568,7 @@ export function SplitCalculator() {
 
             {/* ルーレット演出 */}
             {spinningAdjustmentType && rouletteMembers.length > 0 && (
-              <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-live="polite">
+              <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-live="off">
                 <div className="relative z-10 flex items-center justify-between gap-2 text-sm">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                     <Sparkles className="h-4 w-4 text-[#F2C14E]" />
@@ -676,19 +670,19 @@ export function SplitCalculator() {
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">1人あたり</div>
                   <div className="wm-num mt-1 text-[36px] font-bold leading-none tracking-tight">
-                    ¥{(breakdown[0]?.amount ?? 0).toLocaleString()}
+                    ¥{Math.min(...breakdown.map(b => b.amount)).toLocaleString()}
                     {(breakdown[0]?.amount ?? 0) !== (breakdown[breakdown.length - 1]?.amount ?? 0) && (
                       <span className="ml-2 text-[14px] font-semibold opacity-70">
-                        〜¥{(breakdown[breakdown.length - 1]?.amount ?? 0).toLocaleString()}
+                        〜¥{Math.max(...breakdown.map(b => b.amount)).toLocaleString()}
                       </span>
                     )}
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={handleCopy}
+                  onClick={() => handleCopy()}
                   className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold transition hover:bg-white/[0.14] active:scale-95"
-                  aria-label="結果をコピー"
+                  aria-label={copied ? "コピー済み" : "結果をコピー"}
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copied ? "コピー済み" : "コピー"}
@@ -717,9 +711,9 @@ export function SplitCalculator() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleCopy}
+                  onClick={() => handleCopy()}
                   className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold transition hover:bg-white/[0.14] active:scale-95"
-                  aria-label="結果をコピー"
+                  aria-label={copied ? "コピー済み" : "結果をコピー"}
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copied ? "コピー済み" : "コピー"}
@@ -772,6 +766,8 @@ export function SplitCalculator() {
           </div>
         </div>
       )}
+      {result && <Button variant="outline" onClick={() => handleCopy(true)}>結果の全文を表示</Button>}
+      {copyText !== null && <textarea ref={copyRef} aria-label="手動コピー用の結果" readOnly value={copyText} className="w-full min-h-40 border rounded p-3" onFocus={e => e.currentTarget.select()} />}
     </div>
   )
 }

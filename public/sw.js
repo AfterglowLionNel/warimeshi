@@ -1,8 +1,8 @@
 // バージョンを bump すると activate イベントで古い cache が一掃される。
 // デザインリプレースなど大きな UI 変更時に必ず番号を上げること。
-const CACHE_NAME = "warimeshi-v4-auth-cache"
+const CACHE_NAME = "warimeshi-v9-record"
 const STATIC_ASSETS = ["/offline.html"]
-const NETWORK_ONLY_PREFIXES = ["/api/", "/auth", "/group", "/settings"]
+const NETWORK_ONLY_PREFIXES = ["/api/", "/auth", "/group", "/settings", "/oauth", "/record", "/.well-known/"]
 
 function isNetworkOnlyPath(pathname) {
   return NETWORK_ONLY_PREFIXES.some((prefix) => {
@@ -35,7 +35,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith("warimeshi-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   )
   self.clients.claim()
@@ -56,7 +56,10 @@ self.addEventListener("fetch", (event) => {
 
   // Auth-sensitive pages/API and RSC payloads must be network-only.
   if (isNetworkOnlyPath(url.pathname) || isNextRouterRequest(request, url)) {
-    event.respondWith(fetch(request))
+    event.respondWith(fetch(request).catch(async () => {
+      if (request.mode === "navigate") return (await caches.match("/offline.html")) || new Response("オフラインです。接続後に再試行してください。", { status: 503 })
+      return new Response("Offline", { status: 503 })
+    }))
     return
   }
 
@@ -95,7 +98,8 @@ self.addEventListener("fetch", (event) => {
         }
         return response
       })
-      return cached || fetchPromise
+      if (cached) { event.waitUntil(fetchPromise.catch(() => undefined)); return cached }
+      return fetchPromise
     })
   )
 })

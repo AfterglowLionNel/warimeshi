@@ -72,6 +72,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     verificationTokensTable: verificationTokens,
   }),
   trustHost: true,
+  logger: {
+    // Adapter causes can include SQL parameters or OAuth credentials.
+    error(error) { console.error("Authentication failed", { type: error.name }); },
+    warn(code) { console.warn("Authentication warning", { code }); },
+    debug() {},
+  },
   session: {
     strategy: "jwt",
   },

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { Ratelimit } from "@upstash/ratelimit";
+import { isIP } from "node:net";
 import { Redis } from "@upstash/redis";
 
 // Sliding-window レート制限。
@@ -95,6 +96,7 @@ function rateLimitInMemory(key: Key, opts: RateLimitOptions): RateLimitResult {
   const windowMs = opts.windowSec * 1000;
   const cutoff = now - windowMs;
 
+  if (!buckets.has(key) && buckets.size >= 10_000) return { allowed: false, remaining: 0, retryAfterSec: 300 };
   const bucket = buckets.get(key) ?? { hits: [] };
   bucket.hits = bucket.hits.filter((t) => t > cutoff);
 
@@ -139,11 +141,13 @@ export async function rateLimit(key: Key, opts: RateLimitOptions): Promise<RateL
   return rateLimitInMemory(key, opts);
 }
 
-/** クライアント識別子: x-forwarded-for の最初の IP、無ければ "unknown" */
+/** Only trust headers when the deployment explicitly guarantees proxy sanitization. */
 export function clientKey(request: Request, prefix: string): string {
-  const xff = request.headers.get("x-forwarded-for") || "";
-  const ip = xff.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
-  return `${prefix}:${ip}`;
+  if (process.env.TRUST_PROXY_HEADERS !== "1") return `${prefix}:unknown`;
+  // Use the nearest proxy-appended address. The proxy must overwrite x-real-ip.
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  const ip = forwarded || request.headers.get("x-real-ip") || "";
+  return `${prefix}:${isIP(ip) ? ip : "unknown"}`;
 }
 
 /** 失敗時に 429 を返すための共通ヘルパー (NextResponse から呼ぶ用) */

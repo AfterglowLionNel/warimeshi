@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next"
 import { headers } from "next/headers"
 import Script from "next/script"
 import { Zen_Kaku_Gothic_New, Inter } from "next/font/google"
-import { Analytics } from "@vercel/analytics/next"
+import { AnalyticsConsent } from "@/components/layout/analytics-consent"
 import { Toaster } from "@/components/ui/sonner"
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar"
 import "./globals.css"
@@ -36,6 +36,7 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
+    images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
     type: "website",
     locale: "ja_JP",
     url: "https://warimeshi.com",
@@ -45,45 +46,20 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
+    images: ["/opengraph-image"],
     title: "warimeshi - 割り勘計算アプリ",
     description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
   },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
-  },
   manifest: "/manifest.json",
   icons: {
-    icon: [
-      {
-        url: "/icon-light-32x32.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/icon-dark-32x32.png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      {
-        url: "/icon.svg",
-        type: "image/svg+xml",
-      },
-    ],
-    apple: "/apple-icon.png",
+    icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
   },
 }
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   themeColor: "#C8553D",
 }
 
@@ -134,9 +110,10 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         <div className="pb-[68px] md:pb-0">{children}</div>
+        <footer className="flex justify-center flex-wrap gap-4 px-4 py-6 pb-24 text-sm"><a href="/privacy">データの取り扱い</a><a href="/contact">お問い合わせ</a></footer>
         <BottomTabBar />
         <Toaster position="top-center" richColors />
-        {enableAnalytics ? <Analytics /> : null}
+        {enableAnalytics ? <AnalyticsConsent /> : null}
         {isDev ? (
           // dev モード: 既存の Service Worker と Cache を消す。
           // next/script の beforeInteractive は CSP nonce のハイドレーション不整合を起こすので、

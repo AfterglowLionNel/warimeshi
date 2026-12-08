@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/security/read-json";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -20,7 +21,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json().catch(() => null);
+  const body = await readJson(request);
   const parsed = patchSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -40,20 +41,11 @@ export async function PATCH(request: Request) {
       .where(eq(users.id, session.user.id))
       .returning({ id: users.id });
 
-    // If no rows updated and we have email, try by email
-    if (result.length === 0 && session.user.email) {
-      await db
-        .update(users)
-        .set({
-          nickname: nickname || null,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.email, session.user.email));
-    }
+    if (!result.length) return NextResponse.json({ error: "アカウントを確認できません。再ログインしてください" }, { status: 403 });
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Profile update error:", error);
+    console.error("Profile update error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to update profile" }, { status: 400 });
   }
 }
@@ -65,20 +57,13 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let [dbUser] = await db
+  const [dbUser] = await db
     .select({ id: users.id, nickname: users.nickname, email: users.email, image: users.image })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
 
-  // Fallback to email search if user not found by ID
-  if (!dbUser && session.user.email) {
-    [dbUser] = await db
-      .select({ id: users.id, nickname: users.nickname, email: users.email, image: users.image })
-      .from(users)
-      .where(eq(users.email, session.user.email))
-      .limit(1);
-  }
+  if (!dbUser) return NextResponse.json({ error: "アカウントを確認できません。再ログインしてください" }, { status: 403 });
 
   return NextResponse.json({
     id: dbUser?.id ?? session.user.id,

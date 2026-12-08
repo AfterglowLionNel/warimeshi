@@ -1,124 +1,55 @@
-import { NextResponse } from "next/server";
-import { z } from "zod";
-import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
-import crypto from "crypto";
-import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
-import { requireSameOrigin } from "@/lib/security/origin-check";
+import { readJson } from "@/lib/security/read-json";
+import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
+import { z } from "zod"
+import { db } from "@/lib/db"
+import { users } from "@/lib/db/schema"
+import { getUserByGuestToken } from "@/lib/auth/permissions"
+import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit"
+import { requireSameOrigin } from "@/lib/security/origin-check"
 
-const GUEST_TOKEN_EXPIRY_DAYS = 30;
-const GUEST_COOKIE_NAME = "wm_guest_token";
-
-const postSchema = z.object({
-  displayName: z.string().trim().max(50).optional(),
-});
-
+const COOKIE = "wm_guest_token"
+const cookieOptions = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" }
+function responseFor(user: { id: string; nickname: string | null; guestToken: string | null; guestTokenExpiresAt: Date | null }, includeToken = false) {
+  const response = NextResponse.json({ userId: user.id, nickname: user.nickname, ...(includeToken ? { guestToken: user.guestToken } : {}) }, { headers: { "Cache-Control": "no-store" } })
+  if (user.guestToken && user.guestTokenExpiresAt) response.cookies.set(COOKIE, user.guestToken, { ...cookieOptions, expires: user.guestTokenExpiresAt })
+  return response
+}
 export async function POST(request: Request) {
-  const originFail = requireSameOrigin(request);
-  if (originFail) return originFail;
-
-  // ゲスト作成は IP あたり 1 時間 5 回まで (大量生成 / DoS 防止)
-  const limit = await rateLimit(clientKey(request, "guest-create"), { windowSec: 3600, max: 5 });
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: "ゲスト作成の試行回数が上限に達しました。しばらく経ってからお試しください。" },
-      { status: 429, headers: rateLimitHeaders(limit) },
-    );
-  }
-
-  const body = await request.json().catch(() => null);
-  const parsed = postSchema.safeParse(body ?? {});
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-  }
-
-  const displayName = parsed.data.displayName;
-
-  const guestToken = crypto.randomUUID();
-  const guestTokenExpiresAt = new Date(Date.now() + GUEST_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
-  const nickname = displayName || "ゲスト";
-
+  const fail = requireSameOrigin(request)
+  if (fail) return fail
+  const parsed = z.object({ displayName: z.string().trim().max(50).optional() }).strict().safeParse(await readJson(request))
+  if (!parsed.success) return NextResponse.json({ error: "名前を確認してください" }, { status: 400 })
   try {
-    const [newUser] = await db
-      .insert(users)
-      .values({
-        nickname,
-        isGuestUser: true,
-        guestToken,
-        guestTokenExpiresAt,
-      })
-      .returning({ id: users.id, guestToken: users.guestToken });
-
-    if (!newUser) {
-      return NextResponse.json({ error: "Failed to create guest user" }, { status: 400 });
-    }
-
-    const response = NextResponse.json({
-      guestToken: newUser.guestToken,
-      userId: newUser.id,
-    });
-
-    // HttpOnly Cookie に同じ guestToken を保存。
-    // /api/auth/link-guest はこの cookie 値と body の guestToken が一致した時のみデータ移管を許可する。
-    // localStorage 単体では他人のトークンを攻撃者が body に詰めて乗っ取れてしまうため。
-    if (newUser.guestToken) {
-      response.cookies.set(GUEST_COOKIE_NAME, newUser.guestToken, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: GUEST_TOKEN_EXPIRY_DAYS * 24 * 60 * 60,
-      });
-    }
-
-    return response;
-  } catch (error) {
-    console.error("Guest user creation error:", error);
-    return NextResponse.json({ error: "Failed to create guest session" }, { status: 500 });
+    const token = (await cookies()).get(COOKIE)?.value
+    const existing = token ? await getUserByGuestToken(token) : null
+    if (existing) return responseFor(existing, true)
+    const limit = await rateLimit(clientKey(request, "guest-create"), { windowSec: 3600, max: 60 })
+    if (!limit.allowed) return NextResponse.json({ error: `${limit.retryAfterSec}秒後にゲスト開始を再試行してください` }, { status: 429, headers: rateLimitHeaders(limit) })
+    const [user] = await db.insert(users).values({ nickname: parsed.data.displayName || "ゲスト", isGuestUser: true, guestToken: crypto.randomUUID(), guestTokenExpiresAt: new Date(Date.now() + 30 * 86400000) }).returning()
+    return responseFor(user, true)
+  } catch {
+    console.error("Guest creation failed")
+    return NextResponse.json({ error: "ゲスト情報を確認できません。通信が戻ってから再試行してください" }, { status: 503 })
   }
 }
-
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const guestToken = searchParams.get("token");
-
-  if (!guestToken) {
-    return NextResponse.json({ error: "Token is required" }, { status: 400 });
-  }
-
+  // Never accept credentials in a URL. A header token is also used to restore the cookie.
+  const token = request.headers.get("X-Guest-Token") || (await cookies()).get(COOKIE)?.value
+  if (!token || !z.string().uuid().safeParse(token).success) return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
   try {
-    const [guestUser] = await db
-      .select({
-        id: users.id,
-        nickname: users.nickname,
-        isGuestUser: users.isGuestUser,
-        guestTokenExpiresAt: users.guestTokenExpiresAt,
-      })
-      .from(users)
-      .where(eq(users.guestToken, guestToken))
-      .limit(1);
-
-    if (!guestUser) {
-      return NextResponse.json({ error: "Invalid guest token" }, { status: 404 });
-    }
-
-    if (!guestUser.isGuestUser) {
-      return NextResponse.json({ error: "Token is not for a guest user" }, { status: 400 });
-    }
-
-    if (guestUser.guestTokenExpiresAt && new Date(guestUser.guestTokenExpiresAt) < new Date()) {
-      return NextResponse.json({ error: "Guest token expired" }, { status: 401 });
-    }
-
-    return NextResponse.json({
-      userId: guestUser.id,
-      nickname: guestUser.nickname,
-      valid: true,
-    });
-  } catch (error) {
-    console.error("Guest token validation error:", error);
-    return NextResponse.json({ error: "Failed to validate guest token" }, { status: 500 });
+    const user = await getUserByGuestToken(token)
+    if (!user) return NextResponse.json({ error: "ゲスト情報の有効期限が切れています" }, { status: 401 })
+    return responseFor(user)
+  } catch {
+    console.error("Guest validation failed")
+    return NextResponse.json({ error: "認証確認を再試行してください" }, { status: 503 })
   }
+}
+export async function DELETE(request: Request) {
+  const fail = requireSameOrigin(request)
+  if (fail) return fail
+  const response = NextResponse.json({ success: true })
+  response.cookies.set(COOKIE, "", { ...cookieOptions, maxAge: 0 })
+  return response
 }

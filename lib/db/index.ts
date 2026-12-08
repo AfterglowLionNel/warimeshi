@@ -7,7 +7,7 @@ import * as schema from "./schema";
 const connectionString = process.env.DATABASE_URL!;
 
 // For query purposes
-const queryClient = postgres(connectionString);
+export const queryClient = postgres(connectionString, { max: Number(process.env.DB_POOL_MAX) || 10 });
 export const db = drizzle(queryClient, { schema });
 
 // For migrations (single connection)

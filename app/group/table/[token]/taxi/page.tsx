@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
+export const metadata: Metadata = {
+  alternates: { canonical: null }, robots: { index: false, follow: false } };
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { auth } from "@/lib/auth";
+import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
-import { users, tables, tableMembers } from "@/lib/db/schema";
+import { tables, tableMembers } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { TaxiCalculator } from "@/components/taxi/taxi-calculator";
 import { ArrowLeft, Calendar, Users } from "lucide-react";
@@ -26,77 +29,15 @@ export default async function TableTaxiPage({
     redirect("/group?error=table_not_found");
   }
 
-  // Check if user is logged in
-  const session = await auth();
-
-  if (!session?.user?.id) {
-    redirect(`/auth/login?redirect=/group/table/${token}/taxi`);
-  }
-
-  // Get user's DB record
-  let [dbUser] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1);
-
-  // Fallback to email search
-  if (!dbUser && session.user.email) {
-    [dbUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, session.user.email))
-      .limit(1);
-  }
-
-  // Create user if not exists
-  if (!dbUser && session.user.email) {
-    const nickname = session.user.name || session.user.email.split("@")[0] || "ユーザー";
-    try {
-      const [newUser] = await db
-        .insert(users)
-        .values({
-          id: session.user.id,
-          email: session.user.email,
-          nickname,
-          image: session.user.image ?? null,
-        })
-        .onConflictDoNothing()
-        .returning();
-      if (newUser) {
-        dbUser = { id: newUser.id };
-      }
-    } catch {
-      // Ignore creation errors
-    }
-  }
-
-  if (!dbUser) {
-    redirect("/auth/error?error=user_not_found");
-  }
-
-  // Archived tables are only accessible by the owner
-  if (table.isArchived && table.ownerUserId !== dbUser.id) {
-    const [ownerMember] = await db
-      .select({ displayName: tableMembers.displayName })
-      .from(tableMembers)
-      .where(and(eq(tableMembers.tableId, table.id), eq(tableMembers.isMaster, true)))
-      .limit(1);
-
-    return (
-      <ArchivedTableNotice
-        tableName={table.name}
-        eventDate={table.eventDate.toISOString().split("T")[0]}
-        ownerName={ownerMember?.displayName || "作成者"}
-      />
-    );
-  }
+  const userId = await requestUserId();
+  if (!userId) redirect(`/group/join/${token}`);
+  if (table.isArchived && table.ownerUserId !== userId) return <ArchivedTableNotice tableName="この会計" eventDate="" ownerName="幹事" />;
 
   // Check if user is a member
   const [membership] = await db
     .select({ id: tableMembers.id })
     .from(tableMembers)
-    .where(and(eq(tableMembers.tableId, table.id), eq(tableMembers.userId, dbUser.id)))
+    .where(and(eq(tableMembers.tableId, table.id), eq(tableMembers.userId, userId)))
     .limit(1);
 
   if (!membership) {
@@ -137,7 +78,7 @@ export default async function TableTaxiPage({
       </header>
 
       <div className="flex-1 container mx-auto px-4 py-4 max-w-lg">
-        <TaxiCalculator showBackLink={false} tableId={table.id} currentUserId={dbUser.id} />
+        <TaxiCalculator showBackLink={false} tableId={table.id} currentUserId={userId} />
       </div>
     </main>
   );

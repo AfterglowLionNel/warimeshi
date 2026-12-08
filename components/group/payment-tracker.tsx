@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { formatCurrency } from "@/lib/utils/format"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -9,6 +9,8 @@ import { toast } from "sonner"
 import { getGuestToken } from "@/lib/guest/guest-session"
 import { SettlementShareButton } from "./settlement-share-button"
 import type { Order, TableMember } from "@/lib/types/group"
+import type { Bill } from "@/lib/utils/billing"
+import { BillBreakdown } from "./bill-breakdown"
 
 interface PaymentData {
   id: string
@@ -22,6 +24,9 @@ interface PaymentData {
 }
 
 interface PaymentTrackerProps {
+  readOnly?: boolean
+  isOwner?: boolean
+  currentUserId: string
   tableId: string
   tableName: string
   eventDate?: string | null
@@ -31,9 +36,14 @@ interface PaymentTrackerProps {
   members?: TableMember[]
   orders?: Order[]
   adjustmentSummary?: string | null
+  payeeNote?: string | null
+  recordUrl?: string | null
+  // 幹事だけに渡す。記録のリンクの共有を始める・止める。
+  onRecordChange?: (enabled: boolean) => Promise<void>
 }
 
 export function PaymentTracker({
+  readOnly = false, isOwner = false, currentUserId,
   tableId,
   tableName,
   eventDate,
@@ -43,12 +53,22 @@ export function PaymentTracker({
   members = [],
   orders = [],
   adjustmentSummary = null,
+  payeeNote = null,
+  recordUrl = null,
+  onRecordChange,
 }: PaymentTrackerProps) {
+  const [fetchError, setFetchError] = useState(false)
+  const [needsRecalculation, setNeedsRecalculation] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
+  const generation = useRef(0)
   const [payments, setPayments] = useState<PaymentData[]>([])
   const [memberAmounts, setMemberAmounts] = useState<Record<string, number>>({})
   const [totalAmount, setTotalAmount] = useState(0)
+  const [bill, setBill] = useState<Bill | null>(null)
   const [payerId, setPayerId] = useState<string | null>(null)
   const [payerName, setPayerName] = useState<string | null>(null)
+  // 店に払った人。2人以上のときは、負担額と送金を分けて見せる。
+  const [payers, setPayers] = useState<{ memberId: string; amount: number; name: string }[]>([])
   const [memberCount, setMemberCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -62,29 +82,40 @@ export function PaymentTracker({
   }
 
   const fetchPayments = useCallback(async () => {
+    const attempt = ++generation.current
     try {
       const res = await fetch(`/api/payments?tableId=${tableId}`, { headers: getApiHeaders() })
+      if (!res.ok) throw new Error("fetch")
       if (res.ok) {
         const json = await res.json()
+        if (attempt !== generation.current) return
+        setFetchError(false)
+        setNeedsRecalculation(!!json.needsRecalculation)
         setPayments(json.data || [])
         setMemberAmounts(json.memberAmounts || {})
         setTotalAmount(json.totalAmount || 0)
+        setBill(json.bill ?? null)
         setPayerId(json.payerId || null)
         setPayerName(json.payerName || null)
+        setPayers(Array.isArray(json.payers) ? json.payers : [])
         setMemberCount(json.memberCount || 0)
       }
     } catch {
-      // ignore
+      if (attempt === generation.current) setFetchError(true)
     } finally {
       setIsLoading(false)
     }
   }, [tableId])
 
+  const invalidate = useCallback(() => { generation.current++ }, [])
   useEffect(() => {
-    fetchPayments()
-  }, [fetchPayments, refreshTrigger])
+    void fetchPayments()
+    return invalidate
+  }, [fetchPayments, refreshTrigger, invalidate])
 
   const togglePaid = async (paymentId: string, isPaid: boolean) => {
+    if (pending) return
+    setPending(paymentId)
     try {
       const res = await fetch(`/api/payments/${paymentId}`, {
         method: "PATCH",
@@ -93,18 +124,14 @@ export function PaymentTracker({
       })
 
       if (!res.ok) {
-        throw new Error("更新に失敗しました")
+        throw new Error((await res.json()).error || "更新に失敗しました")
       }
 
-      setPayments((prev) =>
-        prev.map((p) =>
-          p.id === paymentId ? { ...p, isPaid, paidAt: isPaid ? new Date().toISOString() : null } : p
-        )
-      )
+      await fetchPayments()
       toast.success(isPaid ? "支払い済み" : "未払いに戻しました")
-    } catch {
-      toast.error("更新に失敗しました")
-    }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "更新に失敗しました")
+    } finally { setPending(null) }
   }
 
   if (isLoading) {
@@ -117,16 +144,22 @@ export function PaymentTracker({
     )
   }
 
-  if (!payerId || totalAmount <= 0) {
+  if (fetchError) return <div role="alert">支払い情報を取得できませんでした。<button onClick={fetchPayments}>再試行</button></div>
+
+  if (!payerId || totalAmount < 0) {
     return null
   }
 
   // Share button entries
+  const multiPayer = payers.length > 1
+  const paidByMember = new Map(payers.map((p) => [p.memberId, p.amount]))
   const shareEntries = payments.map((p) => ({
     memberName: p.fromName,
     amount: p.amount,
     isPaid: p.isPaid,
+    ...(multiPayer ? { toName: p.toName } : {}),
   }))
+  const canMark = (fromId: string, toId: string) => isOwner || fromId === currentMemberId || toId === currentMemberId || members.some(m => (m.id === fromId || m.id === toId) && !m.user_id && m.added_by_user_id === currentUserId)
 
   const paymentByMemberId = new Map(payments.map((payment) => [payment.fromMemberId, payment]))
   const displayMembers = members.length
@@ -141,7 +174,7 @@ export function PaymentTracker({
       id: member.id,
       name: member.name,
       amount: memberAmounts[member.id] || 0,
-      isPayer: member.id === payerId,
+      isPayer: multiPayer ? paidByMember.has(member.id) : member.id === payerId,
       payment: paymentByMemberId.get(member.id),
     }))
     .sort((a, b) => Number(b.isPayer) - Number(a.isPayer) || b.amount - a.amount)
@@ -153,7 +186,7 @@ export function PaymentTracker({
   const shareMemberSummaries = shareMembers.map((member) => ({
     memberName: member.name,
     amount: memberAmounts[member.id] || 0,
-    isPayer: member.id === payerId,
+    isPayer: multiPayer ? paidByMember.has(member.id) : member.id === payerId,
     color: memberColorMap[member.id],
   }))
 
@@ -177,23 +210,41 @@ export function PaymentTracker({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base flex items-center justify-between">
-          <span>支払い</span>
-          <SettlementShareButton
-            tableName={tableName}
-            eventDate={eventDate}
-            perPerson={memberAmounts[currentMemberId] || 0}
-            entries={shareEntries}
-            totalAmount={totalAmount}
-            payerName={payerName}
-            adjustmentSummary={adjustmentSummary}
-            memberSummaries={shareMemberSummaries}
-            breakdowns={shareBreakdowns}
-          />
-        </CardTitle>
+        <CardTitle className="text-base">支払い</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
-        {allMemberEntries.map((entry) => (
+        {bill && <BillBreakdown bill={bill} />}
+        {needsRecalculation && <p role="status" className="text-sm text-destructive">注文・メンバー・条件に変更があります。以下は前回の会計です。「この条件で会計を更新」で最新の負担額を確認してください。支払い済みの訂正はここで行えます。</p>}
+        {multiPayer && (
+          <>
+            <h3 className="pt-1 text-sm font-semibold">各自の負担</h3>
+            {allMemberEntries.map((entry) => (
+              <div key={entry.id} className={`flex items-center gap-3 rounded-lg p-3 ${entry.isPayer ? "border-2 border-primary/50" : "border"}`} style={{ backgroundColor: memberColorMap[entry.id] || "#f8fafc" }}>
+                {entry.isPayer ? <CreditCard className="h-4 w-4 flex-shrink-0 text-primary" /> : <span className="h-4 w-4 flex-shrink-0" />}
+                <span className="min-w-0 flex-1 text-sm font-medium">
+                  {entry.name}{entry.id === currentMemberId && " (あなた)"}
+                  {entry.isPayer && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">店に払った額 {formatCurrency(paidByMember.get(entry.id) || 0)}</span>}
+                </span>
+                <span className="text-sm font-bold">{formatCurrency(entry.amount)}</span>
+              </div>
+            ))}
+            <h3 className="pt-2 text-sm font-semibold">送金</h3>
+            {payments.length === 0 && <p className="text-sm text-muted-foreground">送金はありません。</p>}
+            {payments.map((payment) => (
+              <div key={payment.id} className={`flex items-center gap-3 rounded-lg border p-3 ${payment.isPaid ? "opacity-60" : ""}`} style={{ backgroundColor: payment.isPaid ? "#f0fdf4" : "#f8fafc" }}>
+                <Checkbox
+                  aria-label={`${payment.fromName}から${payment.toName}への支払い済み`}
+                  disabled={readOnly || pending !== null || (needsRecalculation && !payment.isPaid) || !canMark(payment.fromMemberId, payment.toMemberId)}
+                  checked={payment.isPaid}
+                  onCheckedChange={(checked) => togglePaid(payment.id, !!checked)}
+                />
+                <span className={`min-w-0 flex-1 text-sm font-medium ${payment.isPaid ? "text-muted-foreground line-through" : ""}`}>{payment.fromName} → {payment.toName}</span>
+                <span className={`text-sm font-bold ${payment.isPaid ? "text-muted-foreground" : ""}`}>{formatCurrency(payment.amount)}</span>
+              </div>
+            ))}
+          </>
+        )}
+        {!multiPayer && allMemberEntries.map((entry) => (
           <div
             key={entry.id}
             className={`flex items-center gap-3 p-3 rounded-lg ${
@@ -209,6 +260,8 @@ export function PaymentTracker({
               <CreditCard className="h-4 w-4 text-primary flex-shrink-0" />
             ) : entry.payment ? (
               <Checkbox
+                aria-label={`${entry.name}の支払い済み`}
+                disabled={readOnly || pending !== null || (needsRecalculation && !entry.payment?.isPaid) || !canMark(entry.id, payerId)}
                 checked={entry.payment?.isPaid || false}
                 onCheckedChange={(checked) => entry.payment && togglePaid(entry.payment.id, !!checked)}
               />
@@ -227,6 +280,22 @@ export function PaymentTracker({
         <p className="text-xs text-muted-foreground text-center pt-1">
           合計 {formatCurrency(totalAmount)} / {memberCount}人
         </p>
+        {!needsRecalculation && <SettlementShareButton
+          tableName={tableName}
+          eventDate={eventDate}
+          perPerson={memberAmounts[currentMemberId] || 0}
+          entries={shareEntries}
+          totalAmount={totalAmount}
+          bill={bill}
+          payerName={payerName}
+          adjustmentSummary={adjustmentSummary}
+          memberSummaries={shareMemberSummaries}
+          breakdowns={shareBreakdowns}
+          payeeNote={payeeNote}
+          recordUrl={recordUrl}
+          payers={multiPayer ? payers.map((p) => ({ name: p.name, amount: p.amount })) : undefined}
+          onRecordChange={onRecordChange}
+        />}
       </CardContent>
     </Card>
   )

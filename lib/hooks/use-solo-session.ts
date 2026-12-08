@@ -2,161 +2,117 @@
 
 import { useState, useEffect, useCallback } from "react"
 import type { SoloSession, SoloOrder } from "@/lib/types/solo"
+import { orderTotal } from "@/lib/utils/money"
+import { applySoloOrderUpdate, type SoloOrderChanges } from "@/lib/utils/solo-order"
 
 const STORAGE_PREFIX = "solo-session-"
+const MEMO_PREFIX = "solo-memo-"
+
+function readSession(key: string): SoloSession | null {
+  const raw = localStorage.getItem(key)
+  if (raw === null) return null
+  const value = JSON.parse(raw) as SoloSession
+  if (!value || typeof value.name !== "string" || !Array.isArray(value.orders) || value.orders.some(o => !o || typeof o.id !== "string" || typeof o.itemName !== "string" || !Number.isSafeInteger(o.lineTotal))) {
+    throw new Error("保存データを読み込めません。データは消さずに保持しています。")
+  }
+  const memo = localStorage.getItem(MEMO_PREFIX + key.slice(STORAGE_PREFIX.length))
+  return { ...value, memo: memo ?? value.memo }
+}
 
 export function useSoloSession(sessionId: string) {
   const [session, setSession] = useState<SoloSession | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-
+  const [storageError, setStorageError] = useState<string | null>(null)
   const storageKey = `${STORAGE_PREFIX}${sessionId}`
+  const fail = useCallback((error: unknown) => {
+    setStorageError(error instanceof Error && (error instanceof RangeError || error.message.startsWith("保存データ")) ? error.message : "端末に保存できません。ブラウザーの保存設定・空き容量を確認して再試行してください。入力はこの画面に保持しています。")
+  }, [])
 
-  // Load session from localStorage
+  const reload = useCallback(() => {
+    try { setSession(readSession(storageKey)); setStorageError(null) }
+    catch (error) { fail(error) }
+  }, [storageKey, fail])
+
   useEffect(() => {
+    let active = true
     setIsLoading(true)
-    try {
-      const stored = localStorage.getItem(storageKey)
-      if (stored) {
-        setSession(JSON.parse(stored))
-      } else {
-        // Create new session
-        const newSession: SoloSession = {
-          name: `セッション ${new Date().toLocaleDateString("ja-JP")}`,
-          createdAt: Date.now(),
-          lastModified: Date.now(),
-          orders: [],
-        }
-        localStorage.setItem(storageKey, JSON.stringify(newSession))
-        setSession(newSession)
-      }
-    } catch (error) {
-      console.error("Failed to load session:", error)
-    } finally {
-      setIsLoading(false)
+    const init = async () => {
+      try {
+        if (!navigator.locks) throw new Error("Storage lock unavailable")
+        await navigator.locks.request(storageKey, () => {
+          const stored = readSession(storageKey)
+          if (stored) { if (active) setSession(stored); return }
+          const created: SoloSession = { name: `セッション ${new Date().toLocaleDateString("ja-JP")}`, createdAt: Date.now(), lastModified: Date.now(), orders: [] }
+          localStorage.setItem(storageKey, JSON.stringify(created))
+          if (active) setSession(created)
+        })
+      } catch (error) { if (active) fail(error) }
+      finally { if (active) setIsLoading(false) }
     }
-  }, [storageKey])
+    void init()
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === MEMO_PREFIX + sessionId || event.key === null) reload()
+    }
+    window.addEventListener("storage", onStorage)
+    return () => { active = false; window.removeEventListener("storage", onStorage) }
+  }, [storageKey, sessionId, reload, fail])
 
-  // Save session to localStorage
-  const saveSession = useCallback(
-    (updatedSession: SoloSession) => {
-      const sessionWithTimestamp = {
-        ...updatedSession,
-        lastModified: Date.now(),
-      }
-      localStorage.setItem(storageKey, JSON.stringify(sessionWithTimestamp))
-      setSession(sessionWithTimestamp)
-    },
-    [storageKey],
-  )
-
-  // Add order
-  const addOrder = useCallback(
-    (order: Omit<SoloOrder, "id" | "lineTotal" | "createdAt">) => {
-      if (!session) return
-      const newOrder: SoloOrder = {
-        ...order,
-        id: `order-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        lineTotal: order.unitPrice * order.quantity,
-        createdAt: Date.now(),
-      }
-      saveSession({
-        ...session,
-        orders: [...session.orders, newOrder],
+  // Read the latest version under a browser-wide lock, then apply only this action.
+  const change = useCallback(async (mutate: (latest: SoloSession) => SoloSession) => {
+    try {
+      if (!navigator.locks) throw new Error("Storage lock unavailable")
+      await navigator.locks.request(storageKey, () => {
+        const latest = readSession(storageKey)
+        if (!latest) throw new Error("保存データが別の画面で削除されています。新しい記録を作成してください。")
+        const next = { ...mutate(latest), lastModified: Date.now() }
+        localStorage.setItem(storageKey, JSON.stringify(next))
+        setSession(next)
       })
-    },
-    [session, saveSession],
-  )
+      setStorageError(null)
+      return true
+    } catch (error) { fail(error); return false }
+  }, [storageKey, fail])
 
-  // Update order
-  const updateOrder = useCallback(
-    (orderId: string, updates: Partial<Omit<SoloOrder, "id" | "lineTotal" | "createdAt">>) => {
-      if (!session) return
-      const updatedOrders = session.orders.map((order) => {
-        if (order.id === orderId) {
-          const updated = { ...order, ...updates }
-          return {
-            ...updated,
-            lineTotal: updated.unitPrice * updated.quantity,
-          }
-        }
-        return order
-      })
-      saveSession({ ...session, orders: updatedOrders })
-    },
-    [session, saveSession],
-  )
-
-  // Delete order
-  const deleteOrder = useCallback(
-    (orderId: string) => {
-      if (!session) return
-      saveSession({
-        ...session,
-        orders: session.orders.filter((o) => o.id !== orderId),
-      })
-    },
-    [session, saveSession],
-  )
-
-  // Clear all orders
-  const clearAllOrders = useCallback(() => {
-    if (!session) return
-    saveSession({ ...session, orders: [] })
-  }, [session, saveSession])
-
-  // Update session name
-  const updateSessionName = useCallback(
-    (name: string) => {
-      if (!session) return
-      saveSession({ ...session, name })
-    },
-    [session, saveSession],
-  )
-
-  // Update memo
-  const updateMemo = useCallback(
-    (memo: string) => {
-      if (!session) return
-      saveSession({ ...session, memo })
-    },
-    [session, saveSession],
-  )
-
-  return {
-    session,
-    isLoading,
-    addOrder,
-    updateOrder,
-    deleteOrder,
-    clearAllOrders,
-    updateSessionName,
-    updateMemo,
-  }
+  const addOrder = useCallback((order: Omit<SoloOrder, "id" | "lineTotal" | "createdAt">) => change(latest => ({
+    ...latest, orders: [...latest.orders, { ...order, id: crypto.randomUUID(), lineTotal: orderTotal(order.unitPrice, order.quantity), createdAt: Date.now() }],
+  })), [change])
+  const updateOrder = useCallback((id: string, updates: SoloOrderChanges, expected: SoloOrder) => change(latest => ({
+    ...latest, orders: applySoloOrderUpdate(latest.orders, id, updates, expected),
+  })), [change])
+  const deleteOrder = useCallback((id: string) => change(latest => ({ ...latest, orders: latest.orders.filter(order => order.id !== id) })), [change])
+  const clearAllOrders = useCallback(() => change(latest => ({ ...latest, orders: [] })), [change])
+  const updateSessionName = useCallback((name: string) => change(latest => ({ ...latest, name })), [change])
+  // A separate synchronous key makes text durable before navigation and cannot
+  // overwrite an order added by another tab. Legacy inline memo remains readable.
+  const updateMemo = useCallback((memo: string) => {
+    try {
+      if (!localStorage.getItem(storageKey)) throw new Error("保存データが削除されています。")
+      localStorage.setItem(MEMO_PREFIX + sessionId, memo)
+      setSession(latest => latest ? { ...latest, memo } : latest)
+      setStorageError(null)
+      return true
+    } catch (error) { fail(error); return false }
+  }, [sessionId, storageKey, fail])
+  return { session, isLoading, storageError, reload, addOrder, updateOrder, deleteOrder, clearAllOrders, updateSessionName, updateMemo }
 }
 
-// Get all sessions from localStorage
 export function getAllSoloSessions(): Array<{ id: string; session: SoloSession }> {
   if (typeof window === "undefined") return []
-
   const sessions: Array<{ id: string; session: SoloSession }> = []
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
     if (key?.startsWith(STORAGE_PREFIX)) {
-      try {
-        const session = JSON.parse(localStorage.getItem(key) || "")
-        sessions.push({
-          id: key.replace(STORAGE_PREFIX, ""),
-          session,
-        })
-      } catch {
-        // Skip invalid entries
-      }
+      const session = readSession(key)
+      if (session) sessions.push({ id: key.slice(STORAGE_PREFIX.length), session })
     }
   }
   return sessions.sort((a, b) => b.session.lastModified - a.session.lastModified)
 }
 
-// Delete a session
-export function deleteSoloSession(sessionId: string): void {
-  localStorage.removeItem(`${STORAGE_PREFIX}${sessionId}`)
+export async function deleteSoloSession(sessionId: string): Promise<void> {
+  if (!navigator.locks) throw new Error("端末の保存機能を利用できません")
+  await navigator.locks.request(STORAGE_PREFIX + sessionId, () => {
+    localStorage.removeItem(STORAGE_PREFIX + sessionId)
+    localStorage.removeItem(MEMO_PREFIX + sessionId)
+  })
 }

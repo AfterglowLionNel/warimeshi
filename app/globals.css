@@ -12,7 +12,7 @@
   --card-foreground: #1A1A1A;
   --popover: #FFFFFF;
   --popover-foreground: #1A1A1A;
-  --primary: #C8553D;
+  --primary: #B74630;
   --primary-foreground: #FFFFFF;
   --secondary: #F2F1EC;
   --secondary-foreground: #1A1A1A;
@@ -24,8 +24,8 @@
   --destructive-foreground: #FFFFFF;
   --border: #E7E5DF;
   --input: #E7E5DF;
-  --ring: #C8553D;
-  --chart-1: #C8553D;
+  --ring: #B74630;
+  --chart-1: #B74630;
   --chart-2: #3F6B4E;
   --chart-3: #3D5C7C;
   --chart-4: #A47B3D;
@@ -33,12 +33,12 @@
   --radius: 0.75rem;
   --sidebar: #FAFAF7;
   --sidebar-foreground: #1A1A1A;
-  --sidebar-primary: #C8553D;
+  --sidebar-primary: #B74630;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #F2F1EC;
   --sidebar-accent-foreground: #1A1A1A;
   --sidebar-border: #E7E5DF;
-  --sidebar-ring: #C8553D;
+  --sidebar-ring: #B74630;
 
   /* warimeshi 拡張トークン (デザイン由来) */
   --wm-bg: #FAFAF7;
@@ -48,9 +48,9 @@
   --wm-line-strong: #D9D6CE;
   --wm-ink: #1A1A1A;
   --wm-ink-2: #52524E;
-  --wm-ink-3: #9A9892;
+  --wm-ink-3: #6F6D67;
   --wm-ink-4: #C2BFB7;
-  --wm-accent: #C8553D;
+  --wm-accent: #B74630;
   --wm-accent-pressed: #A93E2A;
   --wm-accent-soft: #F6E4DE;
   --wm-success: #3F6B4E;

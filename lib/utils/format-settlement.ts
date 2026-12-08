@@ -2,6 +2,8 @@ export interface SettlementEntry {
   memberName: string
   amount: number
   isPaid: boolean
+  // 送る相手。店に払った人が複数いるときだけ入れる。
+  toName?: string
 }
 
 export interface SettlementBreakdownItem {
@@ -23,12 +25,24 @@ export interface SettlementMemberSummary {
 }
 
 interface SettlementFormatOptions {
+  bill?: import("./billing").Bill | null
   totalAmount?: number
   eventDate?: string | null
   payerName?: string | null
   adjustmentSummary?: string | null
   memberSummaries?: SettlementMemberSummary[]
   breakdowns?: SettlementBreakdownMember[]
+  // 受け取り先（PayPay の ID や振込先）と、あとから見返せる記録ページのリンク。
+  payeeNote?: string | null
+  recordUrl?: string | null
+  // 店に払った人が複数いるときの、それぞれが払った額。
+  payers?: { name: string; amount: number }[]
+}
+
+/** 内訳の小計は注文の金額そのまま。税抜の会計とお通しのある会計では、各自の金額と合わない理由を見出しに書く。 */
+export function breakdownHeading(bill?: import("./billing").Bill | null) {
+  const notes = [bill?.taxMode === "excluded" ? "税抜" : null, bill && bill.coverCount > 0 ? "お通しは別" : null].filter(Boolean)
+  return notes.length ? `食べた内訳（${notes.join("・")}）` : "食べた内訳"
 }
 
 function formatYen(amount: number) {
@@ -72,15 +86,24 @@ export function formatSettlement(
   } else {
     lines.push(`1人あたり: ${formatYen(perPerson)}`)
   }
-  if (options.payerName) {
+  const multiPayers = (options.payers?.length ?? 0) > 1 ? options.payers! : null
+  if (multiPayers) {
+    lines.push(`店に払った人: ${multiPayers.map(p => `${p.name} ${formatYen(p.amount)}`).join("、")}`)
+  } else if (options.payerName) {
     lines.push(`会計する人: ${options.payerName}`)
+  }
+  if (options.bill) {
+    const bill = options.bill
+    lines.push(`注文小計（${bill.taxMode === "excluded" ? "税抜" : "税込"}）: ${formatYen(bill.orderSubtotal)}`)
+    if (bill.coverCount > 0) lines.push(`お通し ${bill.coverCount}人 × ${formatYen(bill.coverUnitPrice)}: ${formatYen(bill.coverSubtotal)}`)
+    if (bill.taxMode === "excluded") lines.push(`消費税 ${bill.taxRate}％: ${formatYen(bill.taxAmount)}`)
   }
   lines.push("")
 
   if (options.memberSummaries?.length) {
     lines.push("各自の金額")
     for (const member of options.memberSummaries) {
-      const suffix = member.isPayer ? "（会計する人）" : ""
+      const suffix = member.isPayer ? (multiPayers ? "（店に払った人）" : "（会計する人）") : ""
       lines.push(`・${member.memberName}${suffix}: ${formatYen(member.amount)}`)
     }
     lines.push("")
@@ -92,9 +115,14 @@ export function formatSettlement(
   } else {
     for (const entry of entries) {
       const status = entry.isPaid ? "✓" : "☐"
-      const toPayer = options.payerName ? ` → ${options.payerName}` : ""
+      const toPayer = entry.toName ? ` → ${entry.toName}` : options.payerName ? ` → ${options.payerName}` : ""
       lines.push(`${status} ${entry.memberName}${toPayer}: ${formatYen(entry.amount)}`)
     }
+  }
+
+  if (options.payeeNote?.trim()) {
+    lines.push("")
+    lines.push(`受け取り先: ${options.payeeNote.trim()}`)
   }
 
   if (options.adjustmentSummary) {
@@ -105,7 +133,7 @@ export function formatSettlement(
 
   if (options.breakdowns?.length) {
     lines.push("")
-    lines.push("食べた内訳")
+    lines.push(breakdownHeading(options.bill))
     for (const member of options.breakdowns) {
       lines.push("")
       lines.push(`${member.memberName} 小計 ${formatYen(member.totalAmount)}`)
@@ -120,8 +148,47 @@ export function formatSettlement(
     }
   }
 
+  if (options.recordUrl) {
+    lines.push("")
+    lines.push(`注文と金額の記録: ${options.recordUrl}`)
+  }
+
   lines.push("")
   lines.push("warimeshiで計算しました")
 
+  return lines.join("\n")
+}
+
+/** LINE で送る短い文面。各自の金額と受け取り先だけを書き、内訳は記録ページのリンクに任せる。 */
+export function formatSettlementSummary(
+  tableName: string,
+  options: Pick<SettlementFormatOptions, "totalAmount" | "eventDate" | "payerName" | "memberSummaries" | "payeeNote" | "recordUrl" | "adjustmentSummary" | "payers"> & { entries?: SettlementEntry[] },
+): string {
+  const multiPayers = (options.payers?.length ?? 0) > 1 ? options.payers! : null
+  const lines: string[] = [`【${tableName}】割り勘`]
+  const eventDate = formatEventDate(options.eventDate)
+  if (eventDate) lines.push(eventDate)
+  if (options.totalAmount !== undefined) lines.push(`合計 ${formatYen(options.totalAmount)}`)
+  lines.push("")
+  for (const member of options.memberSummaries ?? []) {
+    lines.push(`${member.memberName} ${formatYen(member.amount)}${member.isPayer ? (multiPayers ? "（店に払った人）" : "（会計した人）") : ""}`)
+  }
+  if (multiPayers) {
+    // 払った人が複数いるときは、だれがだれへいくら送るかを書く。
+    lines.push("")
+    lines.push(`店に払った額: ${multiPayers.map(p => `${p.name} ${formatYen(p.amount)}`).join("、")}`)
+    lines.push("送金")
+    for (const entry of options.entries ?? []) lines.push(`${entry.memberName} → ${entry.toName ?? ""} ${formatYen(entry.amount)}`)
+  } else if (options.payerName) {
+    lines.push("")
+    lines.push(`${options.payerName} さんに送ってください`)
+  }
+  if (options.payeeNote?.trim()) lines.push(`受け取り先: ${options.payeeNote.trim()}`)
+  if (options.adjustmentSummary) lines.push(`調整: ${options.adjustmentSummary}`)
+  if (options.recordUrl) {
+    lines.push("")
+    lines.push(`注文の内訳はこちら`)
+    lines.push(options.recordUrl)
+  }
   return lines.join("\n")
 }

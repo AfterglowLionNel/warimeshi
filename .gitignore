@@ -31,3 +31,7 @@ SITE_OVERVIEW.md
 *.bak
 cookies.txt
 .design-extracted/
+.design-motion-knowledge/
+_attic/
+.artifacts/
+.next-*/

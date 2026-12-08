@@ -38,14 +38,6 @@ function allowedOrigins(): Set<string> {
   return out;
 }
 
-function getRequestOrigin(request: Request): string {
-  const url = new URL(request.url);
-  // Next.js は proxy 経由で動くため、x-forwarded-proto / x-forwarded-host があれば優先
-  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
-  return `${proto}://${host}`;
-}
-
 function originOf(value: string | null): string | null {
   if (!value) return null;
   try {
@@ -57,8 +49,8 @@ function originOf(value: string | null): string | null {
 
 export function isSameOriginRequest(request: Request): boolean {
   const allow = allowedOrigins();
-  // 自分自身のオリジンも常に許可
-  allow.add(getRequestOrigin(request));
+  // Production uses configured origins only. Do not trust caller-supplied forwarded headers.
+  if (process.env.NODE_ENV !== "production") allow.add(new URL(request.url).origin);
 
   const origin = request.headers.get("origin");
   if (origin) {

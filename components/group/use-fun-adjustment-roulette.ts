@@ -110,6 +110,10 @@ export function useFunAdjustmentRoulette<M extends RouletteMemberLike>({
       const targetIndex = Math.floor(Math.random() * rouletteCandidates.length)
       const targetMember = rouletteCandidates[targetIndex]
       if (!targetMember) return
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        onResultRef.current({ type, targetMemberId: targetMember.id, amount: type === "lucky_discount" ? 500 : undefined })
+        return
+      }
 
       const startOffset = ROULETTE_ITEM_WIDTH / 2
       const targetLoop = Math.max(4, ROULETTE_LOOP_COUNT - 2)
@@ -171,7 +175,13 @@ export function useFunAdjustmentRoulette<M extends RouletteMemberLike>({
     [cancelPendingTimers, rouletteCandidates, spinningAdjustmentType],
   )
 
-  useEffect(() => cancelPendingTimers, [cancelPendingTimers])
+  const candidatesKey = rouletteCandidates.map(m => m.id).join(":")
+  useEffect(() => {
+    cancelPendingTimers()
+    setSpinningAdjustmentType(null)
+    setRouletteConfettiBurst(false)
+    return cancelPendingTimers
+  }, [cancelPendingTimers, candidatesKey])
 
   return {
     spinningAdjustmentType,

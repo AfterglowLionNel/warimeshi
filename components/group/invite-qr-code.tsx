@@ -21,7 +21,7 @@ export function InviteQRCode({ inviteUrl, tableName }: InviteQRCodeProps) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size="icon">
+        <Button variant="outline" size="icon" aria-label="招待QRコードを表示" className="h-11 w-11">
           <QrCode className="h-4 w-4" />
         </Button>
       </DialogTrigger>

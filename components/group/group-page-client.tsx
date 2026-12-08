@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { UserSummary } from "@/lib/types/group";
@@ -54,15 +54,15 @@ import {
   Link2,
   Camera,
   X,
+  FileText,
 } from "lucide-react";
 import { toast } from "sonner";
-import jsQR from "jsqr";
+import { useQrScanner } from "@/lib/hooks/use-qr-scanner";
+import { fetchClientUser } from "@/lib/auth/client-user";
 import {
   getGuestToken,
-  getGuestUserId,
   setGuestSession,
-  hasGuestSession,
-  clearGuestSession,
+  endGuestSession,
 } from "@/lib/guest/guest-session";
 
 interface TableData {
@@ -70,6 +70,7 @@ interface TableData {
   name: string;
   event_date: string;
   invite_token: string;
+  record_token?: string | null;
   is_archived: boolean;
   is_master: boolean;
   member_count: number;
@@ -89,54 +90,22 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
   const [isGuest, setIsGuest] = useState(false);
 
   const fetchGuestData = useCallback(async () => {
-    const guestToken = getGuestToken();
-    const guestUserId = getGuestUserId();
-
-    if (!guestToken || !guestUserId) {
-      setIsLoading(false);
-      return;
-    }
-
     try {
-      const response = await fetch(`/api/auth/guest?token=${encodeURIComponent(guestToken)}`);
-      if (!response.ok) {
-        clearGuestSession();
-        setIsLoading(false);
-        return;
-      }
-
-      const guestData = await response.json();
-
-      setUser({
-        id: guestData.userId,
-        email: null,
-        nickname: guestData.nickname || "ゲスト",
-      });
-      setIsGuest(true);
-
-      const tablesResponse = await fetch("/api/tables", {
-        headers: {
-          "X-Guest-Token": guestToken,
-        },
-      });
-
-      if (tablesResponse.ok) {
-        const tablesData = await tablesResponse.json();
-        setTables(tablesData.tables || []);
-      }
-    } catch {
-      clearGuestSession();
-    } finally {
-      setIsLoading(false);
-    }
+      const identity = await fetchClientUser();
+      if (!identity) return;
+      setUser(identity);
+      setIsGuest(identity.isGuest);
+      const guestToken = getGuestToken();
+      const response = await fetch("/api/tables", { headers: guestToken ? { "X-Guest-Token": guestToken } : {} });
+      if (!response.ok) throw new Error("fetch");
+      setTables((await response.json()).tables || []);
+    } catch { toast.error("情報を読み込めません。ゲスト情報は保持しています。再読み込みしてください。"); }
+    finally { setIsLoading(false); }
   }, []);
 
   useEffect(() => {
-    if (!serverUser && hasGuestSession()) {
-      fetchGuestData();
-    } else {
-      setIsLoading(false);
-    }
+    if (!serverUser) void fetchGuestData();
+    else setIsLoading(false);
   }, [serverUser, fetchGuestData]);
 
   const activeTables = tables.filter((t) => !t.is_archived);
@@ -185,23 +154,15 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
     toast.success("テーブルを削除しました");
   };
 
-  const handleGuestLogout = () => {
-    clearGuestSession();
+  const handleGuestLogout = async () => {
+    try { await endGuestSession(); } catch { toast.error("ログアウトできませんでした。再試行してください。"); return; }
     setUser(null);
     setTables([]);
     setIsGuest(false);
   };
 
-  if (isLoading) {
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </main>
-    );
-  }
-
-  if (!user) {
-    return <GuestLoginPrompt />;
+  if (isLoading || !user) {
+    return <GuestLoginPrompt checkingSession={isLoading} />;
   }
 
   return (
@@ -345,7 +306,7 @@ export function GroupPageClient({ serverUser, serverTables }: GroupPageClientPro
   );
 }
 
-function GuestLoginPrompt() {
+function GuestLoginPrompt({ checkingSession }: { checkingSession: boolean }) {
   const [isCreatingGuest, setIsCreatingGuest] = useState(false);
   const [guestName, setGuestName] = useState("");
 
@@ -384,8 +345,8 @@ function GuestLoginPrompt() {
             <ArrowLeft className="h-4 w-4" />
             トップに戻る
           </Link>
-          <h1 className="text-xl font-bold text-primary">グループモード</h1>
-          <p className="text-sm text-muted-foreground">複数人での割り勘計算</p>
+          <h1 className="text-xl font-bold text-primary">グループ割り勘</h1>
+          <p className="text-sm text-muted-foreground">招待リンクで注文を共有し、誰がいくら払うかを会計ごとに確認できます。</p>
         </div>
       </header>
 
@@ -416,7 +377,7 @@ function GuestLoginPrompt() {
             <CardHeader>
               <CardTitle>ゲストで始める</CardTitle>
               <CardDescription>
-                ログインなしで使えます（データはこの端末にのみ保存されます）
+                ログインなしで使えます（ゲスト認証情報は端末に、共有する会計データはサーバーに保存されます）
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -433,9 +394,9 @@ function GuestLoginPrompt() {
                 variant="outline"
                 className="w-full"
                 onClick={handleStartAsGuest}
-                disabled={isCreatingGuest}
+                disabled={checkingSession || isCreatingGuest}
               >
-                {isCreatingGuest ? (
+                {checkingSession ? "利用状況を確認中…" : isCreatingGuest ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                     作成中...
@@ -455,12 +416,7 @@ function GuestLoginPrompt() {
 function JoinTableButton() {
   const [open, setOpen] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
-  const [isScanning, setIsScanning] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const scanningRef = useRef(false);
-  const animationRef = useRef<number | null>(null);
+  const [inviteError, setInviteError] = useState("")
   const router = useRouter();
 
   const extractToken = (input: string): string | null => {
@@ -473,112 +429,24 @@ function JoinTableButton() {
     return null;
   };
 
+  const { isScanning, cameraLoading, cameraError, videoRef, canvasRef, startCamera, stopCamera } = useQrScanner(value => {
+    const token = extractToken(value)
+    if (!token) return false
+    setOpen(false)
+    router.push(`/group/join/${token}`)
+    return true
+  })
+
   const handleJoin = () => {
     const token = extractToken(inviteCode);
     if (!token) {
-      toast.error("有効な招待リンクまたはコードを入力してください");
+      setInviteError("有効な招待リンクまたはコードを入力してください");
       return;
     }
     setOpen(false);
     setInviteCode("");
     router.push(`/group/join/${token}`);
   };
-
-  const stopCamera = useCallback(() => {
-    scanningRef.current = false;
-    if (animationRef.current) {
-      cancelAnimationFrame(animationRef.current);
-      animationRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-    }
-    setIsScanning(false);
-  }, []);
-
-  const scanQRCode = useCallback(() => {
-    if (!scanningRef.current || !videoRef.current || !canvasRef.current) return;
-
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
-    if (!ctx || video.readyState !== video.HAVE_ENOUGH_DATA) {
-      animationRef.current = requestAnimationFrame(scanQRCode);
-      return;
-    }
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0);
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const code = jsQR(imageData.data, imageData.width, imageData.height, {
-      inversionAttempts: "dontInvert",
-    });
-
-    if (code && code.data) {
-      const token = extractToken(code.data);
-      if (token) {
-        stopCamera();
-        setOpen(false);
-        router.push(`/group/join/${token}`);
-        return;
-      }
-    }
-
-    if (scanningRef.current) {
-      animationRef.current = requestAnimationFrame(scanQRCode);
-    }
-  }, [router, stopCamera]);
-
-  const startCamera = async () => {
-    try {
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } }
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      }
-      streamRef.current = stream;
-      scanningRef.current = true;
-      setIsScanning(true);
-    } catch (err: unknown) {
-      const errorName = err instanceof Error ? err.name : "";
-      if (errorName === "NotAllowedError" || errorName === "PermissionDeniedError") {
-        toast.error("カメラへのアクセスを許可してください");
-      } else if (errorName === "NotFoundError") {
-        toast.error("カメラが見つかりません");
-      } else {
-        toast.error("カメラの起動に失敗しました");
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (isScanning && streamRef.current && videoRef.current) {
-      const video = videoRef.current;
-      video.srcObject = streamRef.current;
-      video.play().then(() => {
-        scanQRCode();
-      }).catch(() => {
-        stopCamera();
-        toast.error("カメラの映像を表示できませんでした");
-      });
-    }
-    return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current);
-      }
-    };
-  }, [isScanning, scanQRCode, stopCamera]);
-
-  useEffect(() => {
-    return () => { stopCamera(); };
-  }, [stopCamera]);
 
   const handleDialogChange = (isOpen: boolean) => {
     setOpen(isOpen);
@@ -603,6 +471,8 @@ function JoinTableButton() {
             QRコードをスキャンまたは招待コードを入力
           </DialogDescription>
         </DialogHeader>
+            <p id="invite-error" role="status">{inviteError || cameraError}</p>
+            {cameraLoading && <Button type="button" variant="outline" onClick={stopCamera}>カメラの開始をキャンセル</Button>}
         <div className="space-y-4">
           {/* QR Scanner */}
           {isScanning ? (
@@ -634,7 +504,7 @@ function JoinTableButton() {
             <Button
               variant="outline"
               className="w-full h-20 flex-col gap-2"
-              onClick={startCamera}
+              disabled={cameraLoading} onClick={startCamera}
             >
               <Camera className="h-6 w-6" />
               <span className="text-sm">QRコードをスキャン</span>
@@ -658,9 +528,9 @@ function JoinTableButton() {
             </div>
             <Input
               placeholder="https://... または招待コード"
-              value={inviteCode}
+              aria-label="招待リンクまたはコード" aria-describedby="invite-error" aria-invalid={!!inviteError} value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") handleJoin(); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) handleJoin(); }}
             />
             <Button
               className="w-full"
@@ -804,6 +674,19 @@ function TableCard({
               <ChevronRight className="h-5 w-5 text-[var(--wm-ink-3)]" />
             </div>
           </Link>
+
+          {table.record_token && (
+            <div className="flex items-center">
+              <Link
+                href={`/record/${table.record_token}`}
+                aria-label={`${table.name}の記録を見る`}
+                title="記録を見る"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--wm-ink-3)] hover:bg-[var(--wm-surface)]"
+              >
+                <FileText className="h-4 w-4" />
+              </Link>
+            </div>
+          )}
 
           {table.is_master && (
             <div className="flex items-center pr-2">

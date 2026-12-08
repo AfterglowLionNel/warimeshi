@@ -2,7 +2,7 @@ import "server-only"
 
 import { EventEmitter } from "events"
 
-export type TableEventType = "order:created" | "order:updated" | "order:deleted" | "member:joined" | "member:left" | "payment:updated"
+export type TableEventType = "order:created" | "order:updated" | "order:deleted" | "member:joined" | "member:left" | "payment:updated" | "table:updated" | "menu:updated"
 
 export interface TableEvent {
   type: TableEventType
@@ -40,6 +40,5 @@ const globalForEvents = globalThis as unknown as { tableEvents?: TableEventEmitt
 
 export const tableEvents = globalForEvents.tableEvents ?? new TableEventEmitter()
 
-if (process.env.NODE_ENV !== "production") {
-  globalForEvents.tableEvents = tableEvents
-}
+// Route bundles in the same worker share this emitter in production too.
+globalForEvents.tableEvents = tableEvents

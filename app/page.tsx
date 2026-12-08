@@ -6,6 +6,7 @@ import { JoinSection } from "@/components/landing/join-section"
 import { FeaturesSection } from "@/components/landing/features-section"
 import { FaqSection } from "@/components/landing/faq-section"
 import { AccountMenu } from "@/components/layout/account-menu"
+import { BrandMark } from "@/components/layout/brand-mark"
 
 const HOME_FAQ_ITEMS = [
   {
@@ -24,11 +25,11 @@ const HOME_FAQ_ITEMS = [
   {
     question: "飲み会の割り勘で端数 (1円単位) はどう処理されますか？",
     answer:
-      "warimeshi は合計金額を人数で割った余り (端数) を自動的に検出します。たとえば 3,200 円を 3 人で割ると 1,066 円 × 2 名・1,068 円 × 1 名のように、端数 +1 円を負担する人を明示して表示します。誰がいくら払うか一目で分かるので、幹事が頭の中で計算する必要はありません。",
+      "warimeshi は合計金額を人数で割った余り (端数) を自動的に検出します。たとえば 3,200 円を 3 人で割ると 1,067 円 × 2 名・1,066 円 × 1 名のように、端数 +1 円を負担する人を明示して表示します。誰がいくら払うか一目で分かるので、幹事が頭の中で計算する必要はありません。",
     answerNode: (
       <p>
         warimeshi は合計金額を人数で割った<strong>余り (端数)</strong>を自動的に検出します。
-        たとえば 3,200 円を 3 人で割ると <strong>1,066 円 × 2 名・1,068 円 × 1 名</strong> のように、
+        たとえば 3,200 円を 3 人で割ると <strong>1,067 円 × 2 名・1,066 円 × 1 名</strong> のように、
         端数 +1 円を負担する人を明示して表示します。誰がいくら払うか一目で分かるので、幹事が頭の中で計算する必要はありません。
       </p>
     ),
@@ -39,7 +40,7 @@ const HOME_FAQ_ITEMS = [
       "/taxi ページの「区間別」モードを使うと、出発地点 → 1人目降車地 → 2人目降車地 ... の順に距離と降りる人数を入力できます。距離料金はその区間に乗っている人数で按分されるため、先に降りる人は短い区間ぶん、最後まで乗る人は全区間ぶんを負担する公平な計算になります。初乗り料金・迎車料金・深夜割増・運転代行の長距離割増も設定で反映できます。",
     answerNode: (
       <p>
-        <strong>/taxi ページの「区間別」モード</strong> を使うと、出発地点 → 1人目降車地 → 2人目降車地 ... の順に距離と降りる人数を入力できます。
+        <Link className="underline" href="/taxi">タクシー割り勘</Link>の「区間別」モード を使うと、出発地点 → 1人目降車地 → 2人目降車地 ... の順に距離と降りる人数を入力できます。
         距離料金は<strong>その区間に乗っている人数で按分</strong>されるため、先に降りる人は短い区間ぶん、最後まで乗る人は全区間ぶんを負担する公平な計算になります。
         <strong>初乗り料金・迎車料金・深夜割増・運転代行の長距離割増</strong>も設定で反映できます。
       </p>
@@ -48,10 +49,10 @@ const HOME_FAQ_ITEMS = [
   {
     question: "グループ共有はどうやって使いますか？",
     answer:
-      "「グループで始める」からテーブルを作成すると、招待用の URL と QR コードが発行されます。参加者がそのリンクを開くだけで自分のスマートフォンから注文を入力できるようになり、全員の画面にリアルタイムで反映されます。幹事は紙やメモを取らずに済み、お会計のときには各自の支払額が自動で表示されます。",
+      "「グループ割り勘」からテーブルを作成すると、招待用の URL と QR コードが発行されます。参加者がそのリンクを開くだけで自分のスマートフォンから注文を入力できるようになり、全員の画面にリアルタイムで反映されます。幹事は紙やメモを取らずに済み、お会計のときには各自の支払額が自動で表示されます。",
     answerNode: (
       <p>
-        <strong>「グループで始める」</strong> からテーブルを作成すると、招待用の <strong>URL と QR コード</strong> が発行されます。
+        <Link className="underline" href="/group">グループ割り勘</Link>でテーブルを作成すると、招待用の <strong>URL と QR コード</strong> が発行されます。
         参加者がそのリンクを開くだけで自分のスマートフォンから注文を入力できるようになり、<strong>全員の画面にリアルタイムで反映</strong>されます。
         幹事は紙やメモを取らずに済み、お会計のときには各自の支払額が自動で表示されます。
       </p>
@@ -122,8 +123,8 @@ const HOME_FAQ_ITEMS = [
 ] as const
 
 export const metadata: Metadata = {
-  title: "割り勘計算アプリ【無料】| 飲み会・タクシー・旅行の精算",
-  description: "飲み会・タクシー・旅行の割り勘計算が無料でできるアプリ。注文別の金額管理、グループ共有、タクシー料金 (途中下車対応) の割り勘に対応。ログイン不要で今すぐ使える割り勘ツール。",
+  title: { absolute: "warimeshi｜飲み会とタクシーの割り勘アプリ" },
+  description: "グループで注文を共有して割り勘する、ソロで自分の注文をメモする、途中下車を含むタクシー代を分ける。warimeshi はブラウザーで使える無料の割り勘アプリです。",
   alternates: {
     canonical: "https://warimeshi.com",
   },
@@ -140,15 +141,7 @@ export default async function HomePage() {
       <header className="sticky top-0 z-50 border-b border-[var(--wm-line)] bg-background/85 backdrop-blur-md">
         <div className="container mx-auto flex items-center justify-between px-5 py-3.5">
           <Link href="/" className="flex items-center gap-2 text-foreground">
-            <span
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-white"
-              style={{ background: "var(--wm-ink)" }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 4h14l-1.5 16a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8L5 4z" />
-                <path d="M5 8h14" />
-              </svg>
-            </span>
+            <BrandMark size={28} />
             <span style={{ fontFamily: "var(--font-inter)", fontWeight: 700, fontSize: 17, letterSpacing: "-0.01em" }}>
               warimeshi
             </span>

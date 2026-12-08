@@ -10,9 +10,13 @@ import {
   numeric,
   time,
   primaryKey,
+  uniqueIndex,
+  check,
+  index,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
+import type { BillingSettings } from "@/lib/utils/billing";
 
 // =====================================================
 // Auth.js Adapter Tables
@@ -91,9 +95,53 @@ export const tables = pgTable("tables", {
   isLocked: boolean("is_locked").default(false).notNull(),
   autoLockAt: timestamp("auto_lock_at", { mode: "date", withTimezone: true }),
   settlementSettings: jsonb("settlement_settings"),
+  billingSettings: jsonb("billing_settings").$type<BillingSettings>(),
+  billingVersion: integer("billing_version").default(0).notNull(),
+  creationRequestId: uuid("creation_request_id"),
+  creationPayloadHash: text("creation_payload_hash"),
+  // 受け取り先（PayPay の ID や振込先）。幹事が自由に書く。共有の文面と記録ページに出す。
+  payeeNote: text("payee_note"),
+  // 会計の記録ページ（/record/<token>）のリンク。null なら共有していない。招待コードとは別にする。
+  recordToken: text("record_token").unique(),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [uniqueIndex("tables_owner_creation_request_unique").on(table.ownerUserId, table.creationRequestId)]);
+
+export const menuItems = pgTable("menu_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  unitPrice: integer("unit_price").notNull(),
+  // メニューに書かれた区分（「一品料理」など）。無い商品は画面で「その他」に入れる。
+  category: text("category"),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  version: integer("version").default(1).notNull(),
+  deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, item => [index("menu_items_table_idx").on(item.tableId)]);
+
+export const menuRequests = pgTable("menu_requests", {
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  requestId: uuid("request_id").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  payloadHash: text("payload_hash").notNull(),
+  itemIds: jsonb("item_ids").$type<string[]>().notNull(),
+}, request => [primaryKey({ columns: [request.tableId, request.requestId] })]);
+
+// メニュー画像の読み取り（2026-11-27 に廃止）の記録。アプリからは読み書きしない。
+// 既存の行を消さないよう、表を落とすマイグレーションはまだ作らない。
+export const menuReadings = pgTable("menu_readings", {
+  id: uuid("id").primaryKey(),
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  payloadHash: text("payload_hash").notNull(),
+  status: text("status").notNull(),
+  result: jsonb("result"),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, reading => [
+  index("menu_readings_user_created_idx").on(reading.userId, reading.createdAt),
+  index("menu_readings_table_created_idx").on(reading.tableId, reading.createdAt),
+]);
 
 export const tableMembers = pgTable("table_members", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -107,7 +155,7 @@ export const tableMembers = pgTable("table_members", {
   isGuest: boolean("is_guest").default(false).notNull(),
   addedByUserId: uuid("added_by_user_id").references(() => users.id, { onDelete: "set null" }),
   joinedAt: timestamp("joined_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (member) => [uniqueIndex("table_members_table_user_unique").on(member.tableId, member.userId)]);
 
 export const orders = pgTable("orders", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -124,10 +172,22 @@ export const orders = pgTable("orders", {
   lineTotal: integer("line_total").notNull(),
   isShared: boolean("is_shared").default(false).notNull(),
   sharedGroupId: uuid("shared_group_id"),
+  menuItemId: uuid("menu_item_id"),
+  sourceUnitPrice: integer("source_unit_price"),
+  sourceQuantity: integer("source_quantity"),
   deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-});
+}, (order) => [check("orders_money_valid", sql`${order.unitPrice} >= 0 AND ${order.quantity} BETWEEN 1 AND 10000 AND ${order.lineTotal} BETWEEN 0 AND 100000000 AND ${order.lineTotal}::bigint = ${order.unitPrice}::bigint * ${order.quantity}::bigint`)]);
+
+export const orderRequests = pgTable("order_requests", {
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  requestId: uuid("request_id").notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  payloadHash: text("payload_hash").notNull(),
+  orderIds: jsonb("order_ids").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, (request) => [primaryKey({ columns: [request.tableId, request.requestId] })]);
 
 export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -145,7 +205,79 @@ export const payments = pgTable("payments", {
   paidAt: timestamp("paid_at", { mode: "date", withTimezone: true }),
   splitMode: text("split_mode").notNull(),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+// 払う人と受け取る人の組は会計ごとに1行。店に払った人が複数いると、1人が複数の人へ送ることがある。
+}, (payment) => [uniqueIndex("payments_table_from_to_unique").on(payment.tableId, payment.fromMemberId, payment.toMemberId), check("payments_amount_valid", sql`${payment.amount} >= 0 AND ${payment.fromMemberId} <> ${payment.toMemberId}`)]);
+
+// =====================================================
+// AI アプリとの連携（MCP と OAuth）
+// トークンと認可コードは SHA-256 のハッシュだけを保存する。
+// =====================================================
+
+export const oauthClients = pgTable("oauth_clients", {
+  clientId: text("client_id").primaryKey(),
+  kind: text("kind").notNull(), // static | cimd | dcr
+  name: text("name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  metadataFetchedAt: timestamp("metadata_fetched_at", { mode: "date", withTimezone: true }),
+  disabledAt: timestamp("disabled_at", { mode: "date", withTimezone: true }),
 });
+
+export const oauthAuthRequests = pgTable("oauth_auth_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.clientId, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  scope: text("scope").notNull(),
+  resource: text("resource").notNull(),
+  state: text("state"),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { mode: "date", withTimezone: true }),
+});
+
+export const oauthGrants = pgTable("oauth_grants", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull().references(() => oauthClients.clientId, { onDelete: "cascade" }),
+  scope: text("scope").notNull(),
+  resource: text("resource").notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  lastUsedAt: timestamp("last_used_at", { mode: "date", withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { mode: "date", withTimezone: true }),
+}, grant => [index("oauth_grants_user_idx").on(grant.userId)]);
+
+export const oauthCodes = pgTable("oauth_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  grantId: uuid("grant_id").notNull().references(() => oauthGrants.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { mode: "date", withTimezone: true }),
+});
+
+export const oauthTokens = pgTable("oauth_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  grantId: uuid("grant_id").notNull().references(() => oauthGrants.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // access | refresh
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+  replacedAt: timestamp("replaced_at", { mode: "date", withTimezone: true }),
+}, token => [index("oauth_tokens_grant_idx").on(token.grantId)]);
+
+// 品名や金額などの内容は書かない。いつ・だれが・どのツールを・どの会計に使ったかだけを残す。
+export const mcpAuditLog = pgTable("mcp_audit_log", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  grantId: uuid("grant_id"),
+  clientId: text("client_id"),
+  tool: text("tool").notNull(),
+  tableId: uuid("table_id"),
+  outcome: text("outcome").notNull(),
+  affected: jsonb("affected").$type<string[]>(),
+}, log => [index("mcp_audit_log_created_idx").on(log.createdAt)]);
 
 export const taxiRecords = pgTable("taxi_records", {
   id: uuid("id").defaultRandom().primaryKey(),

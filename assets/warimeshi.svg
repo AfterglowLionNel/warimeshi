@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>warimeshi</title>
+  <rect width="512" height="512" rx="112" fill="#F4A63A"/>
+  <g fill="none" stroke="#3A2418" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M108 150 V236 A74 74 0 0 0 256 236 V150"/>
+    <path d="M256 236 A74 74 0 0 0 404 236 V150"/>
+    <path d="M120 396 H392"/>
+  </g>
+</svg>

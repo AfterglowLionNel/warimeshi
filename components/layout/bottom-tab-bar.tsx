@@ -11,10 +11,11 @@ const tabs: { key: TabKey; label: string; href: string; icon: typeof Home; match
   { key: "solo", label: "ソロ", href: "/solo", icon: User, matches: (p) => p.startsWith("/solo") },
   { key: "group", label: "グループ", href: "/group", icon: Users, matches: (p) => p.startsWith("/group") },
   { key: "taxi", label: "タクシー", href: "/taxi", icon: Car, matches: (p) => p.startsWith("/taxi") },
-  { key: "menu", label: "メニュー", href: "/settings", icon: Menu, matches: (p) => p.startsWith("/settings") },
+  { key: "menu", label: "メニュー", href: "/menu", icon: Menu, matches: (p) => ["/menu", "/settings", "/privacy", "/contact"].some(path => p.startsWith(path)) },
 ]
 
-const HIDDEN_PREFIXES = ["/auth/"]
+// 会計の記録は、参加していない人も開く読み取り専用のページなので出さない。
+const HIDDEN_PREFIXES = ["/auth/", "/record/"]
 
 export function BottomTabBar() {
   const pathname = usePathname() ?? "/"
@@ -31,15 +32,17 @@ export function BottomTabBar() {
     >
       <ul className="mx-auto flex max-w-md items-stretch justify-around px-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1.5">
         {tabs.map((tab) => {
-          const active = tab.matches(pathname)
+          const groupTaxi = /^\/group\/table\/[^/]+\/taxi$/.test(pathname)
+          const active = groupTaxi ? tab.key === "taxi" : tab.matches(pathname)
           return (
             <li key={tab.key} className="flex-1">
               <Link
-                href={tab.href}
+                href={tab.key === "taxi" && groupTaxi ? pathname : tab.href}
+                aria-current={active ? "page" : undefined}
                 className="flex flex-col items-center gap-0.5 py-1.5 text-[10px] font-semibold tracking-[.04em] transition-colors"
                 style={{ color: active ? "var(--wm-accent)" : "var(--wm-ink-3)" }}
               >
-                <tab.icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
+                <tab.icon aria-hidden="true" className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
                 <span>{tab.label}</span>
               </Link>
             </li>

@@ -22,17 +22,19 @@ import { ArrowLeft, Plus, Trash2, ChevronRight, Loader2 } from "lucide-react"
 
 export default function SoloHistoryPage() {
   const [sessions, setSessions] = useState<Array<{ id: string; session: SoloSession }>>([])
+  const [storageError, setStorageError] = useState("")
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    setSessions(getAllSoloSessions())
+    try { setSessions(getAllSoloSessions()) } catch { setStorageError("保存された履歴を読み込めません。保存設定と空き容量を確認して再読み込みしてください。") }
     setIsLoading(false)
   }, [])
 
-  const handleDelete = (sessionId: string) => {
-    deleteSoloSession(sessionId)
-    setSessions(getAllSoloSessions())
+  const handleDelete = async (sessionId: string) => {
+    try { await deleteSoloSession(sessionId); setSessions(getAllSoloSessions()) } catch { setStorageError("削除できませんでした。履歴を保持しています。再試行してください。") }
   }
+
+  if (storageError) return <main role="alert" className="p-6">{storageError}<Button onClick={() => location.reload()}>再読み込み</Button></main>
 
   if (isLoading) {
     return (

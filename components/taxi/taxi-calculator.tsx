@@ -1,6 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { calculateTaxi, taxiCalculationSchema } from "@/lib/utils/taxi-calculation"
+import { getGuestToken } from "@/lib/guest/guest-session"
 import type { CalculationMode, FareSettings, Modifier, Segment, SegmentInputMode, VehicleType } from "@/lib/types/taxi"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,7 +12,6 @@ import { Switch } from "@/components/ui/switch"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ArrowDown, Car, ChevronDown, Info, MapPin, Minus, Moon, Plus, Settings2, Trash2, Truck } from "lucide-react"
-import { toast } from "sonner"
 
 interface TaxiCalculatorProps {
   showBackLink?: boolean
@@ -66,52 +67,6 @@ const MODIFIER_PRESETS: ModifierPreset[] = [
   { name: "繁忙期割増", amount: 10, type: "percent" },
   { name: "幹事割引", amount: -10, type: "percent" },
 ]
-
-const NIGHT_SURCHARGE_ID = "_preset_night"
-
-type SegmentShareResult = Segment & {
-  riderCount: number
-  segmentFare: number
-  perPersonShare: number
-}
-
-type PassengerShare = {
-  id: string
-  name: string
-  amount: number
-  count: number  // この地点で降りる人数
-}
-
-type TotalResult = {
-  mode: "total"
-  totalFare: number
-  perPerson: number
-  personCount: number
-  remainder: number
-}
-
-type SameResult = {
-  mode: "same"
-  totalDistance: number
-  totalFare: number
-  perPerson: number
-  personCount: number
-  remainder: number
-  pickupPerPerson: number
-}
-
-type SegmentsResult = {
-  mode: "segments"
-  totalDistance: number
-  totalFare: number
-  pricePerKm: number
-  pickupPerPerson: number
-  totalPassengers: number
-  segments: SegmentShareResult[]
-  passengers: PassengerShare[]
-}
-
-type CalcResult = TotalResult | SameResult | SegmentsResult
 
 const PERSON_MIN = 1
 const PERSON_MAX = 30
@@ -177,6 +132,7 @@ export function TaxiCalculator({
   const settings = vehicleType === "taxi" ? taxiSettings : daikoSettings
   const setSettings = vehicleType === "taxi" ? setTaxiSettings : setDaikoSettings
 
+  const [numericDrafts, setNumericDrafts] = useState<Record<string, string>>({})
   const [modifiers, setModifiers] = useState<Modifier[]>([])
   const [nightSurcharge, setNightSurcharge] = useState(false)
   const [mode, setMode] = useState<CalculationMode>("total")
@@ -192,80 +148,65 @@ export function TaxiCalculator({
   const [segmentMeterFare, setSegmentMeterFare] = useState("")
   // 「高速料金など、全員で均等に頭割りしたい固定額」(任意)
   const [segmentEqualSurcharge, setSegmentEqualSurcharge] = useState("")
-  const [, setIsSaving] = useState(false)
+  // 区間別の割り方。新しい計算は「乗った距離に比例」。保存済みの古い記録は「区間ごと」のまま開く。
+  const [splitMethod, setSplitMethod] = useState<"distance" | "segment">("distance")
+  const [isSaving, setIsSaving] = useState(false)
+  const [isReading, setIsReading] = useState(false)
+  const [saveStatus, setSaveStatus] = useState("")
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null)
+  const [baseRevision, setBaseRevision] = useState<string | null>(null)
+  const [recordReady, setRecordReady] = useState(!tableId)
+  const readGeneration = useRef(0)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [showLongDistanceSettings, setShowLongDistanceSettings] = useState(false)
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(new Set())
-  const lastSavedHash = useRef<string | null>(null)
-  const lastRemoteCreatedAt = useRef<string | null>(null)
-
-  const applyRecord = useCallback((data: Record<string, unknown>) => {
-    const savedSettings = (data.settings || {}) as FareSettings
-    if (data.vehicle_type === "daiko") {
-      setVehicleType("daiko")
-      setDaikoSettings({ ...DEFAULT_DAIKO_SETTINGS, ...savedSettings })
-    } else {
-      setVehicleType("taxi")
-      setTaxiSettings({ ...DEFAULT_TAXI_SETTINGS, ...savedSettings })
-    }
-    if (data.input) {
-      const input = data.input as Record<string, unknown>
-      setTotalAmount((input.totalAmount as string) ?? "")
-      const tp = Number.parseInt(String(input.totalPersonCount ?? ""), 10)
-      setTotalPersonCount(Number.isFinite(tp) && tp > 0 ? clampPersonCount(tp) : 2)
-      setSameDistance((input.sameDistance as string) ?? "")
-      const sp = Number.parseInt(String(input.samePersonCount ?? ""), 10)
-      setSamePersonCount(Number.isFinite(sp) && sp > 0 ? clampPersonCount(sp) : 2)
-      // 後方互換: dropCountがないセグメントにはデフォルト1を設定
-      const savedSegments = ((input.segments as Segment[]) ?? [{ id: "1", name: "", distanceKm: 0, dropCount: 1 }])
-      setSegments(savedSegments.map((s: Segment) => ({ ...s, dropCount: s.dropCount ?? 1 })))
-      setMode((input.mode as CalculationMode) ?? "total")
-      setNightSurcharge(Boolean(input.nightSurcharge))
-      if (Array.isArray(input.modifiers)) {
-        setModifiers(input.modifiers as Modifier[])
-      }
-      // 区間別の入力方式 (後方互換: 旧データは distance 扱い、ただし新規/未指定は fare)
-      const savedSegMode = input.segmentInputMode as SegmentInputMode | undefined
-      setSegmentInputMode(savedSegMode === "distance" ? "distance" : "fare")
-      setSegmentMeterFare((input.segmentMeterFare as string) ?? "")
-      setSegmentEqualSurcharge((input.segmentEqualSurcharge as string) ?? "")
-    }
-    if (data.created_at) {
-      lastRemoteCreatedAt.current = data.created_at as string
-    }
-    try {
-      lastSavedHash.current = JSON.stringify({
-        tableId,
-        vehicleType: data.vehicle_type,
-        mode: data.mode,
-        settings: savedSettings,
-        input: data.input || {},
-        result: data.result || {},
-      })
-    } catch {
-      lastSavedHash.current = null
-    }
-  }, [tableId])
-
-  const fetchLatestRecord = useCallback(async () => {
+  const getHeaders = () => {
+    const token = getGuestToken()
+    return { "Content-Type": "application/json", ...(token ? { "X-Guest-Token": token } : {}) }
+  }
+  const applyRecord = useCallback((record: Record<string, unknown>) => {
+    const parsed = taxiCalculationSchema.safeParse({ ...record, mode: record.mode ?? (record.input as Record<string, unknown> | null)?.mode })
+    if (!parsed.success) throw new Error("保存データを読み込めません。現在の入力は保持しています。")
+    const { input, settings: savedSettings, mode: savedMode } = parsed.data
+    setNumericDrafts({})
+    const savedVehicle = record.vehicleType ?? record.vehicle_type
+    setVehicleType(savedVehicle === "daiko" ? "daiko" : "taxi")
+    if (savedVehicle === "daiko") setDaikoSettings(savedSettings)
+    else setTaxiSettings(savedSettings)
+    setMode(savedMode); setTotalAmount(input.totalAmount); setTotalPersonCount(input.totalPersonCount)
+    setSameDistance(input.sameDistance); setSamePersonCount(input.samePersonCount); setStartName(input.startName)
+    setSegments(input.segments); setModifiers(input.modifiers); setNightSurcharge(input.nightSurcharge)
+    setSegmentInputMode(input.segmentInputMode); setSegmentMeterFare(input.segmentMeterFare); setSegmentEqualSurcharge(input.segmentEqualSurcharge)
+    setSplitMethod(input.splitMethod)
+    setSavedSnapshot(JSON.stringify({ vehicleType: savedVehicle, mode: savedMode, settings: savedSettings, input }))
+  }, [])
+  const loadRecord = useCallback(async (replace: boolean) => {
     if (!tableId) return
-    const res = await fetch(`/api/taxi-records?tableId=${tableId}`)
-    if (!res.ok) return
-    const json = (await res.json()) as { data?: Record<string, unknown> }
-    const data = json.data
-    if (!data) return
-    if (lastRemoteCreatedAt.current && (data.created_at as string) <= lastRemoteCreatedAt.current) return
-    applyRecord(data)
+    const attempt = ++readGeneration.current
+    setIsReading(true)
+    try {
+      const token = getGuestToken()
+      const res = await fetch(`/api/taxi-records?tableId=${tableId}`, { headers: token ? { "X-Guest-Token": token } : {}, signal: AbortSignal.timeout(15000) })
+      if (!res.ok) throw new Error("保存済みの内容を取得できませんでした")
+      const { data } = await res.json()
+      if (attempt !== readGeneration.current) return
+      if (data && replace) applyRecord(data)
+      setBaseRevision(data?.id ?? null)
+      setRecordReady(true)
+      setSaveStatus(data ? (replace ? "保存済みの内容を読み込みました" : "保存済みの計算があります。読込で確認できます。") : "保存済みの計算はありません")
+    } catch (error) {
+      if (attempt === readGeneration.current) setSaveStatus(error instanceof Error && error.name !== "TimeoutError" ? error.message : "読込が時間切れになりました。入力を保持しています。再試行してください。")
+    } finally { if (attempt === readGeneration.current) setIsReading(false) }
   }, [tableId, applyRecord])
-
+  const invalidateRead = useCallback(() => { readGeneration.current++ }, [])
   useEffect(() => {
-    void fetchLatestRecord()
-    const interval = setInterval(fetchLatestRecord, 5000)
-    return () => clearInterval(interval)
-  }, [fetchLatestRecord])
+    void loadRecord(false)
+    return invalidateRead
+  }, [loadRecord, invalidateRead])
 
-  const updateSetting = (key: keyof FareSettings, raw: string, parser: (v: string) => number) => {
-    const parsed = raw === "" ? Number.NaN : parser(raw)
+  const updateSetting = (key: keyof FareSettings, raw: string, _parser: (v: string) => number) => {
+    setNumericDrafts(prev => ({ ...prev, [`${vehicleType}-${key}`]: raw }))
+    const parsed = raw === "" || !/^\d+(?:\.\d+)?$/.test(raw) ? Number.NaN : Number(raw)
     setSettings({ ...settings, [key]: parsed } as FareSettings)
   }
 
@@ -299,12 +240,13 @@ export function TaxiCalculator({
     return String(signed)
   }
   const setSignedAmount = (id: string, raw: string) => {
+    setNumericDrafts(prev => ({ ...prev, [`modifier-${id}`]: raw }))
     if (raw === "" || raw === "-" || raw === "+") {
       updateModifier(id, { amount: Number.NaN })
       return
     }
-    const v = Number.parseFloat(raw)
-    if (!Number.isFinite(v)) return
+    const v = /^-?\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN
+    if (!Number.isFinite(v)) { updateModifier(id, { amount: NaN }); return }
     if (v < 0) {
       updateModifier(id, { amount: -v, direction: "subtract" })
     } else {
@@ -312,7 +254,7 @@ export function TaxiCalculator({
     }
   }
 
-  const addSegment = () => setSegments((prev) => [...prev, { id: Date.now().toString(), name: "", distanceKm: 0, dropCount: 1 }])
+  const addSegment = () => setSegments((prev) => prev.length >= 30 ? prev : [...prev, { id: Date.now().toString(), name: "", distanceKm: 0, dropCount: 1 }])
   const updateSegment = (id: string, updates: Partial<Segment>) =>
     setSegments((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)))
   const removeSegment = (id: string) => segments.length > 1 && setSegments((prev) => prev.filter((s) => s.id !== id))
@@ -340,210 +282,41 @@ export function TaxiCalculator({
         settings.extraFromKm < (settings.baseKm || 0))
     )
 
-  // 深夜割増プリセットを内部 modifier として合成
-  const effectiveModifiers = useMemo<Modifier[]>(() => {
-    if (!nightSurcharge) return modifiers
-    return [
-      ...modifiers,
-      { id: NIGHT_SURCHARGE_ID, name: "深夜割増", amount: 20, type: "percent", direction: "add", enabled: true },
-    ]
-  }, [modifiers, nightSurcharge])
-
-  const results = useMemo<CalcResult | null>(() => {
-    // total モード: 総額を直接入力 → 人数で均等割り
-    if (mode === "total") {
-      const total = Number.parseInt(totalAmount, 10)
-      const personCount = clampPersonCount(totalPersonCount)
-      if (!Number.isFinite(total) || total <= 0 || personCount <= 0) return null
-      const perPerson = Math.floor(total / personCount)
-      const remainder = total - perPerson * personCount
-      return { mode: "total" as const, totalFare: total, perPerson, personCount, remainder }
-    }
-
-    // 距離ベース: 内部 helper
-    const calculateBaseFare = (distanceKm: number) => {
-      if (distanceKm <= 0) return 0
-      let fare = (settings.basePrice || 0) + (settings.pickupFee || 0)
-      if (distanceKm > (settings.baseKm || 0)) {
-        const remainingKm = distanceKm - (settings.baseKm || 0)
-        if (settings.extraFromKm && settings.extraPerKm && distanceKm > settings.extraFromKm) {
-          const normalKm = settings.extraFromKm - (settings.baseKm || 0)
-          const extraKm = distanceKm - settings.extraFromKm
-          fare += normalKm * (settings.perKmPrice || 0) + extraKm * ((settings.perKmPrice || 0) + settings.extraPerKm)
-        } else {
-          fare += remainingKm * (settings.perKmPrice || 0)
-        }
-      }
-      return fare
-    }
-
-    const applyModifiers = (baseFare: number) => {
-      let fare = baseFare
-      for (const mod of effectiveModifiers) {
-        if (!mod.enabled) continue
-        const adjustment = mod.type === "fixed" ? mod.amount : Math.floor(baseFare * (mod.amount / 100))
-        fare = mod.direction === "add" ? fare + adjustment : fare - adjustment
-      }
-      return Math.max(0, Math.round(fare))
-    }
-
-    if (settingsInvalid) return null
-
-    const pickupFee = settings.pickupFee || 0
-
-    if (mode === "same") {
-      const distance = Number.parseFloat(sameDistance) || 0
-      const personCount = clampPersonCount(samePersonCount)
-      if (distance <= 0 || personCount <= 0) return null
-      const baseFare = calculateBaseFare(distance)
-      const totalFare = applyModifiers(baseFare)
-
-      const perPerson = Math.floor(totalFare / personCount)
-      const remainder = totalFare - perPerson * personCount
-      const pickupPerPerson = personCount > 0 ? Math.round(pickupFee / personCount) : 0
-      return { mode: "same" as const, totalDistance: distance, totalFare, perPerson, personCount, remainder, pickupPerPerson }
-    }
-
-    const validSegments = segments.filter((s) => s.distanceKm > 0)
-    if (validSegments.length === 0) return null
-    const totalDistance = validSegments.reduce((sum, s) => sum + s.distanceKm, 0)
-    if (totalDistance <= 0) return null
-
-    const totalPassengers = validSegments.reduce((sum, s) => sum + (s.dropCount || 1), 0)
-    if (totalPassengers <= 0) return null
-
-    let totalFare: number
-    let pickupPortion: number
-    if (segmentInputMode === "fare") {
-      // メーター金額モード: 入力された総額を距離比で按分する
-      // - meterFare: メーター総額 (必須)
-      // - equalSurcharge: 高速料金など全員で頭割りしたい固定額 (任意)
-      const meter = Number.parseInt(segmentMeterFare, 10)
-      if (!Number.isFinite(meter) || meter <= 0) return null
-      const surchargeRaw = Number.parseInt(segmentEqualSurcharge, 10)
-      const surcharge = Number.isFinite(surchargeRaw) && surchargeRaw > 0 ? surchargeRaw : 0
-      totalFare = meter + surcharge
-      // 距離按分対象外として「均等加算分」を pickupPortion 相当に
-      pickupPortion = Math.min(surcharge, totalFare)
-    } else {
-      // 料金設定計算モード (旧来)
-      const baseFare = calculateBaseFare(totalDistance)
-      totalFare = applyModifiers(baseFare)
-      pickupPortion = Math.min(pickupFee, totalFare)
-    }
-    const distancePortion = totalFare - pickupPortion
-    const pricePerKm = totalDistance > 0 ? distancePortion / totalDistance : 0
-
-    const pickupPerPersonRaw = totalPassengers > 0 ? pickupPortion / totalPassengers : 0
-
-    let cumulativeDrops = 0
-    const riderCounts: number[] = validSegments.map((s) => {
-      const riders = totalPassengers - cumulativeDrops
-      cumulativeDrops += (s.dropCount || 1)
-      return riders
-    })
-
-    const distanceTotalsRaw = new Array<number>(validSegments.length).fill(0)
-
-    const segmentResults: SegmentShareResult[] = validSegments.map((s, idx) => {
-      const segmentFareRaw = s.distanceKm * pricePerKm
-      const riderCount = riderCounts[idx]
-      const perPersonShareRaw = riderCount > 0 ? segmentFareRaw / riderCount : 0
-
-      for (let i = idx; i < validSegments.length; i++) {
-        distanceTotalsRaw[i] += perPersonShareRaw
-      }
-
-      return {
-        ...s,
-        riderCount,
-        segmentFare: Math.round(segmentFareRaw),
-        perPersonShare: Math.round(perPersonShareRaw),
-      }
-    })
-
-    const passengerTotalsRaw = distanceTotalsRaw.map(v => v + pickupPerPersonRaw)
-
-    const passengerAmounts = passengerTotalsRaw.map(v => Math.floor(v))
-    const currentTotal = passengerAmounts.reduce((sum, v, idx) => sum + v * (validSegments[idx].dropCount || 1), 0)
-    let remainderToDistribute = totalFare - currentTotal
-    const fractionalParts = passengerTotalsRaw
-      .map((raw, idx) => ({ idx, frac: raw - Math.floor(raw), dropCount: validSegments[idx].dropCount || 1 }))
-      .sort((a, b) => b.frac - a.frac)
-    for (const { idx, dropCount } of fractionalParts) {
-      if (remainderToDistribute <= 0) break
-      if (remainderToDistribute >= dropCount) {
-        passengerAmounts[idx] += 1
-        remainderToDistribute -= dropCount
-      } else {
-        passengerAmounts[idx] += 1
-        remainderToDistribute -= dropCount
-      }
-    }
-    for (let i = 0; remainderToDistribute > 0 && i < passengerAmounts.length; i++) {
-      passengerAmounts[i] += 1
-      remainderToDistribute -= (validSegments[i].dropCount || 1)
-    }
-
-    const passengers: PassengerShare[] = validSegments.map((s, idx) => ({
-      id: s.id,
-      name: s.name || `降車 ${idx + 1}`,
-      amount: passengerAmounts[idx],
-      count: s.dropCount || 1,
-    }))
-
-    const pickupPerPerson = Math.round(pickupPerPersonRaw)
-
-    return { mode: "segments" as const, totalDistance, totalFare, pricePerKm, pickupPerPerson, totalPassengers, segments: segmentResults, passengers }
-  }, [mode, totalAmount, totalPersonCount, sameDistance, samePersonCount, segments, settings, effectiveModifiers, settingsInvalid, segmentInputMode, segmentMeterFare, segmentEqualSurcharge])
-
-  // Auto-save to DB when results change
-  useEffect(() => {
-    if (!results || !tableId || !currentUserId) return
-    const payloadHash = JSON.stringify({
-      tableId,
-      vehicleType,
-      mode,
-      settings,
-      input: { totalAmount, totalPersonCount, sameDistance, samePersonCount, segments, mode, vehicleType, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge },
-      result: results,
-    })
-    if (payloadHash === lastSavedHash.current) return
-
-    const save = async () => {
-      setIsSaving(true)
-      const res = await fetch("/api/taxi-records", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tableId,
-          vehicleType,
-          mode,
-          settings,
-          input: { totalAmount, totalPersonCount, sameDistance, samePersonCount, segments, mode, vehicleType, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge },
-          result: results,
-        }),
-      })
-      setIsSaving(false)
+  const calculation = { mode, settings, input: { totalAmount, totalPersonCount, sameDistance, samePersonCount, startName, segments, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge, splitMethod } }
+  const results = calculateTaxi(calculation)
+  const snapshot = JSON.stringify({ vehicleType, ...calculation })
+  const saveRecord = async () => {
+    if (!results || !tableId || !currentUserId || isSaving || !recordReady) return
+    const sent = snapshot
+    setIsSaving(true)
+    setSaveStatus("保存中…")
+    try {
+      const res = await fetch("/api/taxi-records", { method: "POST", headers: getHeaders(), body: JSON.stringify({ tableId, baseRevision, vehicleType, ...calculation }), signal: AbortSignal.timeout(15000) })
       if (!res.ok) {
-        console.error("Failed to save taxi record:", await res.text())
-        toast.error("保存に失敗しました")
-        lastSavedHash.current = null
-        return
+        if (res.status === 409) setRecordReady(false)
+        throw new Error((await res.json()).error || "保存できませんでした")
       }
-
-      const json = (await res.json()) as { data?: { created_at?: string } }
-      lastSavedHash.current = payloadHash
-      if (json?.data?.created_at) {
-        lastRemoteCreatedAt.current = json.data.created_at
-      }
-    }
-
-    void save()
-  }, [results, tableId, currentUserId, vehicleType, mode, settings, totalAmount, totalPersonCount, sameDistance, samePersonCount, segments, nightSurcharge, modifiers, segmentInputMode, segmentMeterFare, segmentEqualSurcharge])
+      const { data } = await res.json()
+      setBaseRevision(data.id)
+      setSavedSnapshot(sent)
+      setSaveStatus("保存しました")
+    } catch (error) {
+      setSaveStatus(error instanceof Error && error.name !== "TimeoutError" && error.name !== "TypeError" ? error.message : "保存結果が未確認です。入力を保持しています。保存済みの内容を読込で確認してください。")
+    } finally { setIsSaving(false) }
+  }
 
   return (
     <div className="space-y-3">
+      {tableId && <div className="space-y-2">
+        <p role="status">{saveStatus} {savedSnapshot === snapshot ? "現在の入力は保存済みです。" : "現在の入力には未保存の変更があります。"}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={saveRecord} disabled={!results || !recordReady || isSaving || isReading}>{isSaving ? "保存中…" : "この計算を保存"}</Button>
+          <Button variant="outline" disabled={isSaving || isReading} onClick={() => { if (window.confirm("現在の入力を保存済みの内容に置き換えますか？")) void loadRecord(true) }}>保存済みを読込</Button>
+          {!recordReady && <Button variant="outline" disabled={isReading} onClick={() => loadRecord(false)}>保存状態を再確認</Button>}
+        </div>
+      </div>}
+      {!results && <p role="status">金額は0〜100,000,000円の整数、人数と距離は有効な値を入力してください。追加料金・割引・料金設定も確認してください。</p>}
+      <fieldset disabled={isReading} className="min-w-0 space-y-3">
       {/* モードタブ */}
       <div className="wm-tabs">
         <button
@@ -594,17 +367,17 @@ export function TaxiCalculator({
       {mode === "total" && (
         <div className="wm-card p-4 space-y-4">
           <div>
-            <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
+            <Label htmlFor="taxi-total" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
             <div className="relative mt-1.5">
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
-              <Input
-                type="number"
+              <Input id="taxi-total"
+                type="text"
                 inputMode="numeric"
                 min="0"
                 placeholder="3200"
                 className="wm-num h-14 pl-10 pr-4 text-right text-[26px] font-bold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
                 value={totalAmount}
-                onChange={(e) => setTotalAmount(e.target.value.replace(/[^\d]/g, ""))}
+                onChange={(e) => setTotalAmount(e.target.value)}
               />
             </div>
           </div>
@@ -618,9 +391,9 @@ export function TaxiCalculator({
       {mode === "same" && (
         <div className="wm-card p-4 space-y-4">
           <div>
-            <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">距離 (km)</Label>
-            <Input
-              type="number"
+            <Label htmlFor="taxi-distance" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">距離 (km)</Label>
+            <Input id="taxi-distance"
+              type="text"
               step="0.1"
               min="0"
               inputMode="decimal"
@@ -659,6 +432,24 @@ export function TaxiCalculator({
             </button>
           </div>
 
+          {/* 割り方: 乗った距離に比例（初期値）/ 区間ごと（従来） */}
+          <div className="space-y-1.5">
+            <div className="text-[12px] font-semibold text-[var(--wm-ink-2)]">割り方</div>
+            <div className="wm-tabs" role="group" aria-label="割り方">
+              <button type="button" className={`wm-tab ${splitMethod === "distance" ? "is-active" : ""}`} onClick={() => setSplitMethod("distance")} aria-pressed={splitMethod === "distance"}>
+                乗った距離に比例
+              </button>
+              <button type="button" className={`wm-tab ${splitMethod === "segment" ? "is-active" : ""}`} onClick={() => setSplitMethod("segment")} aria-pressed={splitMethod === "segment"}>
+                区間ごとに割る
+              </button>
+            </div>
+            <p className="text-[11.5px] leading-relaxed text-[var(--wm-ink-3)]">
+              {splitMethod === "distance"
+                ? "運賃を、それぞれが乗った距離の割合で分けます。遠くまで乗った人ほど、距離の分だけ多く払います。"
+                : "区間ごとの運賃を、その区間に乗っていた人で割ります。最後まで乗る人は、1人で乗った区間を全額払うので高くなります。"}
+            </p>
+          </div>
+
           {/* 使い方ヒント */}
           {showSegmentHint && (
             <div className="rounded-[12px] bg-[var(--wm-accent-soft)] p-3 text-[12px] leading-relaxed text-[var(--wm-accent-pressed)]">
@@ -669,8 +460,8 @@ export function TaxiCalculator({
                   {segmentInputMode === "fare" ? (
                     <>
                       <div>
-                        降りる時にメーターに出た合計金額と、各区間のだいたいの距離を入れてください。
-                        距離比 × 区間ごとの乗車人数で1人あたりを自動で按分します。料金設定の入力は不要です。
+                        降りる時にメーターに出た合計金額と、各区間（前の降車地からの距離）のだいたいの距離を入れてください。
+                        {splitMethod === "distance" ? "それぞれが乗った距離の割合で、1人あたりを自動で分けます。" : "距離比 × 区間ごとの乗車人数で、1人あたりを自動で分けます。"}料金設定の入力は不要です。
                       </div>
                       <div className="mt-1.5 rounded-[8px] bg-white/60 p-2 text-[11px] text-[var(--wm-ink-2)]">
                         例: メーター ¥3,200 / 居酒屋 → <span className="font-semibold">たかしの家 (2km)</span> → <span className="font-semibold">ゆうきのアパート (3km)</span>
@@ -704,34 +495,34 @@ export function TaxiCalculator({
           {segmentInputMode === "fare" && (
             <div className="space-y-2.5 rounded-[14px] border border-[var(--wm-line)] bg-card p-3">
               <div>
-                <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
+                <Label htmlFor="taxi-segment-fare" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">メーター金額</Label>
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-semibold text-[var(--wm-ink-3)]">¥</span>
-                  <Input
-                    type="number"
+                  <Input id="taxi-segment-fare"
+                    type="text"
                     inputMode="numeric"
                     min="0"
                     placeholder="3200"
                     className="wm-num h-14 pl-10 pr-4 text-right text-[26px] font-bold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
                     value={segmentMeterFare}
-                    onChange={(e) => setSegmentMeterFare(e.target.value.replace(/[^\d]/g, ""))}
+                    onChange={(e) => setSegmentMeterFare(e.target.value)}
                   />
                 </div>
               </div>
               <div>
-                <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">
+                <Label htmlFor="taxi-equal-fee" className="text-[11px] font-semibold text-[var(--wm-ink-3)]">
                   全員で均等に頭割りする固定額 <span className="font-normal">(任意・高速料金など)</span>
                 </Label>
                 <div className="relative mt-1.5">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] font-semibold text-[var(--wm-ink-3)]">¥</span>
-                  <Input
-                    type="number"
+                  <Input id="taxi-equal-fee"
+                    type="text"
                     inputMode="numeric"
                     min="0"
                     placeholder="0"
                     className="wm-num h-10 pl-8 pr-3 text-right text-[14px] font-semibold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
                     value={segmentEqualSurcharge}
-                    onChange={(e) => setSegmentEqualSurcharge(e.target.value.replace(/[^\d]/g, ""))}
+                    onChange={(e) => setSegmentEqualSurcharge(e.target.value)}
                   />
                 </div>
                 <p className="mt-1 text-[10.5px] text-[var(--wm-ink-3)]">
@@ -751,8 +542,8 @@ export function TaxiCalculator({
                 <MapPin className="h-3.5 w-3.5" />
               </span>
               <div className="flex-1">
-                <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">出発地点</Label>
-                <Input
+                <Label htmlFor="taxi-start" className="text-[11px] font-semibold text-[var(--wm-ink-3)]">出発地点</Label>
+                <Input id="taxi-start"
                   placeholder="例: 居酒屋・駅前 (任意)"
                   className="h-9 border-0 bg-transparent px-0 text-[13.5px] focus-visible:ring-0"
                   value={startName}
@@ -776,22 +567,24 @@ export function TaxiCalculator({
                   {/* コネクタ: 前の地点 → この降車地までの距離 */}
                   <div className="relative my-2 ml-3 flex items-center gap-2 pl-3 border-l-2 border-dashed border-[var(--wm-line-strong)] py-1">
                     <ArrowDown className="h-3.5 w-3.5 shrink-0 text-[var(--wm-ink-3)]" />
-                    <Label className="text-[11px] font-medium text-[var(--wm-ink-3)] shrink-0">
+                    <Label htmlFor={`taxi-segment-distance-${seg.id}`} className="text-[11px] font-medium text-[var(--wm-ink-3)] min-w-0 max-w-[45%] break-words">
                       <span className="truncate">{prevName}</span>
                       <span className="mx-1">→</span>
                       <span>距離</span>
                     </Label>
                     <div className="relative flex-1">
                       <Input
-                        type="number"
+                        type="text"
                         step="0.1"
                         min="0"
                         inputMode="decimal"
                         placeholder="例: 2.5"
                         className="wm-num h-10 pr-9 text-right text-[15px] font-semibold placeholder:text-[var(--wm-ink-4)] placeholder:font-normal"
-                        value={seg.distanceKm || ""}
+                        id={`taxi-segment-distance-${seg.id}`}
+                        aria-label={`${index + 1}区間目の距離 (km)`}
+                        value={numericDrafts[`segment-${seg.id}`] ?? (seg.distanceKm || "")}
                         onChange={(e) =>
-                          updateSegment(seg.id, { distanceKm: e.target.value === "" ? 0 : Number.parseFloat(e.target.value) })
+                          { const raw = e.target.value; setNumericDrafts(prev => ({ ...prev, [`segment-${seg.id}`]: raw })); updateSegment(seg.id, { distanceKm: /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN }) }
                         }
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[var(--wm-ink-3)]">km</span>
@@ -808,8 +601,9 @@ export function TaxiCalculator({
                         {index + 1}
                       </span>
                       <div className="flex-1">
-                        <Label className="text-[11px] font-semibold text-[var(--wm-ink-3)]">{stopLabel}</Label>
+                        <Label htmlFor={`taxi-stop-${seg.id}`} className="text-[11px] font-semibold text-[var(--wm-ink-3)]">{stopLabel}</Label>
                         <Input
+                          id={`taxi-stop-${seg.id}`}
                           placeholder={namePlaceholder}
                           className="h-9 border-0 bg-transparent px-0 text-[13.5px] focus-visible:ring-0"
                           value={seg.name}
@@ -818,10 +612,10 @@ export function TaxiCalculator({
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeSegment(seg.id)}
+                        onClick={() => { removeSegment(seg.id); document.getElementById("taxi-add-segment")?.focus() }}
                         disabled={segments.length === 1}
                         className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--wm-ink-3)] transition active:bg-[var(--wm-surface)] active:text-destructive disabled:opacity-30"
-                        aria-label="この区間を削除"
+                        aria-label={`${index + 1}区間目を削除`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -840,7 +634,7 @@ export function TaxiCalculator({
             })}
           </div>
 
-          <Button variant="outline" size="sm" onClick={addSegment} className="w-full bg-card h-11 mt-3">
+          <Button variant="outline" size="sm" id="taxi-add-segment" onClick={addSegment} className="w-full bg-card h-11 mt-3">
             <Plus className="mr-1 h-4 w-4" />
             次の降車地を追加
           </Button>
@@ -865,14 +659,14 @@ export function TaxiCalculator({
             className="rounded-2xl p-5"
             style={{ background: "var(--wm-ink)", color: "#fff" }}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">
                   {results.mode === "total"
                     ? "合計料金"
                     : `合計料金 (${results.totalDistance.toFixed(1)} km)`}
                 </div>
-                <div className="wm-num mt-1 text-[30px] font-bold leading-none tracking-tight">
+                <div className="wm-num mt-1 break-all text-[clamp(20px,6vw,30px)] font-bold leading-none tracking-tight">
                   ¥{results.totalFare.toLocaleString()}
                 </div>
               </div>
@@ -881,7 +675,7 @@ export function TaxiCalculator({
                   <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">
                     1人あたり
                   </div>
-                  <div className="wm-num mt-1 text-[22px] font-bold">
+                  <div className="wm-num mt-1 break-all text-[clamp(18px,5vw,22px)] font-bold">
                     ¥{results.perPerson.toLocaleString()}
                     {results.remainder > 0 && (
                       <span className="ml-0.5 text-[12px] font-medium opacity-70">
@@ -970,35 +764,48 @@ export function TaxiCalculator({
                               )}
                             </div>
                             <div className="wm-num mt-0.5 text-[11px] text-[var(--wm-ink-3)]">
-                              {seg.distanceKm.toFixed(1)} km · {seg.riderCount}人乗車
+                              {results.splitMethod === "distance" ? `出発から ${seg.distanceFromStart.toFixed(1)} km` : `${seg.distanceKm.toFixed(1)} km · ${seg.riderCount}人乗車`}
                             </div>
                           </div>
                           <div className="text-right">
                             <div className="wm-num text-[15px] font-bold text-[var(--wm-accent)]">
                               ¥{(passenger?.amount ?? 0).toLocaleString()}
                             </div>
-                            <div className="text-[10px] text-[var(--wm-ink-3)]">/人</div>
+                            <div className="text-[12px] text-[var(--wm-ink-3)]">/人{passenger && passenger.extraYenCount > 0 && `（うち${passenger.extraYenCount}人は+1円）`}</div>
                           </div>
                         </div>
 
                         {isExpanded && (
                           <div className="mt-2.5 space-y-1 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-[11px]">
                             <div className="font-semibold text-foreground">計算式</div>
-                            <div className="text-[var(--wm-ink-3)]">
-                              区間料金 = 距離 × km 単価
-                            </div>
-                            <div className="wm-num text-foreground">
-                              = {seg.distanceKm.toFixed(1)} km × ¥{Math.round(results.pricePerKm).toLocaleString()}/km = ¥{seg.segmentFare.toLocaleString()}
-                            </div>
-                            <div className="text-[var(--wm-ink-3)] mt-1">
-                              距離按分 ÷ 乗車人数
-                            </div>
-                            <div className="wm-num text-foreground">
-                              = ¥{seg.segmentFare.toLocaleString()} ÷ {seg.riderCount}人 = ¥{seg.perPersonShare.toLocaleString()}
-                            </div>
+                            {results.splitMethod === "distance" ? (
+                              <>
+                                <div className="text-[var(--wm-ink-3)]">
+                                  距離分の運賃 × 乗った距離 ÷ 全員の乗った距離の合計
+                                </div>
+                                <div className="wm-num text-foreground">
+                                  = ¥{(results.totalFare - results.equalSurcharge).toLocaleString()} × {seg.distanceFromStart.toFixed(1)} km ÷ {results.segments.reduce((sum, row) => sum + row.distanceFromStart * row.dropCount, 0).toFixed(1)} km
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-[var(--wm-ink-3)]">
+                                  区間料金 = 距離 × km 単価
+                                </div>
+                                <div className="wm-num text-foreground">
+                                  = {seg.distanceKm.toFixed(1)} km × ¥{Math.round(results.pricePerKm).toLocaleString()}/km = ¥{seg.segmentFare.toLocaleString()}
+                                </div>
+                                <div className="text-[var(--wm-ink-3)] mt-1">
+                                  距離按分 ÷ 乗車人数（前の区間の分も足す）
+                                </div>
+                                <div className="wm-num text-foreground">
+                                  = ¥{seg.segmentFare.toLocaleString()} ÷ {seg.riderCount}人 = ¥{seg.perPersonShare.toLocaleString()}
+                                </div>
+                              </>
+                            )}
                             {results.pickupPerPerson > 0 && (
                               <div className="text-[var(--wm-ink-3)] mt-1">
-                                + 迎車料金 (均等分割) = ¥{results.pickupPerPerson.toLocaleString()}/人
+                                + 均等加算 (均等分割) = ¥{results.pickupPerPerson.toLocaleString()}/人
                               </div>
                             )}
                             <div className="mt-1.5 border-t border-[var(--wm-line)] pt-1.5 text-[var(--wm-ink-3)]">
@@ -1015,9 +822,9 @@ export function TaxiCalculator({
                 })}
               </div>
 
-              {(settings.pickupFee || 0) > 0 && (
+              {results.equalSurcharge > 0 && (
                 <div className="mt-3 rounded-[10px] bg-[var(--wm-surface)] p-2.5 text-[11px] text-[var(--wm-ink-2)]">
-                  迎車料金 ¥{(settings.pickupFee ?? 0).toLocaleString()} を {results.totalPassengers}人で均等分割
+                  均等加算 ¥{results.equalSurcharge.toLocaleString()} を {results.totalPassengers}人で均等分割
                   (1人あたり ¥{results.pickupPerPerson.toLocaleString()})
                 </div>
               )}
@@ -1025,8 +832,8 @@ export function TaxiCalculator({
               <div className="mt-3 flex items-center justify-between border-t border-[var(--wm-line)] pt-2.5 text-[12px]">
                 <span className="text-[var(--wm-ink-3)]">支払合計 ({results.totalPassengers}人)</span>
                 <span className="wm-num font-semibold">
-                  ¥{results.passengers.reduce((sum, p) => sum + p.amount * p.count, 0).toLocaleString()}
-                  {results.passengers.reduce((sum, p) => sum + p.amount * p.count, 0) === results.totalFare && (
+                  ¥{results.passengers.reduce((sum, p) => sum + p.totalAmount, 0).toLocaleString()}
+                  {results.passengers.reduce((sum, p) => sum + p.totalAmount, 0) === results.totalFare && (
                     <span className="ml-1 text-[var(--wm-success)]">✓</span>
                   )}
                 </span>
@@ -1129,7 +936,7 @@ export function TaxiCalculator({
                         <button
                           key={key}
                           type="button"
-                          onClick={() => setSettings(p.settings as FareSettings)}
+                          onClick={() => { setNumericDrafts({}); setSettings(p.settings as FareSettings) }}
                           className="rounded-[10px] border border-[var(--wm-line)] bg-card px-2.5 py-2 text-left transition hover:border-[var(--wm-accent)]/40 hover:bg-[var(--wm-surface)]/60"
                         >
                           <div className="text-[12px] font-bold leading-tight">{p.label}</div>
@@ -1140,7 +947,7 @@ export function TaxiCalculator({
                         <button
                           key={key}
                           type="button"
-                          onClick={() => setSettings(p.settings as FareSettings)}
+                          onClick={() => { setNumericDrafts({}); setSettings(p.settings as FareSettings) }}
                           className="rounded-[10px] border border-[var(--wm-line)] bg-card px-2.5 py-2 text-left transition hover:border-[var(--wm-accent)]/40 hover:bg-[var(--wm-surface)]/60"
                         >
                           <div className="text-[12px] font-bold leading-tight">{p.label}</div>
@@ -1155,37 +962,37 @@ export function TaxiCalculator({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                  <Label htmlFor="taxi-baseKm" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
                     初乗り距離 (km)
                   </Label>
-                  <Input
-                    type="number"
+                  <Input id="taxi-baseKm" inputMode="decimal"
+                    type="text"
                     step="0.1"
                     min="0"
                     className="wm-num mt-1"
-                    value={Number.isNaN(settings.baseKm) ? "" : settings.baseKm}
+                    value={numericDrafts[`${vehicleType}-baseKm`] ?? (Number.isNaN(settings.baseKm ?? Number.NaN) ? "" : settings.baseKm)}
                     onChange={(e) => updateSetting("baseKm", e.target.value, Number.parseFloat)}
                   />
                 </div>
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">初乗り料金</Label>
-                  <Input
-                    type="number"
+                  <Label htmlFor="taxi-basePrice" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">初乗り料金</Label>
+                  <Input id="taxi-basePrice" inputMode="decimal"
+                    type="text"
                     min="0"
                     className="wm-num mt-1"
-                    value={Number.isNaN(settings.basePrice) ? "" : settings.basePrice}
+                    value={numericDrafts[`${vehicleType}-basePrice`] ?? (Number.isNaN(settings.basePrice ?? Number.NaN) ? "" : settings.basePrice)}
                     onChange={(e) => updateSetting("basePrice", e.target.value, Number.parseInt)}
                   />
                 </div>
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                  <Label htmlFor="taxi-perKmPrice" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
                     加算単価 (/km)
                   </Label>
-                  <Input
-                    type="number"
+                  <Input id="taxi-perKmPrice" inputMode="decimal"
+                    type="text"
                     min="0"
                     className="wm-num mt-1"
-                    value={Number.isNaN(settings.perKmPrice) ? "" : settings.perKmPrice}
+                    value={numericDrafts[`${vehicleType}-perKmPrice`] ?? (Number.isNaN(settings.perKmPrice ?? Number.NaN) ? "" : settings.perKmPrice)}
                     onChange={(e) => updateSetting("perKmPrice", e.target.value, Number.parseInt)}
                   />
                   {!Number.isNaN(settings.perKmPrice) && settings.perKmPrice > 0 && (
@@ -1195,12 +1002,12 @@ export function TaxiCalculator({
                   )}
                 </div>
                 <div>
-                  <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">迎車料金</Label>
-                  <Input
-                    type="number"
+                  <Label htmlFor="taxi-pickupFee" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">迎車料金</Label>
+                  <Input id="taxi-pickupFee" inputMode="decimal"
+                    type="text"
                     min="0"
                     className="wm-num mt-1"
-                    value={Number.isNaN(settings.pickupFee) ? "" : settings.pickupFee}
+                    value={numericDrafts[`${vehicleType}-pickupFee`] ?? (Number.isNaN(settings.pickupFee ?? Number.NaN) ? "" : settings.pickupFee)}
                     onChange={(e) => updateSetting("pickupFee", e.target.value, Number.parseInt)}
                   />
                 </div>
@@ -1216,29 +1023,29 @@ export function TaxiCalculator({
                 <CollapsibleContent className="pt-2">
                   <div className="grid grid-cols-2 gap-3 rounded-[12px] bg-[var(--wm-surface)] p-3">
                     <div>
-                      <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                      <Label htmlFor="taxi-extraFromKm" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
                         長距離閾値 (km)
                       </Label>
-                      <Input
-                        type="number"
+                      <Input id="taxi-extraFromKm" inputMode="decimal"
+                        type="text"
                         step="0.1"
                         min="0"
                         className="wm-num mt-1 bg-card"
                         placeholder={vehicleType === "daiko" ? "10" : "未設定"}
-                        value={Number.isNaN(settings.extraFromKm ?? Number.NaN) ? "" : settings.extraFromKm}
+                        value={numericDrafts[`${vehicleType}-extraFromKm`] ?? (Number.isNaN(settings.extraFromKm ?? Number.NaN) ? "" : settings.extraFromKm)}
                         onChange={(e) => updateSetting("extraFromKm", e.target.value, Number.parseFloat)}
                       />
                     </div>
                     <div>
-                      <Label className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
+                      <Label htmlFor="taxi-extraPerKm" className="text-[12px] font-semibold text-[var(--wm-ink-2)]">
                         追加単価 (/km)
                       </Label>
-                      <Input
-                        type="number"
+                      <Input id="taxi-extraPerKm" inputMode="decimal"
+                        type="text"
                         min="0"
                         className="wm-num mt-1 bg-card"
                         placeholder={vehicleType === "daiko" ? "100" : "未設定"}
-                        value={Number.isNaN(settings.extraPerKm ?? Number.NaN) ? "" : settings.extraPerKm}
+                        value={numericDrafts[`${vehicleType}-extraPerKm`] ?? (Number.isNaN(settings.extraPerKm ?? Number.NaN) ? "" : settings.extraPerKm)}
                         onChange={(e) => updateSetting("extraPerKm", e.target.value, Number.parseInt)}
                       />
                       {settings.extraPerKm !== undefined && !Number.isNaN(settings.extraPerKm) && settings.extraPerKm > 0 && (
@@ -1270,7 +1077,7 @@ export function TaxiCalculator({
             <div className="wm-card p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="wm-h3 text-[14px] font-semibold">カスタム割増・割引</h3>
-                <Button variant="ghost" size="sm" onClick={addModifier} className="h-8">
+                <Button variant="ghost" size="sm" id="taxi-add-modifier" onClick={addModifier} className="h-8">
                   <Plus className="mr-1 h-3.5 w-3.5" />
                   空欄で追加
                 </Button>
@@ -1317,8 +1124,8 @@ export function TaxiCalculator({
                     マイナス入力で割引、% は基本運賃 (距離料金 + 迎車料金) に適用
                   </p>
                   <div className="space-y-2">
-                    {modifiers.map((mod) => {
-                      const signed = signedAmountValue(mod)
+                    {modifiers.map((mod, modifierIndex) => {
+                      const signed = numericDrafts[`modifier-${mod.id}`] ?? signedAmountValue(mod)
                       const isNegative = mod.direction === "subtract" && !Number.isNaN(mod.amount) && mod.amount > 0
                       return (
                         <div
@@ -1328,17 +1135,17 @@ export function TaxiCalculator({
                           <Switch
                             checked={mod.enabled}
                             onCheckedChange={(checked) => updateModifier(mod.id, { enabled: checked })}
-                            aria-label="適用"
+                            aria-label={`${modifierIndex + 1}番目の割増・割引を適用`}
                           />
                           <Input
-                            placeholder="名称"
+                            aria-label={`${modifierIndex + 1}番目の割増・割引の名称`} placeholder="名称"
                             className="h-9 flex-1 min-w-[120px] text-[13.5px]"
                             value={mod.name}
                             onChange={(e) => updateModifier(mod.id, { name: e.target.value })}
                           />
                           <Input
-                            type="number"
-                            placeholder="±0"
+                            type="text"
+                            aria-label={`${modifierIndex + 1}番目の割増・割引の金額または率`} placeholder="±0"
                             className={`wm-num h-9 w-[90px] text-right text-[14px] font-semibold ${
                               isNegative ? "text-blue-600" : ""
                             }`}
@@ -1349,7 +1156,7 @@ export function TaxiCalculator({
                             value={mod.type}
                             onValueChange={(v) => updateModifier(mod.id, { type: v as "fixed" | "percent" })}
                           >
-                            <SelectTrigger className="h-9 w-[64px]">
+                            <SelectTrigger aria-label={`${modifierIndex + 1}番目の割増・割引の単位`} className="h-9 w-[64px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1363,7 +1170,7 @@ export function TaxiCalculator({
                                 variant="ghost"
                                 size="icon"
                                 className="h-9 w-9 text-destructive hover:text-destructive"
-                                aria-label="削除"
+                                aria-label={`${modifierIndex + 1}番目の割増・割引を削除`}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -1375,7 +1182,7 @@ export function TaxiCalculator({
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>キャンセル</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => removeModifier(mod.id)}>削除する</AlertDialogAction>
+                                <AlertDialogAction onClick={() => { removeModifier(mod.id); setTimeout(() => document.getElementById("taxi-add-modifier")?.focus(), 0) }}>削除する</AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
                           </AlertDialog>
@@ -1397,6 +1204,7 @@ export function TaxiCalculator({
           )}
         </CollapsibleContent>
       </Collapsible>
+      </fieldset>
     </div>
   )
 }

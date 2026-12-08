@@ -20,6 +20,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   distDir: process.env.WARIMESHI_BUILD_DIR || ".next",
+  output: "standalone",
   images: {
     unoptimized: true,
   },

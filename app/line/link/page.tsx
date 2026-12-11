@@ -17,14 +17,14 @@ export const dynamic = "force-dynamic"
 const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE" }
 
 const RESULTS: Record<string, { title: string; body: string }> = {
-  linked: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「会計の切り替え」から会計を選んでください。" },
-  merged: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「会計の切り替え」から会計を選んでください。以前 LINE でログインしたときに作った会計も、このアカウントに移りました。" },
-  merged_recalc: { title: "LINE にも表示しました", body: "会計も移りました。両方のアカウントが参加していた会計は、精算をやり直す必要があります。幹事が精算の画面からもう一度確定してください。" },
-  settled_conflict: { title: "LINE に表示できませんでした", body: "同じ会計に両方のアカウントで参加していて、支払い済みかアーカイブの記録があります。データは変えていません。" },
-  expired: { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「会計を表示」を押してください。" },
-  other_account: { title: "LINE に表示できませんでした", body: "この LINE には、別のアカウントの会計を表示しています。" },
-  has_other_line: { title: "LINE に表示できませんでした", body: "このアカウントの会計は、別の LINE に表示しています。" },
-  guest: { title: "LINE に表示できませんでした", body: "ログインせずに作った会計は、LINE に表示できません。Google か LINE でログインしてから、もう一度お試しください。" },
+  linked: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「テーブルの切り替え」からテーブルを選んでください。" },
+  merged: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「テーブルの切り替え」からテーブルを選んでください。以前 LINE でログインしたときに作ったテーブルも、このアカウントに移りました。" },
+  merged_recalc: { title: "LINE にも表示しました", body: "テーブルも移りました。両方のアカウントが参加していたテーブルは、精算をやり直す必要があります。幹事が精算の画面からもう一度確定してください。" },
+  settled_conflict: { title: "LINE に表示できませんでした", body: "同じテーブルに両方のアカウントで参加していて、支払い済みかアーカイブの記録があります。データは変えていません。" },
+  expired: { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「テーブルを表示」を押してください。" },
+  other_account: { title: "LINE に表示できませんでした", body: "この LINE には、別のアカウントのテーブルを表示しています。" },
+  has_other_line: { title: "LINE に表示できませんでした", body: "このアカウントのテーブルは、別の LINE に表示しています。" },
+  guest: { title: "LINE に表示できませんでした", body: "ログインせずに作ったテーブルは、LINE に表示できません。Google か LINE でログインしてから、もう一度お試しください。" },
 }
 
 // LINE の公式アカウントから開く画面。ログイン中の会員に、トークの LINE をつなぐかを確認する。
@@ -66,14 +66,14 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
           ) : merge ? (
             <>
               <CardHeader>
-                <CardTitle>この会計を LINE にも表示しますか</CardTitle>
-                <CardDescription>今ログインしているアカウントの会計を、LINE のトークにも表示します。以前 LINE でログインしたときに作った会計（{merge.tableCount}件）も、このアカウントに移します。元には戻せません。</CardDescription>
+                <CardTitle>サイトのテーブルを LINE にも表示しますか</CardTitle>
+                <CardDescription>サイトのテーブルを、LINE のトークにも表示します。以前 LINE でログインしたときに作ったテーブル（{merge.tableCount}件）も、今ログインしているアカウントに移します。元には戻せません。</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 <dl className="space-y-1 text-sm text-muted-foreground">
                   <div className="flex gap-2"><dt className="shrink-0">ログイン中:</dt><dd className="break-all">{user?.nickname || user?.name || user?.email || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}）</dd></div>
                 </dl>
-                <p className="text-sm text-muted-foreground">同じ会計に両方のアカウントで参加していて、支払い済みの記録があるときは、何も変えずに止めます。</p>
+                <p className="text-sm text-muted-foreground">同じテーブルに両方のアカウントで参加していて、支払い済みの記録があるときは、何も変えずに止めます。</p>
                 <form action={mergeLineAccount}>
                   <input type="hidden" name="t" value={token} />
                   <Button type="submit" className="min-h-12 w-full">LINE にも表示する</Button>
@@ -83,14 +83,14 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
           ) : (
             <>
               <CardHeader>
-                <CardTitle>この会計を LINE にも表示しますか</CardTitle>
-                <CardDescription>今ログインしているアカウントの会計を、LINE のトークにも表示します。LINE から注文も入れられます。</CardDescription>
+                <CardTitle>サイトのテーブルを LINE にも表示しますか</CardTitle>
+                <CardDescription>サイトのテーブルを、LINE のトークにも表示します。LINE から注文も入れられます。</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 <dl className="space-y-1 text-sm text-muted-foreground">
                   <div className="flex gap-2"><dt className="shrink-0">ログイン中:</dt><dd className="break-all">{user?.nickname || user?.name || user?.email || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}）</dd></div>
                 </dl>
-                <p className="text-sm text-muted-foreground">別のアカウントの会計を表示するときは、<a href="/auth/logout" className="underline underline-offset-4">ログアウト</a>してから、LINE でもう一度「会計を表示」を押してください。</p>
+                <p className="text-sm text-muted-foreground">別のアカウントのテーブルを表示するときは、<a href="/auth/logout" className="underline underline-offset-4">ログアウト</a>してから、LINE でもう一度「テーブルを表示」を押してください。</p>
                 <form action={linkLineAccount}>
                   <input type="hidden" name="t" value={token} />
                   <Button type="submit" className="min-h-12 w-full">LINE にも表示する</Button>

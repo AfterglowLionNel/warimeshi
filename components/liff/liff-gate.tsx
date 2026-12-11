@@ -29,17 +29,17 @@ export function LiffGate({ liffId, mode }: { liffId: string; mode: Mode }) {
       if (!idToken) return fail("LINE のアカウントを確かめられませんでした。LINE のトークからもう一度開いてください。")
       const { signIn } = await import("next-auth/react")
       const result = await signIn("line-liff", { idToken, redirect: false })
-      if (!result || result.error) return fail("ログインできませんでした。LINE のトークで、先に「はじめて使う」か「会計を表示」を押してください。")
+      if (!result || result.error) return fail("ログインできませんでした。LINE のトークで、先に「はじめて使う」か「テーブルを表示」を押してください。")
 
       if (mode === "invite") {
         const tableId = params.get("t") || ""
         const res = await fetch(`/api/tables/${encodeURIComponent(tableId)}`, { credentials: "same-origin" })
         const table = await res.json().catch(() => ({})) as { name?: string; invite_token?: string; has_invite_password?: boolean; is_locked?: boolean }
-        if (!res.ok || !table.invite_token) return fail("この会計の招待を送れません。参加しているか確かめてください。")
-        if (table.is_locked) return fail("この会計は参加を締め切っています。")
+        if (!res.ok || !table.invite_token) return fail("このテーブルの招待を送れません。参加しているか確かめてください。")
+        if (table.is_locked) return fail("このテーブルは参加を締め切っています。")
         if (!liff.isApiAvailable("shareTargetPicker")) return fail("この LINE では友だちを選んで送れません。トークの招待リンクを送ってください。")
         const note = table.has_invite_password ? "\n参加にはパスワードが必要です。" : ""
-        const sent = await liff.shareTargetPicker([{ type: "text", text: `「${table.name ?? "会計"}」に参加してください。warimeshi で注文と割り勘を記録しています。${note}\n${window.location.origin}/group/join/${table.invite_token}` }])
+        const sent = await liff.shareTargetPicker([{ type: "text", text: `「${table.name ?? "テーブル"}」に参加してください。warimeshi で注文と割り勘を記録しています。${note}\n${window.location.origin}/group/join/${table.invite_token}` }])
         if (cancelled) return
         setStatus(sent ? "招待を送りました。" : "送るのをやめました。")
         if (sent && liff.isInClient()) liff.closeWindow()

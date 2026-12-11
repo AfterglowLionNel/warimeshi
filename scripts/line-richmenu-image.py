@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 root = Path(__file__).resolve().parents[1]
 W, H = 2500, 843
 COLS, ROWS = 3, 2
-LABELS = ["注文する", "注文履歴", "精算", "招待する", "会計の切り替え", "その他"]
+LABELS = ["注文する", "注文履歴", "精算", "招待する", "テーブルの切り替え", "その他"]
 BG, LINE, INK, PRIMARY, ON_PRIMARY = "#FAFAF7", "#E7E5DF", "#1A1A1A", "#B74630", "#FFFFFF"
 
 font = ImageFont.truetype(sys.argv[1], 92)
@@ -23,7 +23,13 @@ for i, label in enumerate(LABELS):
     primary = i == 0
     if primary:
         d.rectangle([x0, y0, x1, y1], fill=PRIMARY)
-    d.text(((x0 + x1) / 2, (y0 + y1) / 2), label, font=font, fill=ON_PRIMARY if primary else INK, anchor="mm")
+    # 枠の幅の8割に収まらない長い文字は、収まるまで小さくする。
+    size = 92
+    f = font
+    while d.textlength(label, font=f) > (x1 - x0) * 0.8 and size > 48:
+        size -= 4
+        f = ImageFont.truetype(sys.argv[1], size)
+    d.text(((x0 + x1) / 2, (y0 + y1) / 2), label, font=f, fill=ON_PRIMARY if primary else INK, anchor="mm")
 for c in range(1, COLS):
     d.line([round(c * cw), 0, round(c * cw), H], fill=LINE, width=4)
 d.line([0, round(ch), W, round(ch)], fill=LINE, width=4)

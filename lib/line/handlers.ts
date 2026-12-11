@@ -99,7 +99,7 @@ async function handleUserEvent(event: LineEvent, lineUserId: string, reply: Repl
       const profile = await getProfile(lineUserId)
       member = await createLineUser(lineUserId, profile.displayName)
       await lineAudit(member.id, "start", "ok")
-      return reply([plain(`${member.name ?? "あなた"}さんのアカウントを作りました。下のメニューから会計を作るか、招待リンクから参加してください。`), await homeMessage(member.id)])
+      return reply([plain(`${member.name ?? "あなた"}さんのアカウントを作りました。下のメニューからテーブルを作るか、招待リンクから参加してください。`), await homeMessage(member.id)])
     }
     if (action?.a === "link") return reply([linkCard(`${siteOrigin()}/line/link?t=${encodeURIComponent(issueLinkToken(lineUserId))}`)])
     return reply([welcomeCard()])
@@ -125,7 +125,7 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
     case "switch": return [await billList(userId)]
     case "select": {
       const t = await read(await getTable(userId, action.t))
-      if (!t.ok) return [plain("その会計は開けません。参加しているか確かめてください。"), await billList(userId)]
+      if (!t.ok) return [plain("そのテーブルは開けません。参加しているか確かめてください。"), await billList(userId)]
       await setCurrentTable(userId, action.t)
       await lineAudit(userId, "select", "ok", action.t)
       return [await ordersMessage(userId, action.t)]
@@ -148,8 +148,8 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
       const tableId = await currentTableId(userId)
       if (!tableId) return [noBillCard(sitePath("/group/create"))]
       const t = await read(await getTable(userId, tableId))
-      if (!t.ok) return [plain("会計を開けませんでした。")]
-      if (t.data.is_locked) return [plain("この会計は参加を締め切っています。招待するには、幹事が参加の受け付けを再開してください。")]
+      if (!t.ok) return [plain("テーブルを開けませんでした。")]
+      if (t.data.is_locked) return [plain("このテーブルは参加を締め切っています。招待するには、幹事が参加の受け付けを再開してください。")]
       await lineAudit(userId, "invite", "ok", tableId)
       return inviteMessages(String(t.data.name), `${siteOrigin()}/group/join/${String(t.data.invite_token)}`, !!t.data.has_invite_password, liffUrl(`/liff/invite?t=${tableId}`))
     }
@@ -188,11 +188,11 @@ async function billList(userId: string) {
 /** 精算の状態。グループでは、会計をつないだ幹事から見た内容を出し、ボタンを押した人の権限は押したときに確かめる。 */
 async function settlementMessage(userId: string, tableId: string, groupMode: boolean) {
   const row = await tableRow(tableId)
-  if (!row) return plain("会計が見つかりません。")
+  if (!row) return plain("テーブルが見つかりません。")
   const reader = groupMode ? row.ownerUserId : userId
-  if (!reader) return plain("この会計には幹事がいないため、精算を出せません。")
+  if (!reader) return plain("このテーブルには幹事がいないため、精算を出せません。")
   const r = await read(await getSettlement(reader, tableId))
-  if (!r.ok) return plain("精算を開けませんでした。会計に参加しているか確かめてください。")
+  if (!r.ok) return plain("精算を開けませんでした。テーブルに参加しているか確かめてください。")
   const members = await db.select().from(tableMembers).where(eq(tableMembers.tableId, tableId))
   const mine = new Set(members.filter(m => m.userId === userId || (m.userId === null && m.addedByUserId === userId)).map(m => m.id))
   const isOwner = row.ownerUserId === userId
@@ -236,7 +236,7 @@ function isCall(event: LineEvent) {
 
 async function handleGroupEvent(event: LineEvent, groupId: string, lineUserId: string | undefined, reply: Reply) {
   if (event.type === "leave") return unlinkGroup(groupId)
-  if (event.type === "join") return reply([plain("warimeshi を追加しました。「わりめし」と送ると、注文と精算のカードを出します。このグループで使う会計は幹事が選びます。幹事は先に warimeshi を友だちに追加してください。")])
+  if (event.type === "join") return reply([plain("warimeshi を追加しました。「わりめし」と送ると、注文と精算のカードを出します。このグループで使うテーブルは幹事が選びます。幹事は先に warimeshi を友だちに追加してください。")])
   if (event.type === "message" && event.message?.type === "text" && !isCall(event)) return
   if (event.type === "message" && event.message?.type !== "text" && event.message?.type !== "image") return
   if (event.type !== "message" && event.type !== "postback") return
@@ -256,19 +256,19 @@ async function handleGroupEvent(event: LineEvent, groupId: string, lineUserId: s
 
   switch (action.a) {
     case "gbind": {
-      if (!member) return reply([plain("会計を選ぶには、先に warimeshi を友だちに追加してください。")])
+      if (!member) return reply([plain("テーブルを選ぶには、先に warimeshi を友だちに追加してください。")])
       const row = await tableRow(action.t)
-      if (!row || row.ownerUserId !== member.id || row.isArchived) return reply([plain("このグループで使う会計を選べるのは、その会計の幹事だけです。")])
+      if (!row || row.ownerUserId !== member.id || row.isArchived) return reply([plain("このグループで使うテーブルを選べるのは、そのテーブルの幹事だけです。")])
       await linkGroup(groupId, action.t, member.id)
       await lineAudit(member.id, "gbind", "ok", action.t)
       return reply([plain(`このグループで「${row.name}」を使います。参加する人はカードの「参加する」を押してください。`), await groupHome(groupId, action.t, member)])
     }
     case "gunbind": {
       const row = tableId ? await tableRow(tableId) : null
-      if (!member || !row || row.ownerUserId !== member.id) return reply([plain("この会計を使うのをやめられるのは、幹事だけです。")])
+      if (!member || !row || row.ownerUserId !== member.id) return reply([plain("このテーブルを使うのをやめられるのは、幹事だけです。")])
       await unlinkGroup(groupId)
       await lineAudit(member.id, "gunbind", "ok", tableId)
-      return reply([plain(`このグループで「${row.name}」を使うのをやめました。会計は消えていません。`)])
+      return reply([plain(`このグループで「${row.name}」を使うのをやめました。テーブルは消えていません。`)])
     }
     case "gjoin": {
       const row = tableId ? await tableRow(tableId) : null
@@ -294,7 +294,7 @@ async function handleGroupEvent(event: LineEvent, groupId: string, lineUserId: s
       return reply([await settlementMessage(member?.id ?? "", tableId, true)])
     }
     case "paid": {
-      if (!member || action.t !== tableId) return reply([plain("支払いの状態を変えるには、会計に参加している必要があります。")])
+      if (!member || action.t !== tableId) return reply([plain("支払いの状態を変えるには、テーブルに参加している必要があります。")])
       const r = await read(await setPaymentPaid(member.id, action.p, action.v === "1", action.t))
       await lineAudit(member.id, "paid", r.ok ? "ok" : String(r.status), action.t)
       return reply([...(r.ok ? [] : [plain(typeof r.data.error === "string" ? r.data.error : "支払いの状態を変えられませんでした。")]), await settlementMessage(member.id, action.t, true)])
@@ -311,7 +311,7 @@ async function groupHome(groupId: string, tableId: string | null, member: LineMe
     if (record && row) return ordersCard(tableId, record, billLinks(row.inviteToken), new Date(), { group: true })
     await unlinkGroup(groupId)
   }
-  if (!member) return plain("このグループで使う会計が、まだ決まっていません。幹事が warimeshi を友だちに追加してから、もう一度「わりめし」と送ってください。")
+  if (!member) return plain("このグループで使うテーブルが、まだ決まっていません。幹事が warimeshi を友だちに追加してから、もう一度「わりめし」と送ってください。")
   const r = await read(await listTables(member.id))
   const owned = ((r.data.tables as Record<string, unknown>[]) ?? []).filter(t => t.is_owner && !t.is_archived)
   return groupBindCard(owned.map(t => ({ id: String(t.id), name: String(t.name), eventDate: String(t.event_date), total: Number(t.total_amount), current: false })), sitePath("/group/create"))

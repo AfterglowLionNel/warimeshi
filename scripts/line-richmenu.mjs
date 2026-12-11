@@ -29,7 +29,7 @@ const actions = [
   postback("orders", "注文履歴"),
   postback("settle", "精算"),
   postback("invite", "招待する"),
-  postback("switch", "会計の切り替え"),
+  postback("switch", "テーブルの切り替え"),
   postback("more", "その他"),
 ]
 const menu = {

@@ -126,34 +126,34 @@ export type BillChoice = { id: string; name: string; eventDate: string; total: n
 
 export function billListCard(bills: BillChoice[], createUrl: string): LineMessage {
   const body: Node[] = bills.length === 0
-    ? [text("参加している会計はまだありません。会計を作るか、招待リンクから参加してください。")]
+    ? [text("参加しているテーブルはまだありません。テーブルを作るか、招待リンクから参加してください。")]
     : bills.slice(0, 10).map((b, i) => ({
       ...row(vbox([text(b.name, { weight: b.current ? "bold" : "regular" }), sub(`${dateLabel(b.eventDate)}${SP}${yen(b.total)}${b.current ? `${SP}選択中` : ""}`)], { spacing: "none" }), text("選ぶ", { color: C.primary, size: "sm" })),
       ...(i ? { margin: "lg" } : {}),
       action: postback(b.name, { a: "select", t: b.id }, `${clip(b.name, 30)}を選ぶ`),
     }))
-  return bubble("会計を選ぶ", [text("会計を選ぶ", { weight: "bold", size: "lg" }), sub("新しい順に10件まで。サイトで作った会計が出ないときは「会計を表示」を押してください。")], body, [button(uri("会計を作る", createUrl)), button(postback("会計を表示", { a: "link" }, "会計を表示"))])
+  return bubble("テーブルを選ぶ", [text("テーブルを選ぶ", { weight: "bold", size: "lg" }), sub("新しい順に10件まで。サイトで作ったテーブルが出ないときは、「テーブルを表示」を押してください。")], body, [button(uri("テーブルを作成", createUrl)), button(postback("テーブルを表示", { a: "link" }, "テーブルを表示"))])
 }
 
 export function noBillCard(createUrl: string): LineMessage {
-  return bubble("会計を選んでください", [text("会計を選んでください", { weight: "bold", size: "lg" })], [text("参加している会計から選びます。")], [button(postback("会計を選ぶ", { a: "switch" }), true), button(uri("会計を作る", createUrl))])
+  return bubble("テーブルを選んでください", [text("テーブルを選んでください", { weight: "bold", size: "lg" })], [text("参加しているテーブルから選びます。")], [button(postback("テーブルを選ぶ", { a: "switch" }), true), button(uri("テーブルを作成", createUrl))])
 }
 
 export function welcomeCard(): LineMessage {
   return bubble("warimeshi を LINE で使う", [text("warimeshi を LINE で使う", { weight: "bold", size: "lg" })], [
-    text("飲み会の会計を、このトークで作って、注文を入れて、精算まで確認できます。"),
-    sub("サイトで作った会計がある人は「会計を表示」を押してください。", { margin: "md" }),
-  ], [button(postback("はじめて使う", { a: "start" }, "はじめて使う"), true), button(postback("会計を表示", { a: "link" }, "会計を表示"))])
+    text("飲み会のテーブルをこのトークで作り、注文を入れて、精算まで確認できます。"),
+    sub("サイトで作ったテーブルを LINE でも見るときは、「テーブルを表示」を押してください。", { margin: "md" }),
+  ], [button(postback("はじめて使う", { a: "start" }, "はじめて使う"), true), button(postback("テーブルを表示", { a: "link" }, "テーブルを表示"))])
 }
 
 /** 友だち追加したときの紹介。 */
 export function introMessage(): LineMessage {
-  return plain("友だち追加ありがとうございます。warimeshi は、飲み会の注文と割り勘を記録するサービスです。\n\n下のメニューから使えます。\n・注文する: メニューから選ぶか、品名・金額・数量を入れて注文を登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人を会計に招待\n・会計の切り替え: 見る会計を選ぶ\n\nメニューやレシートの写真をこのトークに送ると預かり、ChatGPT や Claude で登録できます。グループに招待して「わりめし」と送ると、みんなで注文を確認できます。")
+  return plain("友だち追加ありがとうございます。warimeshi は、飲み会の注文と割り勘を記録するサービスです。\n\n下のメニューから使えます。\n・注文する: メニューから選ぶか、品名・金額・数量を入れて注文を登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人をテーブルに招待\n・テーブルの切り替え: 見るテーブルを選ぶ\n\nメニューやレシートの写真をこのトークに送ると預かり、ChatGPT や Claude で登録できます。グループに招待して「わりめし」と送ると、みんなで注文を確認できます。")
 }
 
 export function linkCard(url: string, alreadyLinked = false): LineMessage {
-  return bubble("サイトの会計を表示", [text("サイトの会計を表示", { weight: "bold", size: "lg" })], [
-    ...(alreadyLinked ? [sub("サイトで作った会計がここに出ないときは、サイトにログインしてください。LINE でも同じ会計が出るようになります。", { margin: "none" })] : []),
+  return bubble("サイトのテーブルを表示", [text("サイトのテーブルを表示", { weight: "bold", size: "lg" })], [
+    ...(alreadyLinked ? [sub("サイトで作ったテーブルがここに出ないときは、サイトにログインしてください。LINE でも同じテーブルを見られるようになります。", { margin: "none" })] : []),
     text("下のボタンからサイトを開き、いつもの方法でログインして「LINE にも表示する」を押してください。"),
     sub("このボタンは10分間だけ使えます。", { margin: "md" }),
   ], [button(uri("サイトを開く", url), true)])
@@ -161,9 +161,9 @@ export function linkCard(url: string, alreadyLinked = false): LineMessage {
 
 export function moreCard(links: { create: string; web: string | null; settings: string; help: string }): LineMessage {
   return bubble("その他", [text("その他", { weight: "bold", size: "lg" })], [sub("写真から注文を入れるには、ChatGPT か Claude で warimeshi を使えるようにしてから、このトークに写真を送ってください。")], [
-    button(uri("会計を作る", links.create)),
+    button(uri("テーブルを作成", links.create)),
     ...(links.web ? [button(uri("サイトで開く", links.web))] : []),
-    button(postback("会計を表示", { a: "link" }, "会計を表示")),
+    button(postback("テーブルを表示", { a: "link" }, "テーブルを表示")),
     button(uri("ChatGPT・Claude で使う", links.settings)),
     button(uri("使い方", links.help)),
   ])
@@ -180,11 +180,11 @@ export function inviteMessages(name: string, inviteUrl: string, hasPassword: boo
 /** グループで使う会計を、幹事が選ぶ。 */
 export function groupBindCard(owned: BillChoice[], createUrl: string): LineMessage {
   const body: Node[] = owned.length === 0
-    ? [text("あなたが幹事の会計がありません。会計を作ってから、もう一度「わりめし」と送ってください。")]
-    : [sub("あなたが幹事の会計から、このグループで使うものを選んでください。グループの全員に、だれが何を頼んだかが見えるようになります。"), ...owned.slice(0, 10).map(b => ({
+    ? [text("あなたが幹事のテーブルがありません。テーブルを作ってから、もう一度「わりめし」と送ってください。")]
+    : [sub("あなたが幹事のテーブルから、このグループで使うものを選んでください。グループの全員に、だれが何を頼んだかが見えるようになります。"), ...owned.slice(0, 10).map(b => ({
       ...row(vbox([text(b.name), sub(`${dateLabel(b.eventDate)}${SP}${yen(b.total)}`)], { spacing: "none" }), text("使う", { color: C.primary, size: "sm" })),
       margin: "lg",
       action: postback(b.name, { a: "gbind", t: b.id }, `${clip(b.name, 30)}をこのグループで使う`),
     }))]
-  return bubble("このグループで使う会計", [text("このグループで使う会計", { weight: "bold", size: "lg" })], body, [button(uri("会計を作る", createUrl))])
+  return bubble("このグループで使うテーブル", [text("このグループで使うテーブル", { weight: "bold", size: "lg" })], body, [button(uri("テーブルを作成", createUrl))])
 }

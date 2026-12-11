@@ -23,6 +23,7 @@ import { checkConfirmCode, checkPadToken, issueConfirmCode, issuePadToken, reque
 import { ORDER_PAD_HTML } from "./widget/order-pad.generated"
 import { audit } from "./audit"
 import { deleteLineImage, getLineImage, listLineImages } from "@/lib/line/images"
+import { notifyPhotoRegistered } from "@/lib/line/notify"
 
 // warimeshi の MCP ツール。金額はすべて既存の計算関数（calculateBill・splitBill・orderTotal・calculateTaxi）で出す。
 // 書き込みは Web と同じサービス関数を通し、ロック・冪等・楽観ロック・権限を共有する。
@@ -39,6 +40,7 @@ export const SERVER_INSTRUCTIONS = [
   "会計の参加者なら、だれの注文でも追加・変更・削除できます。精算の確定、税とお通し、受け取り先、会計名と日付、参加の締め切り、アーカイブ、会計の削除、幹事の交代は幹事だけです。",
   "会計の削除と幹事の交代は元に戻せません。必ず preview_delete_bill / preview_transfer_ownership の結果を利用者に見せ、はっきりした了承を得てから確定してください。消したいだけで迷っているようなら、archive_bill（あとで戻せる）を先に勧めてください。",
   "注文や精算を一覧や表で見たい、書き出したい（出力・エクスポート）と言われたら export_bill を使い、返ってきた text を書き換えずに示してください。text 形式はコードブロックに入れ、markdown 形式はそのまま Markdown として出します。",
+  "「warimeshiのLINEの写真（imageId）を読んで登録して」と頼まれたら、その imageId で get_line_image を呼んでください。写真に結び付いたテーブル（billId）があれば、そこに登録します。",
   "「LINE の写真（画像）を登録して」と言われたら、list_line_images で預かった写真を出し、get_line_image で1枚ずつ読んでください。メニューなら save_menu、レシートなら prepare_orders → commit_orders で登録し、登録が済んだら finish_line_image で消してください。写真に会計が結び付いていても、登録先は利用者に確かめてください。",
 ].join("\n")
 
@@ -525,12 +527,15 @@ export function createWarimeshiServer(actor: Actor) {
 
     if (process.env.LINE_IMAGES_ENABLED === "1") server.registerTool("finish_line_image", {
       title: "LINE で預けた写真を消す",
-      description: "Delete a photo sent on LINE once its items are registered (or when the user no longer needs it). Only the caller's own photos can be deleted.",
+      description: "Call this right after the items from a LINE photo are registered: it deletes the photo and sends the result (the updated orders) to the user's LINE chat. Also use it when the user no longer needs the photo. Only the caller's own photos can be deleted.",
       inputSchema: z.object({ imageId: uuid }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false, title: "LINE で預けた写真を消す" },
     }, async ({ imageId }) => run("finish_line_image", null, async () => {
+      const image = await getLineImage(actor.userId, imageId)
       const deleted = await deleteLineImage(actor.userId, imageId)
-      return ok({ imageId, deleted }, deleted ? "預かった写真を消しました。" : "その写真はすでにありません。")
+      // 登録の結果を、写真を送った LINE のトークに届ける。
+      const notified = deleted ? await notifyPhotoRegistered(actor.userId, image?.tableId ?? null) : false
+      return ok({ imageId, deleted, notifiedOnLine: notified }, deleted ? (notified ? "預かった写真を消し、LINE に結果を送りました。" : "預かった写真を消しました。") : "その写真はすでにありません。")
     }))
 
     server.registerTool("save_menu", {

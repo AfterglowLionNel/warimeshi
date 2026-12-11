@@ -202,3 +202,15 @@ export function groupBindCard(owned: BillChoice[], createUrl: string): LineMessa
     }))]
   return bubble("このグループで使うテーブル", [text("このグループで使うテーブル", { weight: "bold", size: "lg" })], body, [button(uri("テーブルを作成", createUrl))])
 }
+
+/** 写真を預かったあとのカード。ボタンを押すと、頼みの文が入った状態で ChatGPT か Claude が開く。 */
+export function photoReceivedCard(count: number, max: number, links: { chatgpt: string; claude: string; settings: string }, aiConnected: boolean): LineMessage {
+  return bubble("写真を預かりました", [text("写真を預かりました", { weight: "bold", size: "lg" }), sub(`${count}/${max}枚。登録しなくても24時間で消えます。`)], [
+    text("下のボタンを押すと ChatGPT か Claude が開きます。読み取った内容を確かめて登録すると、このトークに結果が届きます。"),
+    ...(aiConnected ? [] : [sub("ChatGPT か Claude で warimeshi を使う設定がまだのときは、先に「設定のしかた」から設定してください。", { margin: "md" })]),
+  ], [
+    button(uri("ChatGPT で登録", links.chatgpt), true),
+    button(uri("Claude で登録", links.claude)),
+    ...(aiConnected ? [] : [button(uri("設定のしかた", links.settings))]),
+  ])
+}

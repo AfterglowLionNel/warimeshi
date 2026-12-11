@@ -14,7 +14,7 @@ import { getMessageContent, getProfile, replyMessages, showLoading, type LineMes
 import { lineAllowed, liffUrl } from "./config"
 import { createLineUser, findUserByLine, issueLinkToken, type LineMember } from "./identity"
 import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
-import { billListCard, deleteConfirmCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
+import { billListCard, deleteConfirmCard, photoReceivedCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
 import { consumeUploadWindow, currentTableId, ensureCurrentTable, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
@@ -236,9 +236,13 @@ async function receiveImage(member: LineMember, messageId: string, tableId: stri
     if (saved.reason === "limit") return [plain(`預かれる写真は${IMAGE_MAX_PER_USER}枚までです。ChatGPT か Claude で登録を済ませると、空きができます。`)]
     return [plain("この写真は受け取れませんでした。写真の形式か大きさを確かめて、もう一度送ってください。")]
   }
-  const messages = [plain(`写真を預かりました（${saved.count}/${IMAGE_MAX_PER_USER}枚）。ChatGPT か Claude で「LINE の写真を登録して」と頼んでください。預かった写真は、登録すると消え、登録しなくても24時間で消えます。`)]
-  if (!(await hasAiConnection(member.id))) messages.push(plain(`ChatGPT か Claude で warimeshi を使う設定がまだです。設定のしかたはこちらです。\n${siteOrigin()}/settings`))
-  return messages
+  // AI アプリを、頼みの文が入った状態で開く。LINE のボタンの URL は1000文字までなので、文は短くする。
+  const prompt = `warimeshiのLINEの写真（${saved.id}）を読んで登録して`
+  return [photoReceivedCard(saved.count, IMAGE_MAX_PER_USER, {
+    chatgpt: `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`,
+    claude: `https://claude.ai/new?q=${encodeURIComponent(prompt)}`,
+    settings: `${siteOrigin()}/settings`,
+  }, await hasAiConnection(member.id))]
 }
 
 // ---------- グループ ----------

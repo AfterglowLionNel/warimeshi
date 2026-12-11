@@ -38,6 +38,11 @@ export async function replyMessages(replyToken: string, messages: LineMessage[])
   await call("/v2/bot/message/reply", { method: "POST", body: JSON.stringify({ replyToken, messages: messages.slice(0, 5) }) })
 }
 
+/** こちらから送る（通数に数える。無料プランは月200通）。写真の登録が済んだ知らせだけに使う。 */
+export async function pushMessages(to: string, messages: LineMessage[]) {
+  await call("/v2/bot/message/push", { method: "POST", body: JSON.stringify({ to, messages: messages.slice(0, 5) }) })
+}
+
 /** 送られた画像を受け取る。LINE 側の保存期間は保証されないので、届いたらすぐに取る。 */
 export async function getMessageContent(messageId: string) {
   const res = await call(`/v2/bot/message/${encodeURIComponent(messageId)}/content`, {}, lineDataApiBase())

@@ -11,11 +11,12 @@ import { createTestDatabase, type TestDatabase } from "./helpers/pglite"
 
 // LINE 公式アカウント（docs/line.md）。LINE の API は差し替え、返信の中身と DB の変化を確かめる。
 
-const state = vi.hoisted(() => ({ db: null as unknown, replies: [] as { token: string; messages: Record<string, unknown>[] }[], pending: [] as Promise<unknown>[], image: null as Buffer | null }))
+const state = vi.hoisted(() => ({ db: null as unknown, replies: [] as { token: string; messages: Record<string, unknown>[] }[], pushes: [] as { to: string; messages: Record<string, unknown>[] }[], pending: [] as Promise<unknown>[], image: null as Buffer | null }))
 vi.mock("@/lib/db", () => ({ get db() { return state.db } }))
 vi.mock("@/lib/security/rate-limit", () => ({ clientKey: () => "test", rateLimit: async () => ({ allowed: true, remaining: 1, retryAfterSec: 0 }), rateLimitHeaders: () => ({}) }))
 vi.mock("@/lib/line/client", () => ({
   replyMessages: async (token: string, messages: Record<string, unknown>[]) => { state.replies.push({ token, messages }) },
+  pushMessages: async (to: string, messages: Record<string, unknown>[]) => { state.pushes.push({ to, messages }) },
   getProfile: async () => ({ displayName: "LINEの人" }),
   getMessageContent: async () => ({ data: state.image!, contentType: "image/png" }),
   showLoading: async () => {},
@@ -184,8 +185,12 @@ describe("one-to-one chat", () => {
     const lid = lineId()
     const me = await createLineUser(lid, "写真の人")
     await handleLineEvent(userEvent(lid, { message: { id: "img1", type: "image" } }))
-    expect(lastReply()).toContain("写真を預かりました（1/10枚）")
-    expect(lastReply()).toContain("warimeshi を使う設定がまだです")
+    expect(lastReply()).toContain("写真を預かりました")
+    expect(lastReply()).toContain("1/10枚")
+    expect(lastReply()).toContain("chatgpt.com/?q=")
+    expect(lastReply()).toContain("claude.ai/new?q=")
+    expect(lastReply()).toContain("設定のしかた")
+    for (const m of JSON.stringify(state.replies.at(-1)).matchAll(/"uri":"([^"]+)"/g)) expect(m[1].length).toBeLessThanOrEqual(1000)
     const [row] = await database.select().from(schema.lineImages).where(eq(schema.lineImages.userId, me.id))
     expect(Math.max(row.width, row.height)).toBe(1568)
     const other = await createLineUser(lineId(), "他人")
@@ -335,8 +340,11 @@ describe("MCP tools for LINE photos", () => {
     return client
   }
   it("hands each user only their own photos and deletes them when finished", async () => {
-    const me = await createLineUser(lineId(), "本人"), other = await createLineUser(lineId(), "他人")
-    const saved = await saveLineImage(me.id, null, await sharp({ create: { width: 10, height: 10, channels: 3, background: "#fff" } }).png().toBuffer())
+    state.pushes = []
+    const myLine = lineId()
+    const me = await createLineUser(myLine, "本人"), other = await createLineUser(lineId(), "他人")
+    const { tableId } = await seedTable(me.id)
+    const saved = await saveLineImage(me.id, tableId, await sharp({ create: { width: 10, height: 10, channels: 3, background: "#fff" } }).png().toBuffer())
     if (!saved.ok) throw new Error("save failed")
     const mine = await connect(me.id)
     const list = await mine.callTool({ name: "list_line_images", arguments: {} })
@@ -346,7 +354,10 @@ describe("MCP tools for LINE photos", () => {
     const theirs = await connect(other.id)
     expect((await theirs.callTool({ name: "get_line_image", arguments: { imageId: saved.id } })).isError).toBe(true)
     expect((await theirs.callTool({ name: "finish_line_image", arguments: { imageId: saved.id } })).structuredContent).toMatchObject({ deleted: false })
-    expect((await mine.callTool({ name: "finish_line_image", arguments: { imageId: saved.id } })).structuredContent).toMatchObject({ deleted: true })
+    expect((await mine.callTool({ name: "finish_line_image", arguments: { imageId: saved.id } })).structuredContent).toMatchObject({ deleted: true, notifiedOnLine: true })
+    expect(state.pushes).toHaveLength(1)
+    expect(state.pushes[0].to).toBe(myLine)
+    expect(JSON.stringify(state.pushes[0].messages)).toContain("写真から登録しました")
     vi.stubEnv("LINE_IMAGES_ENABLED", "")
     expect((await (await connect(me.id)).listTools()).tools.map(t => t.name)).not.toContain("get_line_image")
   })

@@ -26,7 +26,7 @@ const W = 2500, H = 843, cw = W / 3, ch = H / 2
 const postback = (a, label) => ({ type: "postback", label, data: `a=${a}`, displayText: label })
 const actions = [
   { type: "uri", label: "注文する", uri: `https://liff.line.me/${liffId}?to=${encodeURIComponent("@order")}` },
-  postback("orders", "今の注文"),
+  postback("orders", "注文履歴"),
   postback("settle", "精算"),
   postback("invite", "招待する"),
   postback("switch", "会計の切り替え"),

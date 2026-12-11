@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 root = Path(__file__).resolve().parents[1]
 W, H = 2500, 843
 COLS, ROWS = 3, 2
-LABELS = ["注文する", "今の注文", "精算", "招待する", "会計の切り替え", "その他"]
+LABELS = ["注文する", "注文履歴", "精算", "招待する", "会計の切り替え", "その他"]
 BG, LINE, INK, PRIMARY, ON_PRIMARY = "#FAFAF7", "#E7E5DF", "#1A1A1A", "#B74630", "#FFFFFF"
 
 font = ImageFont.truetype(sys.argv[1], 92)

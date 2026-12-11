@@ -104,7 +104,7 @@ export type SettlementView = {
 export function settlementCard(tableId: string, name: string, view: SettlementView, links: BillLinks): LineMessage {
   const header = [text(name, { weight: "bold", size: "lg" }), sub("精算")]
   if (view.status === "none") {
-    return bubble(`${name}の精算`, header, [text("まだ精算していません。幹事が精算すると、だれがだれにいくら送るかがここに出ます。")], [button(uri("精算する", links.settleWeb), true), button(postback("今の注文", { a: "orders", t: tableId }))])
+    return bubble(`${name}の精算`, header, [text("まだ精算していません。幹事が精算すると、だれがだれにいくら送るかがここに出ます。")], [button(uri("精算する", links.settleWeb), true), button(postback("注文履歴", { a: "orders", t: tableId }))])
   }
   const body: Node[] = []
   if (view.status === "stale") body.push(text("精算のあとに注文か参加者が変わりました。幹事が精算をやり直してください。", { color: C.primary }))
@@ -119,7 +119,7 @@ export function settlementCard(tableId: string, name: string, view: SettlementVi
       : state)
   }
   if (view.payeeNote) body.push(sep(), sub("受け取り先", { margin: "md" }), text(view.payeeNote))
-  return bubble(`${name}の精算`, header, body, [button(postback("今の注文", { a: "orders", t: tableId })), button(uri("精算の画面を開く", links.settleWeb))])
+  return bubble(`${name}の精算`, header, body, [button(postback("注文履歴", { a: "orders", t: tableId })), button(uri("精算の画面を開く", links.settleWeb))])
 }
 
 export type BillChoice = { id: string; name: string; eventDate: string; total: number; current: boolean }

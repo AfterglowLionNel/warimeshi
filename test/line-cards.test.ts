@@ -32,7 +32,7 @@ function samples() {
       transfers: [{ paymentId: P, from: "佐藤", to: "田中", amount: 3100, isPaid: true, canToggle: true }, { paymentId: P, from: "鈴木", to: "田中", amount: 3100, isPaid: false, canToggle: true }, { paymentId: P, from: "高橋", to: "田中", amount: 3100, isPaid: false, canToggle: false }],
     }, links),
     settlementNone: settlementCard(T, "金曜の飲み会", { status: "none", payers: [], transfers: [], payeeNote: null, totalAmount: 0 }, links),
-    bills: billListCard([{ id: T, name: "金曜の飲み会", eventDate: "2026-12-11", total: 12400, current: true }, { id: P, name: "二次会", eventDate: "2026-12-11", total: 6800, current: false }], links.web),
+    bills: billListCard([{ id: T, name: "金曜の飲み会", eventDate: "2026-12-11", total: 12400, current: true }, { id: P, name: "二次会", eventDate: "2026-12-11", total: 6800, current: false }], { create: links.web, edit: links.web }, { id: T, name: "金曜の飲み会", isOwner: true }),
     noBill: noBillCard(links.web),
     welcome: welcomeCard(),
     link: linkCard("https://warimeshi.com/line/link?t=x"),

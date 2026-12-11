@@ -15,6 +15,8 @@ export const lineActionSchema = z.discriminatedUnion("a", [
   z.object({ a: z.literal("settle"), t: uuid.optional() }),
   z.object({ a: z.literal("select"), t: uuid }),
   z.object({ a: z.literal("paid"), t: uuid, p: uuid, v: z.enum(["0", "1"]) }),
+  z.object({ a: z.literal("delete"), t: uuid }),
+  z.object({ a: z.literal("deleteok"), t: uuid }),
   // グループ
   z.object({ a: z.literal("gbind"), t: uuid }),
   z.object({ a: z.literal("gjoin") }),

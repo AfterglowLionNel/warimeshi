@@ -17,8 +17,8 @@ export const dynamic = "force-dynamic"
 const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE" }
 
 const RESULTS: Record<string, { title: string; body: string }> = {
-  linked: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「テーブルの切り替え」からテーブルを選んでください。" },
-  merged: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「テーブルの切り替え」からテーブルを選んでください。以前 LINE でログインしたときに作ったテーブルも、このアカウントに移りました。" },
+  linked: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「テーブル変更」からテーブルを選んでください。" },
+  merged: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「テーブル変更」からテーブルを選んでください。以前 LINE でログインしたときに作ったテーブルも、このアカウントに移りました。" },
   merged_recalc: { title: "LINE にも表示しました", body: "テーブルも移りました。両方のアカウントが参加していたテーブルは、精算をやり直す必要があります。幹事が精算の画面からもう一度確定してください。" },
   settled_conflict: { title: "LINE に表示できませんでした", body: "同じテーブルに両方のアカウントで参加していて、支払い済みかアーカイブの記録があります。データは変えていません。" },
   expired: { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「テーブルを表示」を押してください。" },

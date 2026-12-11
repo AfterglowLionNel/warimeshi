@@ -124,15 +124,32 @@ export function settlementCard(tableId: string, name: string, view: SettlementVi
 
 export type BillChoice = { id: string; name: string; eventDate: string; total: number; current: boolean }
 
-export function billListCard(bills: BillChoice[], createUrl: string): LineMessage {
+export type TableMenuLinks = { create: string; edit: string | null }
+
+/** 下部メニューの「テーブル変更」。テーブルを選び直すほか、新規作成・編集・削除ができる。 */
+export function billListCard(bills: BillChoice[], links: TableMenuLinks, current: { id: string; name: string; isOwner: boolean } | null): LineMessage {
   const body: Node[] = bills.length === 0
     ? [text("参加しているテーブルはまだありません。テーブルを作るか、招待リンクから参加してください。")]
     : bills.slice(0, 10).map((b, i) => ({
-      ...row(vbox([text(b.name, { weight: b.current ? "bold" : "regular" }), sub(`${dateLabel(b.eventDate)}${SP}${yen(b.total)}${b.current ? `${SP}選択中` : ""}`)], { spacing: "none" }), text("選ぶ", { color: C.primary, size: "sm" })),
+      ...row(vbox([text(b.name, { weight: b.current ? "bold" : "regular" }), sub(`${dateLabel(b.eventDate)}${SP}${yen(b.total)}${b.current ? `${SP}選択中` : ""}`)], { spacing: "none" }), text(b.current ? "" : "選ぶ", { color: C.primary, size: "sm" })),
       ...(i ? { margin: "lg" } : {}),
-      action: postback(b.name, { a: "select", t: b.id }, `${clip(b.name, 30)}を選ぶ`),
+      ...(b.current ? {} : { action: postback(b.name, { a: "select", t: b.id }, `${clip(b.name, 30)}を選ぶ`) }),
     }))
-  return bubble("テーブルを選ぶ", [text("テーブルを選ぶ", { weight: "bold", size: "lg" }), sub("新しい順に10件まで。サイトで作ったテーブルが出ないときは、「テーブルを表示」を押してください。")], body, [button(uri("テーブルを作成", createUrl)), button(postback("テーブルを表示", { a: "link" }, "テーブルを表示"))])
+  body.push(sub("サイトで作ったテーブルが出ないときは、「テーブルを表示」を押してください。", { margin: "lg" }))
+  const footer = [
+    button(uri("新規作成", links.create), true),
+    ...(current && links.edit ? [button(uri("編集", links.edit))] : []),
+    ...(current?.isOwner ? [button(postback("削除", { a: "delete", t: current.id }, "削除"))] : []),
+    button(postback("テーブルを表示", { a: "link" }, "テーブルを表示")),
+  ]
+  return bubble("テーブル変更", [text("テーブル変更", { weight: "bold", size: "lg" }), sub(current ? `選択中: ${current.name}` : "見るテーブルを選んでください。")], body, footer)
+}
+
+/** 削除の前の確認。元に戻せないことと、消えるものを書く。 */
+export function deleteConfirmCard(tableId: string, name: string, eventDate: string, orderCount: number): LineMessage {
+  return bubble(`「${name}」を削除しますか？`, [text(`「${clip(name, 40)}」を削除しますか？`, { weight: "bold", size: "lg" })], [
+    text(`${dateLabel(eventDate)}のテーブルです。注文（${orderCount}件）と精算の記録も一緒に消え、元に戻せません。参加者全員の画面から消えます。`),
+  ], [button(postback("キャンセル", { a: "switch" }, "キャンセル")), button(postback("削除する", { a: "deleteok", t: tableId }, "削除する"))])
 }
 
 export function noBillCard(createUrl: string): LineMessage {
@@ -148,7 +165,7 @@ export function welcomeCard(): LineMessage {
 
 /** 友だち追加したときの紹介。 */
 export function introMessage(): LineMessage {
-  return plain("友だち追加ありがとうございます。warimeshi は、飲み会の注文と割り勘を記録するサービスです。\n\n下のメニューから使えます。\n・注文する: メニューから選ぶか、品名・金額・数量を入れて注文を登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人をテーブルに招待\n・テーブルの切り替え: 見るテーブルを選ぶ\n\nメニューやレシートの写真をこのトークに送ると預かり、ChatGPT や Claude で登録できます。グループに招待して「わりめし」と送ると、みんなで注文を確認できます。")
+  return plain("友だち追加ありがとうございます。warimeshi は、飲み会の注文と割り勘を記録するサービスです。\n\n下のメニューから使えます。\n・注文する: メニューから選ぶか、品名・金額・数量を入れて注文を登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人をテーブルに招待\n・テーブル変更: 見るテーブルを選ぶ、新規作成、編集、削除\n\nメニューやレシートの写真をこのトークに送ると預かり、ChatGPT や Claude で登録できます。グループに招待して「わりめし」と送ると、みんなで注文を確認できます。")
 }
 
 export function linkCard(url: string, alreadyLinked = false): LineMessage {

@@ -1,10 +1,10 @@
 import "server-only"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { oauthGrants, tableMembers, tables } from "@/lib/db/schema"
+import { oauthGrants, orders, tableMembers, tables } from "@/lib/db/schema"
 import { siteOrigin } from "@/lib/oauth/config"
 import { rateLimit } from "@/lib/security/rate-limit"
-import { getTable, listTables } from "@/lib/services/tables"
+import { deleteTable, getTable, listTables } from "@/lib/services/tables"
 import { getRecordForLinkedTable, getRecordForMember } from "@/lib/services/record"
 import { getSettlement, setPaymentPaid } from "@/lib/services/settlement"
 import { joinOrAddMember } from "@/lib/services/members"
@@ -14,7 +14,7 @@ import { getMessageContent, getProfile, replyMessages, showLoading, type LineMes
 import { lineAllowed, liffUrl } from "./config"
 import { createLineUser, findUserByLine, issueLinkToken, type LineMember } from "./identity"
 import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
-import { billListCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
+import { billListCard, deleteConfirmCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
 import { consumeUploadWindow, currentTableId, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
@@ -144,6 +144,19 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
       if (!r.ok) return [plain(typeof r.data.error === "string" ? r.data.error : "支払いの状態を変えられませんでした。"), await settlementMessage(userId, action.t, false)]
       return [await settlementMessage(userId, action.t, false)]
     }
+    case "delete": {
+      const row = await tableRow(action.t)
+      if (!row || row.ownerUserId !== userId) return [plain("テーブルを削除できるのは幹事だけです。")]
+      const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(orders).where(and(eq(orders.tableId, row.id), isNull(orders.deletedAt)))
+      return [deleteConfirmCard(row.id, row.name, row.eventDate.toISOString().slice(0, 10), Number(count))]
+    }
+    case "deleteok": {
+      const row = await tableRow(action.t)
+      const r = await read(await deleteTable(userId, action.t))
+      await lineAudit(userId, "delete", r.ok ? "ok" : String(r.status), action.t)
+      if (!r.ok) return [plain(typeof r.data.error === "string" ? r.data.error : "テーブルを削除できませんでした。")]
+      return [plain(`「${row?.name ?? "テーブル"}」を削除しました。`), await billList(userId)]
+    }
     case "invite": {
       const tableId = await currentTableId(userId)
       if (!tableId) return [noBillCard(sitePath("/group/create"))]
@@ -182,7 +195,12 @@ async function billList(userId: string) {
   const r = await read(await listTables(userId))
   const current = await currentTableId(userId)
   const rows = ((r.data.tables as Record<string, unknown>[]) ?? []).filter(t => !t.is_archived)
-  return billListCard(rows.map(t => ({ id: String(t.id), name: String(t.name), eventDate: String(t.event_date), total: Number(t.total_amount), current: t.id === current })), sitePath("/group/create"))
+  const cur = rows.find(t => t.id === current)
+  return billListCard(
+    rows.map(t => ({ id: String(t.id), name: String(t.name), eventDate: String(t.event_date), total: Number(t.total_amount), current: t.id === current })),
+    { create: sitePath("/group/create"), edit: cur ? sitePath(`/group/table/${String(cur.invite_token)}`) : null },
+    cur ? { id: String(cur.id), name: String(cur.name), isOwner: !!cur.is_owner } : null,
+  )
 }
 
 /** 精算の状態。グループでは、会計をつないだ幹事から見た内容を出し、ボタンを押した人の権限は押したときに確かめる。 */

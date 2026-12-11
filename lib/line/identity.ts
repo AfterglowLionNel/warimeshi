@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { accounts, users } from "@/lib/db/schema"
+import { MergeConflictError, announceMerged, mergeUserInto } from "@/lib/services/account-merge"
 
 // LINE の利用者 ID と warimeshi の会員を結び付ける。LINE ログインと同じ accounts（provider = 'line'）の行を使うので、
 // LINE で作った会員は、あとから Web に LINE でログインしても同じアカウントになる。
@@ -85,4 +86,27 @@ export async function linkLineToUser(userId: string, lineUserId: string): Promis
     await tx.insert(accounts).values({ userId, type: "oauth", provider: PROVIDER, providerAccountId: lineUserId })
     return { ok: true, already: false } as const
   })
+}
+
+export type MergeResult = { ok: true; tableIds: string[]; recalculationRequired: string[] } | { ok: false; reason: "not_linked_elsewhere" | "has_other_line" | "guest" | "settled_conflict" }
+
+/** LINE が別の会員（from）につながっているとき、from をログイン中の会員にまとめる。LINE も一緒に移る。 */
+export async function mergeLineAccountInto(userId: string, lineUserId: string): Promise<MergeResult> {
+  try {
+    const result = await db.transaction(async tx => {
+      const [user] = await tx.select({ isGuestUser: users.isGuestUser }).from(users).where(eq(users.id, userId)).for("update")
+      if (!user || user.isGuestUser) return { ok: false, reason: "guest" } as const
+      const [owner] = await tx.select({ userId: accounts.userId }).from(accounts).where(and(eq(accounts.provider, PROVIDER), eq(accounts.providerAccountId, lineUserId)))
+      if (!owner || owner.userId === userId) return { ok: false, reason: "not_linked_elsewhere" } as const
+      const [other] = await tx.select({ id: accounts.providerAccountId }).from(accounts).where(and(eq(accounts.provider, PROVIDER), eq(accounts.userId, userId)))
+      if (other) return { ok: false, reason: "has_other_line" } as const
+      const merged = await mergeUserInto(tx, owner.userId, userId)
+      return { ok: true, ...merged } as const
+    })
+    if (result.ok) announceMerged(result.tableIds)
+    return result
+  } catch (error) {
+    if (error instanceof MergeConflictError && error.reason === "settled_conflict") return { ok: false, reason: "settled_conflict" }
+    throw error
+  }
 }

@@ -24,7 +24,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 
 import { verifyLineSignature } from "@/lib/line/signature"
 import { decodeAction, encodeAction } from "@/lib/line/actions"
-import { checkLinkToken, createLineUser, findUserByLine, issueLinkToken, linkLineToUser } from "@/lib/line/identity"
+import { checkLinkToken, createLineUser, findUserByLine, issueLinkToken, linkLineToUser, mergeLineAccountInto } from "@/lib/line/identity"
 import { handleLineEvent, _test, type LineEvent } from "@/lib/line/handlers"
 import { getLineImage, saveLineImage } from "@/lib/line/images"
 import { POST as webhook } from "@/app/api/line/webhook/route"
@@ -240,6 +240,58 @@ describe("group chat", () => {
     const images = await database.select().from(schema.lineImages).where(eq(schema.lineImages.userId, owner.id))
     expect(images).toHaveLength(1)
     expect(images[0].tableId).toBe(tableId)
+  })
+})
+
+describe("merging the LINE account into the web account", () => {
+  it("moves bills, orders and the LINE login to the web account and removes the LINE-only account", async () => {
+    const lid = lineId()
+    const lineUser = await createLineUser(lid, "LINEの私")
+    const web = randomUUID()
+    await database.insert(schema.users).values({ id: web, nickname: "Googleの私" })
+    await database.insert(schema.accounts).values({ userId: web, type: "oauth", provider: "google", providerAccountId: randomUUID() })
+    const own = await seedTable(lineUser.id)
+    const shared = await seedTable(web)
+    const lineMember = randomUUID()
+    await database.insert(schema.tableMembers).values({ id: lineMember, tableId: shared.tableId, userId: lineUser.id, displayName: "LINEの私" })
+    await database.insert(schema.orders).values({ tableId: shared.tableId, memberId: lineMember, createdByUserId: lineUser.id, itemName: "ハイボール", unitPrice: 500, quantity: 1, lineTotal: 500 })
+
+    expect(await linkLineToUser(web, lid)).toEqual({ ok: false, reason: "other_account" })
+    const result = await mergeLineAccountInto(web, lid)
+    expect(result).toMatchObject({ ok: true, recalculationRequired: [shared.tableId] })
+    expect((await findUserByLine(lid))?.id).toBe(web)
+    expect(await database.select().from(schema.users).where(eq(schema.users.id, lineUser.id))).toHaveLength(0)
+    const [table] = await database.select().from(schema.tables).where(eq(schema.tables.id, own.tableId))
+    expect(table.ownerUserId).toBe(web)
+    const sharedMembers = await database.select().from(schema.tableMembers).where(eq(schema.tableMembers.tableId, shared.tableId))
+    expect(sharedMembers.filter(m => m.userId === web)).toHaveLength(1)
+    const sharedOrders = await database.select().from(schema.orders).where(eq(schema.orders.tableId, shared.tableId))
+    expect(sharedOrders.reduce((sum, o) => sum + o.lineTotal, 0)).toBe(1650 + 500)
+    expect(new Set(sharedOrders.map(o => o.memberId)).size).toBe(1)
+  })
+
+  it("changes nothing when both accounts are in a bill with a paid payment", async () => {
+    const lid = lineId()
+    const lineUser = await createLineUser(lid, "LINEの私")
+    const web = randomUUID()
+    await database.insert(schema.users).values({ id: web, nickname: "Googleの私" })
+    const shared = await seedTable(web)
+    const lineMember = randomUUID()
+    await database.insert(schema.tableMembers).values({ id: lineMember, tableId: shared.tableId, userId: lineUser.id, displayName: "LINEの私" })
+    await database.insert(schema.payments).values({ tableId: shared.tableId, fromMemberId: lineMember, toMemberId: shared.memberId, amount: 1000, isPaid: true, splitMode: "equal" })
+    expect(await mergeLineAccountInto(web, lid)).toEqual({ ok: false, reason: "settled_conflict" })
+    expect((await findUserByLine(lid))?.id).toBe(lineUser.id)
+    expect(await database.select().from(schema.tableMembers).where(eq(schema.tableMembers.id, lineMember))).toHaveLength(1)
+  })
+
+  it("introduces the service when a linked user adds the account as a friend", async () => {
+    const lid = lineId()
+    await createLineUser(lid, "既存")
+    await handleLineEvent(userEvent(lid, { type: "follow" }))
+    expect(lastReply()).toContain("友だち追加ありがとうございます")
+    expect(lastReply()).toContain("会計を選んでください")
+    await handleLineEvent(userEvent(lid, postback({ a: "link" })))
+    expect(lastReply()).toContain("/line/link?t=")
   })
 })
 

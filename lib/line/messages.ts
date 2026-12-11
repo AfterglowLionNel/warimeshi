@@ -146,8 +146,14 @@ export function welcomeCard(): LineMessage {
   ], [button(postback("はじめて使う", { a: "start" }, "はじめて使う"), true), button(postback("サイトのアカウントとつなぐ", { a: "link" }, "サイトのアカウントとつなぐ"))])
 }
 
-export function linkCard(url: string): LineMessage {
+/** 友だち追加したときの紹介。 */
+export function introMessage(): LineMessage {
+  return plain("友だち追加ありがとうございます。warimeshi は、飲み会の注文と割り勘を記録するサービスです。\n\n下のメニューから使えます。\n・注文する: メニューから選ぶか、品名・金額・数量を入れて注文を登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人を会計に招待\n・会計の切り替え: 見る会計を選ぶ\n\nメニューやレシートの写真をこのトークに送ると預かり、ChatGPT や Claude で登録できます。グループに招待して「わりめし」と送ると、みんなで注文を確認できます。")
+}
+
+export function linkCard(url: string, alreadyLinked = false): LineMessage {
   return bubble("サイトのアカウントとつなぐ", [text("サイトのアカウントとつなぐ", { weight: "bold", size: "lg" })], [
+    ...(alreadyLinked ? [sub("この LINE は、以前 LINE でログインしたときのアカウントにつながっています。Google など別の方法で使っているアカウントがあれば、まとめられます。", { margin: "none" })] : []),
     text("下のボタンからサイトを開き、いつもの方法でログインして「つなぐ」を押してください。"),
     sub("このボタンは10分間だけ使えます。", { margin: "md" }),
   ], [button(uri("サイトを開く", url), true)])
@@ -157,6 +163,7 @@ export function moreCard(links: { create: string; web: string | null; settings: 
   return bubble("その他", [text("その他", { weight: "bold", size: "lg" })], [sub("写真から注文を入れるときは、ChatGPT か Claude に warimeshi をつなぎ、このトークに写真を送ってください。")], [
     button(uri("会計を作る", links.create)),
     ...(links.web ? [button(uri("サイトで開く", links.web))] : []),
+    button(postback("別のアカウントとまとめる", { a: "link" }, "別のアカウントとまとめる")),
     button(uri("AI アプリとつなぐ", links.settings)),
     button(uri("使い方", links.help)),
   ])

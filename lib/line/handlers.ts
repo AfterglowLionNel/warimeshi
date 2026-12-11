@@ -14,7 +14,7 @@ import { getMessageContent, getProfile, replyMessages, showLoading, type LineMes
 import { lineAllowed, liffUrl } from "./config"
 import { createLineUser, findUserByLine, issueLinkToken, type LineMember } from "./identity"
 import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
-import { billListCard, groupBindCard, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
+import { billListCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
 import { consumeUploadWindow, currentTableId, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
@@ -105,7 +105,7 @@ async function handleUserEvent(event: LineEvent, lineUserId: string, reply: Repl
     return reply([welcomeCard()])
   }
 
-  if (event.type === "follow") return reply([await homeMessage(member.id)])
+  if (event.type === "follow") return reply([introMessage(), await homeMessage(member.id)])
   if (event.type === "message" && event.message?.type === "image") return reply(await receiveImage(member, event.message.id, await currentTableId(member.id)))
   if (event.type === "message") {
     await showLoading(lineUserId)
@@ -113,15 +113,15 @@ async function handleUserEvent(event: LineEvent, lineUserId: string, reply: Repl
   }
   if (event.type !== "postback") return
   if (!action) return reply([await homeMessage(member.id)])
-  await reply(await userAction(member, action))
+  await reply(await userAction({ ...member, lineUserId }, action))
 }
 
-async function userAction(member: LineMember, action: LineAction): Promise<LineMessage[]> {
+async function userAction(member: LineMember & { lineUserId: string }, action: LineAction): Promise<LineMessage[]> {
   const userId = member.id
   switch (action.a) {
     case "home": return [await homeMessage(userId)]
     case "start": return [plain("この LINE はすでにアカウントとつながっています。"), await homeMessage(userId)]
-    case "link": return [plain("この LINE はすでに warimeshi のアカウントとつながっています。")]
+    case "link": return [linkCard(`${siteOrigin()}/line/link?t=${encodeURIComponent(issueLinkToken(member.lineUserId))}`, true)]
     case "switch": return [await billList(userId)]
     case "select": {
       const t = await read(await getTable(userId, action.t))

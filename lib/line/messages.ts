@@ -176,11 +176,8 @@ export function linkCard(url: string, alreadyLinked = false): LineMessage {
   ], [button(uri("サイトを開く", url), true)])
 }
 
-export function moreCard(links: { create: string; web: string | null; settings: string; help: string }): LineMessage {
+export function moreCard(links: { settings: string; help: string }): LineMessage {
   return bubble("その他", [text("その他", { weight: "bold", size: "lg" })], [sub("写真から注文を入れるには、ChatGPT か Claude で warimeshi を使えるようにしてから、このトークに写真を送ってください。")], [
-    button(uri("テーブルを作成", links.create)),
-    ...(links.web ? [button(uri("サイトで開く", links.web))] : []),
-    button(postback("テーブルを表示", { a: "link" }, "テーブルを表示")),
     button(uri("ChatGPT・Claude で使う", links.settings)),
     button(uri("使い方", links.help)),
   ])

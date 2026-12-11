@@ -150,7 +150,8 @@ describe("one-to-one chat", () => {
     const foreign = await seedTable(outsider.id)
 
     await handleLineEvent(userEvent(lid, { message: { id: "m1", type: "text", text: "こんにちは" } }))
-    expect(lastReply()).toContain("テーブルを選んでください")
+    // 選んでいなければ、いちばん新しいテーブルを自動で選ぶ。
+    expect(lastReply()).toContain("生ビール ×3")
     await handleLineEvent(userEvent(lid, postback({ a: "switch" })))
     expect(lastReply()).toContain("金曜の飲み会")
     await handleLineEvent(userEvent(lid, postback({ a: "select", t: foreign.tableId })))

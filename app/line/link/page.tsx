@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth"
 import { resolveDbUserId } from "@/lib/auth/permissions"
 import { db } from "@/lib/db"
 import { accounts, users } from "@/lib/db/schema"
-import { lineEnabled } from "@/lib/line/config"
+import { lineChatUrl, lineEnabled } from "@/lib/line/config"
 import { checkLinkToken, findUserByLine } from "@/lib/line/identity"
 import { mergeSummary, type MergeSummary } from "@/lib/services/account-merge"
 import { Button } from "@/components/ui/button"
@@ -59,10 +59,17 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
       <div className="flex-1 container mx-auto px-4 py-6">
         <Card className="max-w-md mx-auto">
           {message ? (
-            <CardHeader>
-              <CardTitle>{message.title}</CardTitle>
-              <CardDescription>{message.body}</CardDescription>
-            </CardHeader>
+            <>
+              <CardHeader>
+                <CardTitle>{message.title}</CardTitle>
+                <CardDescription>{message.body}</CardDescription>
+              </CardHeader>
+              {lineChatUrl() && (
+                <CardContent>
+                  <Button asChild className="min-h-12 w-full"><a href={lineChatUrl()!}>LINE に戻る</a></Button>
+                </CardContent>
+              )}
+            </>
           ) : merge ? (
             <>
               <CardHeader>

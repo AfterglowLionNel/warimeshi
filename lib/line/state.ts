@@ -1,5 +1,5 @@
 import "server-only"
-import { and, eq, lt, or } from "drizzle-orm"
+import { and, desc, eq, lt, or } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { lineEvents, lineGroups, lineUserState, tableMembers, tables } from "@/lib/db/schema"
 
@@ -58,4 +58,17 @@ export async function linkGroup(groupId: string, tableId: string, userId: string
 
 export async function unlinkGroup(groupId: string) {
   await db.delete(lineGroups).where(eq(lineGroups.groupId, groupId))
+}
+
+/** 選んでいるテーブル。まだ選んでいなければ、参加しているいちばん新しいテーブルを選ぶ（毎回選ばせない）。 */
+export async function ensureCurrentTable(userId: string) {
+  const current = await currentTableId(userId)
+  if (current) return current
+  const [latest] = await db.select({ id: tables.id }).from(tables)
+    .innerJoin(tableMembers, and(eq(tableMembers.tableId, tables.id), eq(tableMembers.userId, userId)))
+    .where(or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId)))
+    .orderBy(desc(tables.eventDate), desc(tables.createdAt)).limit(1)
+  if (!latest) return null
+  await setCurrentTable(userId, latest.id)
+  return latest.id
 }

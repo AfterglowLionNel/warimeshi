@@ -15,7 +15,7 @@ import { lineAllowed, liffUrl } from "./config"
 import { createLineUser, findUserByLine, issueLinkToken, type LineMember } from "./identity"
 import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
 import { billListCard, deleteConfirmCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
-import { consumeUploadWindow, currentTableId, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
+import { consumeUploadWindow, currentTableId, ensureCurrentTable, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
 // 会計の読み書きは Web・AI アプリと同じ lib/services を通し、権限は利用者ごとに確かめる。
@@ -131,11 +131,11 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
       return [await ordersMessage(userId, action.t)]
     }
     case "orders": {
-      const tableId = action.t ?? await currentTableId(userId)
+      const tableId = action.t ?? await ensureCurrentTable(userId)
       return [tableId ? await ordersMessage(userId, tableId) : noBillCard(sitePath("/group/create"))]
     }
     case "settle": {
-      const tableId = action.t ?? await currentTableId(userId)
+      const tableId = action.t ?? await ensureCurrentTable(userId)
       return [tableId ? await settlementMessage(userId, tableId, false) : noBillCard(sitePath("/group/create"))]
     }
     case "paid": {
@@ -158,7 +158,7 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
       return [plain(`「${row?.name ?? "テーブル"}」を削除しました。`), await billList(userId)]
     }
     case "invite": {
-      const tableId = await currentTableId(userId)
+      const tableId = await ensureCurrentTable(userId)
       if (!tableId) return [noBillCard(sitePath("/group/create"))]
       const t = await read(await getTable(userId, tableId))
       if (!t.ok) return [plain("テーブルを開けませんでした。")]
@@ -166,17 +166,13 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
       await lineAudit(userId, "invite", "ok", tableId)
       return inviteMessages(String(t.data.name), `${siteOrigin()}/group/join/${String(t.data.invite_token)}`, !!t.data.has_invite_password, liffUrl(`/liff/invite?t=${tableId}`))
     }
-    case "more": {
-      const tableId = await currentTableId(userId)
-      const row = tableId ? await tableRow(tableId) : null
-      return [moreCard({ create: sitePath("/group/create"), web: row ? sitePath(`/group/table/${row.inviteToken}`) : null, settings: `${siteOrigin()}/settings`, help: `${siteOrigin()}/` })]
-    }
+    case "more": return [moreCard({ settings: `${siteOrigin()}/settings`, help: `${siteOrigin()}/` })]
     default: return [await homeMessage(userId)]
   }
 }
 
 async function homeMessage(userId: string) {
-  const tableId = await currentTableId(userId)
+  const tableId = await ensureCurrentTable(userId)
   return tableId ? ordersMessage(userId, tableId) : noBillCard(sitePath("/group/create"))
 }
 
@@ -193,7 +189,7 @@ async function ordersMessage(userId: string, tableId: string) {
 
 async function billList(userId: string) {
   const r = await read(await listTables(userId))
-  const current = await currentTableId(userId)
+  const current = await ensureCurrentTable(userId)
   const rows = ((r.data.tables as Record<string, unknown>[]) ?? []).filter(t => !t.is_archived)
   const cur = rows.find(t => t.id === current)
   return billListCard(

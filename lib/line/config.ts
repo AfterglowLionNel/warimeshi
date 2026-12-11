@@ -41,3 +41,9 @@ export function liffUrl(to: string) {
 export function safeLiffPath(value: string) {
   return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") && value.length <= 300
 }
+
+/** 公式アカウントのトークを開く URL（ベーシック ID は LINE_BASIC_ID、例: @724rxwqu）。 */
+export function lineChatUrl() {
+  const id = process.env.LINE_BASIC_ID || ""
+  return /^@[0-9a-z._-]{3,30}$/i.test(id) ? `https://line.me/R/oaMessage/${encodeURIComponent(id)}/` : null
+}

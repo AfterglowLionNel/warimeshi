@@ -21,6 +21,7 @@ import { siteOrigin, type Scope } from "@/lib/oauth/config"
 import type { Actor } from "@/lib/oauth/server"
 import { checkConfirmCode, checkPadToken, issueConfirmCode, issuePadToken, requestIdFromNonce } from "./confirm"
 import { ORDER_PAD_HTML } from "./widget/order-pad.generated"
+import { TEST_MENU_PNG_BASE64 } from "./test-image.generated"
 import { audit } from "./audit"
 
 // warimeshi の MCP ツール。金額はすべて既存の計算関数（calculateBill・splitBill・orderTotal・calculateTaxi）で出す。
@@ -40,7 +41,13 @@ export const SERVER_INSTRUCTIONS = [
   "注文や精算を一覧や表で見たい、書き出したい（出力・エクスポート）と言われたら export_bill を使い、返ってきた text を書き換えずに示してください。text 形式はコードブロックに入れ、markdown 形式はそのまま Markdown として出します。",
 ].join("\n")
 
-type ToolResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean; _meta?: Record<string, unknown> }
+type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
+type ToolResult = { content: ToolContent[]; structuredContent?: Record<string, unknown>; isError?: boolean; _meta?: Record<string, unknown> }
+
+// AI アプリが画像を読めるかを確かめる道具。MCP_IMAGE_TEST_USER_IDS に入れた利用者にだけ出す。
+function imageTestAllowed(userId: string) {
+  return (process.env.MCP_IMAGE_TEST_USER_IDS || "").split(",").map(s => s.trim()).filter(Boolean).includes(userId)
+}
 
 // AI アプリの中に出す注文の画面（MCP Apps）。HTML は scripts/build-widget.mjs が1つの文字列にまとめる。
 const ORDER_PAD_URI = "ui://warimeshi/order-pad.html"
@@ -400,6 +407,18 @@ export function createWarimeshiServer(actor: Actor) {
       // 本文は書き出した文章だけにする。AI がそのまま示せるように、説明の行や JSON は混ぜない。
       return { content: [{ type: "text", text }], structuredContent: { billId: args.billId, format: args.format, text } }
     }))
+
+    if (imageTestAllowed(actor.userId)) server.registerTool("get_test_image", {
+      title: "テスト画像",
+      description: "Return one test picture of a paper menu, to check whether this app can read images returned by tools. When the user asks what the test image says, call this and read the picture itself: list every item name and price exactly as printed. The text part of the result does not contain the items, so do not guess them.",
+      inputSchema: z.object({}),
+      annotations: { ...RO, title: "テスト画像" },
+    }, async () => run("get_test_image", null, async () => ({
+      content: [
+        { type: "text", text: "テスト用の画像です。画像に書かれている品名と金額を、そのまま読み取って答えてください。" },
+        { type: "image", data: TEST_MENU_PNG_BASE64, mimeType: "image/png" },
+      ],
+    })))
 
     server.registerTool("preview_settlement", {
       title: "精算のプレビュー",
@@ -1044,4 +1063,4 @@ export function createWarimeshiServer(actor: Actor) {
   return server
 }
 
-export const _test = { normalize, noUrl }
+export const _test = { normalize, noUrl, imageTestAllowed }

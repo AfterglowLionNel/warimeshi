@@ -18,9 +18,9 @@ const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE"
 
 const RESULTS: Record<string, { title: string; body: string }> = {
   linked: { title: "LINE とつなぎました", body: "LINE のトークに戻り、下のメニューから会計を選んでください。" },
-  merged: { title: "アカウントをまとめました", body: "LINE でつながっていたアカウントの会計も、このアカウントに移りました。LINE のトークに戻り、「会計の切り替え」から会計を選んでください。" },
-  merged_recalc: { title: "アカウントをまとめました", body: "会計も移りました。両方のアカウントが参加していた会計は、精算をやり直す必要があります。幹事が精算の画面からもう一度確定してください。" },
-  settled_conflict: { title: "まとめられませんでした", body: "両方のアカウントが同じ会計に参加していて、支払い済みかアーカイブの記録があります。データは変えていません。" },
+  merged: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「会計の切り替え」から会計を選んでください。以前 LINE でログインしたときに作った会計も、このアカウントに移りました。" },
+  merged_recalc: { title: "LINE にも表示しました", body: "会計も移りました。両方のアカウントが参加していた会計は、精算をやり直す必要があります。幹事が精算の画面からもう一度確定してください。" },
+  settled_conflict: { title: "LINE に表示できませんでした", body: "同じ会計に両方のアカウントで参加していて、支払い済みかアーカイブの記録があります。データは変えていません。" },
   expired: { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「サイトのアカウントとつなぐ」を押してください。" },
   other_account: { title: "つなげませんでした", body: "この LINE は、別の warimeshi のアカウントとすでにつながっています。" },
   has_other_line: { title: "つなげませんでした", body: "このアカウントには、別の LINE がすでにつながっています。" },
@@ -66,17 +66,17 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
           ) : merge ? (
             <>
               <CardHeader>
-                <CardTitle>アカウントをまとめますか</CardTitle>
-                <CardDescription>この LINE は、以前 LINE でログインしたときにできた別のアカウントにつながっています。まとめると、そのアカウントの会計（{merge.tableCount}件）と AI アプリの連携がこのアカウントに移り、LINE もこのアカウントにつながります。元には戻せません。</CardDescription>
+                <CardTitle>この会計を LINE にも表示しますか</CardTitle>
+                <CardDescription>今ログインしているアカウントの会計を、LINE のトークにも表示します。以前 LINE でログインしたときに作った会計（{merge.tableCount}件）も、このアカウントに移します。元には戻せません。</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 <dl className="space-y-1 text-sm text-muted-foreground">
-                  <div className="flex gap-2"><dt className="shrink-0">まとめる先:</dt><dd className="break-all">{user?.nickname || user?.name || user?.email || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}）</dd></div>
+                  <div className="flex gap-2"><dt className="shrink-0">ログイン中:</dt><dd className="break-all">{user?.nickname || user?.name || user?.email || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}）</dd></div>
                 </dl>
-                <p className="text-sm text-muted-foreground">両方のアカウントが同じ会計に参加していて、支払い済みの記録がある場合は、何も変えずに止めます。</p>
+                <p className="text-sm text-muted-foreground">同じ会計に両方のアカウントで参加していて、支払い済みの記録があるときは、何も変えずに止めます。</p>
                 <form action={mergeLineAccount}>
                   <input type="hidden" name="t" value={token} />
-                  <Button type="submit" className="min-h-12 w-full">まとめる</Button>
+                  <Button type="submit" className="min-h-12 w-full">LINE にも表示する</Button>
                 </form>
               </CardContent>
             </>

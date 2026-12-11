@@ -132,7 +132,7 @@ export function billListCard(bills: BillChoice[], createUrl: string): LineMessag
       ...(i ? { margin: "lg" } : {}),
       action: postback(b.name, { a: "select", t: b.id }, `${clip(b.name, 30)}を選ぶ`),
     }))
-  return bubble("会計を選ぶ", [text("会計を選ぶ", { weight: "bold", size: "lg" }), sub("新しい順に10件まで")], body, [button(uri("会計を作る", createUrl))])
+  return bubble("会計を選ぶ", [text("会計を選ぶ", { weight: "bold", size: "lg" }), sub("新しい順に10件まで。サイトで作った会計が出ないときは「会計を表示」を押してください。")], body, [button(uri("会計を作る", createUrl)), button(postback("会計を表示", { a: "link" }, "会計を表示"))])
 }
 
 export function noBillCard(createUrl: string): LineMessage {
@@ -153,7 +153,7 @@ export function introMessage(): LineMessage {
 
 export function linkCard(url: string, alreadyLinked = false): LineMessage {
   return bubble("サイトのアカウントとつなぐ", [text("サイトのアカウントとつなぐ", { weight: "bold", size: "lg" })], [
-    ...(alreadyLinked ? [sub("この LINE は、以前 LINE でログインしたときのアカウントにつながっています。Google など別の方法で使っているアカウントがあれば、まとめられます。", { margin: "none" })] : []),
+    ...(alreadyLinked ? [sub("サイトで作った会計がここに出ないときは、サイトにログインしてください。LINE でも同じ会計が出るようになります。", { margin: "none" })] : []),
     text("下のボタンからサイトを開き、いつもの方法でログインして「つなぐ」を押してください。"),
     sub("このボタンは10分間だけ使えます。", { margin: "md" }),
   ], [button(uri("サイトを開く", url), true)])
@@ -163,7 +163,7 @@ export function moreCard(links: { create: string; web: string | null; settings: 
   return bubble("その他", [text("その他", { weight: "bold", size: "lg" })], [sub("写真から注文を入れるときは、ChatGPT か Claude に warimeshi をつなぎ、このトークに写真を送ってください。")], [
     button(uri("会計を作る", links.create)),
     ...(links.web ? [button(uri("サイトで開く", links.web))] : []),
-    button(postback("別のアカウントとまとめる", { a: "link" }, "別のアカウントとまとめる")),
+    button(postback("会計を表示", { a: "link" }, "会計を表示")),
     button(uri("AI アプリとつなぐ", links.settings)),
     button(uri("使い方", links.help)),
   ])

@@ -23,6 +23,7 @@ import { checkConfirmCode, checkPadToken, issueConfirmCode, issuePadToken, reque
 import { ORDER_PAD_HTML } from "./widget/order-pad.generated"
 import { TEST_MENU_PNG_BASE64 } from "./test-image.generated"
 import { audit } from "./audit"
+import { deleteLineImage, getLineImage, listLineImages } from "@/lib/line/images"
 
 // warimeshi の MCP ツール。金額はすべて既存の計算関数（calculateBill・splitBill・orderTotal・calculateTaxi）で出す。
 // 書き込みは Web と同じサービス関数を通し、ロック・冪等・楽観ロック・権限を共有する。
@@ -39,6 +40,7 @@ export const SERVER_INSTRUCTIONS = [
   "会計の参加者なら、だれの注文でも追加・変更・削除できます。精算の確定、税とお通し、受け取り先、会計名と日付、参加の締め切り、アーカイブ、会計の削除、幹事の交代は幹事だけです。",
   "会計の削除と幹事の交代は元に戻せません。必ず preview_delete_bill / preview_transfer_ownership の結果を利用者に見せ、はっきりした了承を得てから確定してください。消したいだけで迷っているようなら、archive_bill（あとで戻せる）を先に勧めてください。",
   "注文や精算を一覧や表で見たい、書き出したい（出力・エクスポート）と言われたら export_bill を使い、返ってきた text を書き換えずに示してください。text 形式はコードブロックに入れ、markdown 形式はそのまま Markdown として出します。",
+  "「LINE の写真（画像）を登録して」と言われたら、list_line_images で預かった写真を出し、get_line_image で1枚ずつ読んでください。メニューなら save_menu、レシートなら prepare_orders → commit_orders で登録し、登録が済んだら finish_line_image で消してください。写真に会計が結び付いていても、登録先は利用者に確かめてください。",
 ].join("\n")
 
 type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
@@ -420,6 +422,37 @@ export function createWarimeshiServer(actor: Actor) {
       ],
     })))
 
+    if (process.env.LINE_IMAGES_ENABLED === "1") {
+      server.registerTool("list_line_images", {
+        title: "LINE で預けた写真",
+        description: "List the photos (menus, receipts) the user sent to the warimeshi LINE official account and that are waiting to be registered. Each has imageId, the bill it was sent for (billId, may be null) and when it expires (24 hours). Only the caller's own photos are listed. Read one with get_line_image.",
+        inputSchema: z.object({}),
+        annotations: { ...RO, title: "LINE で預けた写真" },
+      }, async () => run("list_line_images", null, async () => {
+        const rows = await listLineImages(actor.userId)
+        const names = new Map<string, string>()
+        for (const r of rows) if (r.tableId && !names.has(r.tableId)) { const row = await tableRow(r.tableId); if (row) names.set(r.tableId, row.name) }
+        return ok({ images: rows.map(r => ({ imageId: r.id, billId: r.tableId, billName: r.tableId ? names.get(r.tableId) ?? null : null, receivedAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString() })) },
+          rows.length ? "get_line_image で1枚ずつ読んでください。" : "LINE で預かっている写真はありません。LINE の warimeshi のトークに写真を送ってもらってください。")
+      }))
+
+      server.registerTool("get_line_image", {
+        title: "LINE で預けた写真を読む",
+        description: "Return one photo the user sent on LINE (imageId from list_line_images) so you can read it. Read item names and prices from the picture itself; never guess unreadable prices. Then register with save_menu (a menu) or prepare_orders → commit_orders (a receipt), confirming the bill with the user, and call finish_line_image afterwards.",
+        inputSchema: z.object({ imageId: uuid }),
+        annotations: { ...RO, title: "LINE で預けた写真を読む" },
+      }, async ({ imageId }) => run("get_line_image", null, async () => {
+        const image = await getLineImage(actor.userId, imageId)
+        if (!image) return fail("その写真はありません。期限（24時間）が切れたか、すでに消しました。list_line_images で確かめてください。", "not_found")
+        return {
+          content: [
+            { type: "text", text: `LINE で預かった写真です（imageId: ${image.id}${image.tableId ? `、送ったときの会計 billId: ${image.tableId}` : ""}）。写真に書かれている品名と金額を読み取ってください。` },
+            { type: "image", data: image.data, mimeType: image.mimeType },
+          ],
+        }
+      }))
+    }
+
     server.registerTool("preview_settlement", {
       title: "精算のプレビュー",
       description: "Calculate a settlement without saving: each member's amount, the total, who sends how much to whom (transfers), and any conflict with payments already marked paid. One person paid the restaurant: pass payerMemberId. Several people paid: pass payers with each amount. Returns confirmCode when the caller is the organizer; pass the same input and confirmCode to confirm_settlement after the user agrees.",
@@ -505,6 +538,16 @@ export function createWarimeshiServer(actor: Actor) {
       const r = await read(await removeMember(actor.userId, memberId))
       if (!r.ok) return serviceFail(r)
       return ok({ billId, removed: { memberId, displayName: target.displayName }, settlementNeedsRecalculation: !!r.data.settlementReset }, r.data.settlementReset ? "参加者を外しました。精算は preview_settlement からやり直してください。" : "参加者を外しました。")
+    }))
+
+    if (process.env.LINE_IMAGES_ENABLED === "1") server.registerTool("finish_line_image", {
+      title: "LINE で預けた写真を消す",
+      description: "Delete a photo sent on LINE once its items are registered (or when the user no longer needs it). Only the caller's own photos can be deleted.",
+      inputSchema: z.object({ imageId: uuid }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false, title: "LINE で預けた写真を消す" },
+    }, async ({ imageId }) => run("finish_line_image", null, async () => {
+      const deleted = await deleteLineImage(actor.userId, imageId)
+      return ok({ imageId, deleted }, deleted ? "預かった写真を消しました。" : "その写真はすでにありません。")
     }))
 
     server.registerTool("save_menu", {

@@ -1,5 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { db } from "@/lib/db";
 import { users, accounts, sessions, verificationTokens } from "@/lib/db/schema";
@@ -136,5 +137,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
     LineProvider(),
+    // LINE の中で開いた画面（LIFF）からのログイン。LIFF の ID トークンを LINE で検証し、LINE ログインと同じ会員にする。
+    Credentials({
+      id: "line-liff",
+      name: "LINE",
+      credentials: { idToken: {} },
+      async authorize(credentials) {
+        const idToken = typeof credentials?.idToken === "string" ? credentials.idToken : "";
+        if (process.env.LINE_ENABLED !== "1" || !idToken || idToken.length > 4096 || !process.env.AUTH_LINE_ID) return null;
+        const res = await fetch(`${process.env.LINE_API_BASE || "https://api.line.me"}/oauth2/v2.1/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ id_token: idToken, client_id: process.env.AUTH_LINE_ID }),
+          signal: AbortSignal.timeout(10_000),
+        }).catch(() => null);
+        if (!res?.ok) return null;
+        const claims = (await res.json()) as { sub?: string; name?: string };
+        if (!claims.sub) return null;
+        const { findUserByLine, createLineUser, isLineUserId } = await import("@/lib/line/identity");
+        const { lineAllowed } = await import("@/lib/line/config");
+        if (!isLineUserId(claims.sub)) return null;
+        const existing = await findUserByLine(claims.sub);
+        if (!lineAllowed(claims.sub, existing?.id ?? null)) return null;
+        const member = existing ?? (await createLineUser(claims.sub, claims.name ?? null));
+        return { id: member.id, name: member.name };
+      },
+    }),
   ],
 });

@@ -103,6 +103,12 @@ export async function getRecordByToken(token: string): Promise<BillRecord | null
   return table ? buildRecord(table) : null
 }
 
+/** LINE のグループにつないだ会計の内容。幹事がグループにつないだことを確かめてから呼ぶ。アーカイブ済みは null。 */
+export async function getRecordForLinkedTable(tableId: string): Promise<BillRecord | null> {
+  const [table] = await db.select().from(tables).where(eq(tables.id, tableId)).limit(1)
+  return table && !table.isArchived ? buildRecord(table) : null
+}
+
 /** 会計の参加者が、自分の参加している会計を書き出すときの内容。参加していない会計と、幹事以外から見たアーカイブ済みの会計は null。 */
 export async function getRecordForMember(userId: string, tableId: string): Promise<BillRecord | null> {
   const [row] = await db.select({ table: tables }).from(tables)

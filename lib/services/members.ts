@@ -31,7 +31,8 @@ async function isUserTableMemberWithGuest(userId: string, tableId: string, _isGu
   return !!member;
 }
 
-export async function joinOrAddMember(userId: string, isGuestUser: boolean, data: z.infer<typeof joinMemberSchema>) {
+// viaLinkedGroup: 幹事が会計をつないだ LINE のグループから参加する。グループの人に限られるので、招待パスワードは求めない。
+export async function joinOrAddMember(userId: string, isGuestUser: boolean, data: z.infer<typeof joinMemberSchema>, options: { viaLinkedGroup?: boolean } = {}) {
   const { tableId, displayName, invitePassword, isGuest, inviteToken } = data;
   return tableWrite(tableId, "member:joined", async (db) => {
   // Ensure table exists and check archive/owner/lock status
@@ -76,7 +77,7 @@ export async function joinOrAddMember(userId: string, isGuestUser: boolean, data
   }
 
   // Check invite password (only for non-owner regular joins)
-  if (table.invitePassword && !isOwner && !isGuest) {
+  if (table.invitePassword && !isOwner && !isGuest && !options.viaLinkedGroup) {
     if (!invitePassword) {
       return NextResponse.json({ error: "招待パスワードが正しくありません" }, { status: 403 });
     }

@@ -7,7 +7,7 @@ import { lineImages } from "@/lib/db/schema"
 // LINE で預かった画像。読むのは本人の AI アプリだけ（MCP の get_line_image）。登録後か24時間で消す。
 
 export const IMAGE_TTL_MS = 24 * 60 * 60 * 1000
-export const IMAGE_MAX_PER_USER = 10
+export const IMAGE_MAX_PER_USER = 20
 const MAX_INPUT_BYTES = 20 * 1024 * 1024
 const LONG_EDGE = 1568
 

@@ -9,29 +9,30 @@ from PIL import Image, ImageDraw, ImageFont
 
 root = Path(__file__).resolve().parents[1]
 W, H = 2500, 843
-COLS, ROWS = 3, 2
-LABELS = ["注文する", "注文履歴", "精算", "招待する", "テーブル変更", "その他"]
+# 上の段に4つ、下の段に3つ。並びは scripts/line-richmenu.mjs と同じ。
+ROWS_LABELS = [["注文する", "画像から追加", "注文履歴", "精算"], ["招待する", "テーブル変更", "その他"]]
 BG, LINE, INK, PRIMARY, ON_PRIMARY = "#FAFAF7", "#E7E5DF", "#1A1A1A", "#B74630", "#FFFFFF"
 
-font = ImageFont.truetype(sys.argv[1], 92)
 img = Image.new("RGB", (W, H), BG)
 d = ImageDraw.Draw(img)
-cw, ch = W / COLS, H / ROWS
-for i, label in enumerate(LABELS):
-    c, r = i % COLS, i // COLS
-    x0, y0, x1, y1 = round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch)
-    primary = i == 0
-    if primary:
-        d.rectangle([x0, y0, x1, y1], fill=PRIMARY)
-    # 枠の幅の8割に収まらない長い文字は、収まるまで小さくする。
-    size = 92
-    f = font
-    while d.textlength(label, font=f) > (x1 - x0) * 0.8 and size > 48:
-        size -= 4
+ch = H / len(ROWS_LABELS)
+for r, labels in enumerate(ROWS_LABELS):
+    cw = W / len(labels)
+    y0, y1 = round(r * ch), round((r + 1) * ch)
+    for c, label in enumerate(labels):
+        x0, x1 = round(c * cw), round((c + 1) * cw)
+        primary = r == 0 and c == 0
+        if primary:
+            d.rectangle([x0, y0, x1, y1], fill=PRIMARY)
+        # 枠の幅の8割に収まらない長い文字は、収まるまで小さくする。
+        size = 84
         f = ImageFont.truetype(sys.argv[1], size)
-    d.text(((x0 + x1) / 2, (y0 + y1) / 2), label, font=f, fill=ON_PRIMARY if primary else INK, anchor="mm")
-for c in range(1, COLS):
-    d.line([round(c * cw), 0, round(c * cw), H], fill=LINE, width=4)
+        while d.textlength(label, font=f) > (x1 - x0) * 0.8 and size > 44:
+            size -= 4
+            f = ImageFont.truetype(sys.argv[1], size)
+        d.text(((x0 + x1) / 2, (y0 + y1) / 2), label, font=f, fill=ON_PRIMARY if primary else INK, anchor="mm")
+        if c > 0:
+            d.line([x0, y0, x0, y1], fill=LINE, width=4)
 d.line([0, round(ch), W, round(ch)], fill=LINE, width=4)
 
 out = root / "assets/line/richmenu.png"

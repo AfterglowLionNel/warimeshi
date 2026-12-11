@@ -14,8 +14,8 @@ import { getMessageContent, getProfile, replyMessages, showLoading, type LineMes
 import { lineAllowed, liffUrl } from "./config"
 import { createLineUser, findUserByLine, issueLinkToken, type LineMember } from "./identity"
 import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
-import { billListCard, deleteConfirmCard, photoReceivedCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
-import { consumeUploadWindow, currentTableId, ensureCurrentTable, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
+import { billListCard, deleteConfirmCard, photoPickMessage, photoReceivedCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
+import { consumeUploadWindow, ensureCurrentTable, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
 // 会計の読み書きは Web・AI アプリと同じ lib/services を通し、権限は利用者ごとに確かめる。
@@ -26,7 +26,7 @@ export type LineEvent = {
   webhookEventId: string
   replyToken?: string
   source: Source
-  message?: { id: string; type: string; text?: string; mention?: { mentionees?: { isSelf?: boolean }[] } }
+  message?: { id: string; type: string; text?: string; mention?: { mentionees?: { isSelf?: boolean }[] }; imageSet?: { id: string; index: number; total: number } }
   postback?: { data: string }
 }
 
@@ -102,11 +102,11 @@ async function handleUserEvent(event: LineEvent, lineUserId: string, reply: Repl
       return reply([plain(`${member.name ?? "あなた"}さんのアカウントを作りました。下のメニューからテーブルを作るか、招待リンクから参加してください。`), await homeMessage(member.id)])
     }
     if (action?.a === "link") return reply([linkCard(`${siteOrigin()}/line/link?t=${encodeURIComponent(issueLinkToken(lineUserId))}`)])
-    return reply([welcomeCard()])
+    return reply([...(event.type === "follow" ? [introMessage(`${siteOrigin()}/guide`)] : []), welcomeCard()])
   }
 
-  if (event.type === "follow") return reply([introMessage(), await homeMessage(member.id)])
-  if (event.type === "message" && event.message?.type === "image") return reply(await receiveImage(member, event.message.id, await currentTableId(member.id)))
+  if (event.type === "follow") return reply([introMessage(`${siteOrigin()}/guide`), await homeMessage(member.id)])
+  if (event.type === "message" && event.message?.type === "image") return reply(await receiveImage(member, event.message.id, await ensureCurrentTable(member.id), event.message.imageSet))
   if (event.type === "message") {
     await showLoading(lineUserId)
     return reply([await homeMessage(member.id)])
@@ -166,7 +166,8 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
       await lineAudit(userId, "invite", "ok", tableId)
       return inviteMessages(String(t.data.name), `${siteOrigin()}/group/join/${String(t.data.invite_token)}`, !!t.data.has_invite_password, liffUrl(`/liff/invite?t=${tableId}`))
     }
-    case "more": return [moreCard({ settings: `${siteOrigin()}/settings`, help: `${siteOrigin()}/` })]
+    case "photo": return [photoPickMessage()]
+    case "more": return [moreCard({ settings: `${siteOrigin()}/guide#photo`, help: `${siteOrigin()}/guide` })]
     default: return [await homeMessage(userId)]
   }
 }
@@ -227,21 +228,24 @@ async function hasAiConnection(userId: string) {
   return !!grant
 }
 
-async function receiveImage(member: LineMember, messageId: string, tableId: string | null): Promise<LineMessage[]> {
-  if (!imagesEnabled()) return [plain("写真の受け取りは準備中です。写真から登録するときは、今は ChatGPT か Claude に直接写真を送ってください。")]
+async function receiveImage(member: LineMember, messageId: string, tableId: string | null, imageSet?: { id: string; index: number; total: number }): Promise<LineMessage[]> {
+  if (!imagesEnabled()) return [plain("写真の受け取りは準備中です。")]
   const content = await getMessageContent(messageId)
   const saved = await saveLineImage(member.id, tableId, content.data)
   await lineAudit(member.id, "image", saved.ok ? "ok" : saved.reason, tableId)
+  // まとめて選んだ写真は1枚ずつ届く。最後の1枚が届いたときだけ返事をする。
+  const last = !imageSet || imageSet.index >= imageSet.total
   if (!saved.ok) {
-    if (saved.reason === "limit") return [plain(`預かれる写真は${IMAGE_MAX_PER_USER}枚までです。ChatGPT か Claude で登録を済ませると、空きができます。`)]
-    return [plain("この写真は受け取れませんでした。写真の形式か大きさを確かめて、もう一度送ってください。")]
+    if (saved.reason === "limit") return last ? [plain(`預かれる写真は${IMAGE_MAX_PER_USER}枚までです。ChatGPT か Claude で登録を済ませると、空きができます。`)] : []
+    return [plain("受け取れなかった写真があります。写真の形式か大きさを確かめて、もう一度送ってください。")]
   }
+  if (!last) return []
   // AI アプリを、頼みの文が入った状態で開く。LINE のボタンの URL は1000文字までなので、文は短くする。
-  const prompt = `warimeshiのLINEの写真（${saved.id}）を読んで登録して`
-  return [photoReceivedCard(saved.count, IMAGE_MAX_PER_USER, {
+  const prompt = imageSet && imageSet.total > 1 ? "warimeshiのLINEの写真をすべて読んで登録して" : `warimeshiのLINEの写真（${saved.id}）を読んで登録して`
+  return [photoReceivedCard(imageSet?.total ?? 1, saved.count, IMAGE_MAX_PER_USER, {
     chatgpt: `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`,
     claude: `https://claude.ai/new?q=${encodeURIComponent(prompt)}`,
-    settings: `${siteOrigin()}/settings`,
+    settings: `${siteOrigin()}/guide#photo`,
   }, await hasAiConnection(member.id))]
 }
 

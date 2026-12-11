@@ -11,6 +11,7 @@ export const lineActionSchema = z.discriminatedUnion("a", [
   z.object({ a: z.literal("switch") }),
   z.object({ a: z.literal("invite") }),
   z.object({ a: z.literal("more") }),
+  z.object({ a: z.literal("photo") }),
   z.object({ a: z.literal("orders"), t: uuid.optional() }),
   z.object({ a: z.literal("settle"), t: uuid.optional() }),
   z.object({ a: z.literal("select"), t: uuid }),
@@ -36,4 +37,4 @@ export function decodeAction(data: string): LineAction | null {
 }
 
 /** 下部メニュー（リッチメニュー）のボタン。注文するは LINE の中の画面を開く。 */
-export const RICH_MENU_ACTIONS = ["order", "orders", "settle", "invite", "switch", "more"] as const
+export const RICH_MENU_ACTIONS = ["order", "photo", "orders", "settle", "invite", "switch", "more"] as const

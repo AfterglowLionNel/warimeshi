@@ -164,8 +164,8 @@ export function welcomeCard(): LineMessage {
 }
 
 /** 友だち追加したときの紹介。 */
-export function introMessage(): LineMessage {
-  return plain("友だち追加ありがとうございます。warimeshi は、飲み会の注文と割り勘を記録するサービスです。\n\n下のメニューから使えます。\n・注文する: メニューから選ぶか、品名・金額・数量を入れて注文を登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人をテーブルに招待\n・テーブル変更: 見るテーブルを選ぶ、新規作成、編集、削除\n\nメニューやレシートの写真をこのトークに送ると預かり、ChatGPT や Claude で登録できます。グループに招待して「わりめし」と送ると、みんなで注文を確認できます。")
+export function introMessage(guideUrl: string): LineMessage {
+  return plain(`友だち追加ありがとうございます。warimeshi は、飲み会の注文を記録して、割り勘を計算するサービスです。\n\n下のメニューから使えます。\n・注文する: 品を選ぶか、品名・金額・数量を入れて登録\n・画像から追加: メニューやレシートの写真を送り、あなたの ChatGPT か Claude で読み取って登録\n・注文履歴: だれが何を頼んだかと合計\n・精算: だれがだれにいくら送るか\n・招待する: 一緒に飲む人をテーブルに招待\n・テーブル変更: 見るテーブルを選ぶ、新規作成、編集、削除\n\nグループに招待して「わりめし」と送ると、みんなで注文を確認できます。\n\n使い方: ${guideUrl}`)
 }
 
 export function linkCard(url: string, alreadyLinked = false): LineMessage {
@@ -203,11 +203,23 @@ export function groupBindCard(owned: BillChoice[], createUrl: string): LineMessa
   return bubble("このグループで使うテーブル", [text("このグループで使うテーブル", { weight: "bold", size: "lg" })], body, [button(uri("テーブルを作成", createUrl))])
 }
 
+/** 「画像から追加」を押したとき。写真の選択とカメラのボタンを、トークの下に出す。 */
+export function photoPickMessage(): LineMessage {
+  return {
+    type: "text",
+    text: "メニューかレシートの写真を選んでください。何枚でもまとめて送れます。",
+    quickReply: { items: [
+      { type: "action", action: { type: "cameraRoll", label: "写真を選ぶ" } },
+      { type: "action", action: { type: "camera", label: "撮影する" } },
+    ] },
+  }
+}
+
 /** 写真を預かったあとのカード。ボタンを押すと、頼みの文が入った状態で ChatGPT か Claude が開く。 */
-export function photoReceivedCard(count: number, max: number, links: { chatgpt: string; claude: string; settings: string }, aiConnected: boolean): LineMessage {
-  return bubble("写真を預かりました", [text("写真を預かりました", { weight: "bold", size: "lg" }), sub(`${count}/${max}枚。登録しなくても24時間で消えます。`)], [
+export function photoReceivedCard(received: number, kept: number, max: number, links: { chatgpt: string; claude: string; settings: string }, aiConnected: boolean): LineMessage {
+  return bubble("写真を預かりました", [text(`写真を${received}枚預かりました`, { weight: "bold", size: "lg" }), sub(`預かり中 ${kept}/${max}枚。登録しなくても24時間で消えます。`)], [
     text("下のボタンを押すと ChatGPT か Claude が開きます。読み取った内容を確かめて登録すると、このトークに結果が届きます。"),
-    ...(aiConnected ? [] : [sub("ChatGPT か Claude で warimeshi を使う設定がまだのときは、先に「設定のしかた」から設定してください。", { margin: "md" })]),
+    ...(aiConnected ? [] : [sub("ChatGPT か Claude で warimeshi を使う設定がまだのときは、先に「設定のしかた」を見てください。", { margin: "md" })]),
   ], [
     button(uri("ChatGPT で登録", links.chatgpt), true),
     button(uri("Claude で登録", links.claude)),

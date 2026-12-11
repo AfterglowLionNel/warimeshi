@@ -21,23 +21,23 @@ async function call(base, path, init = {}) {
   return body ? JSON.parse(body) : {}
 }
 
-// 2500×843 を 3列×2段に分ける。並びは画像（scripts/line-richmenu-image.py）と同じ。
-const W = 2500, H = 843, cw = W / 3, ch = H / 2
+// 2500×843 を、上の段に4つ、下の段に3つ並べる。並びは画像（scripts/line-richmenu-image.py）と同じ。
+const W = 2500, H = 843
 const postback = (a, label) => ({ type: "postback", label, data: `a=${a}`, displayText: label })
-const actions = [
-  { type: "uri", label: "注文する", uri: `https://liff.line.me/${liffId}?to=${encodeURIComponent("@order")}` },
-  postback("orders", "注文履歴"),
-  postback("settle", "精算"),
-  postback("invite", "招待する"),
-  postback("switch", "テーブル変更"),
-  postback("more", "その他"),
+const rows = [
+  [{ type: "uri", label: "注文する", uri: `https://liff.line.me/${liffId}?to=${encodeURIComponent("@order")}` }, postback("photo", "画像から追加"), postback("orders", "注文履歴"), postback("settle", "精算")],
+  [postback("invite", "招待する"), postback("switch", "テーブル変更"), postback("more", "その他")],
 ]
+const areas = rows.flatMap((row, r) => row.map((action, c) => {
+  const x = Math.round((c * W) / row.length), y = Math.round((r * H) / rows.length)
+  return { bounds: { x, y, width: Math.round(((c + 1) * W) / row.length) - x, height: Math.round(((r + 1) * H) / rows.length) - y }, action }
+}))
 const menu = {
   size: { width: W, height: H },
   selected: true,
   name: "warimeshi",
   chatBarText: "メニュー",
-  areas: actions.map((action, i) => ({ bounds: { x: Math.round((i % 3) * cw), y: Math.round(Math.floor(i / 3) * ch), width: Math.round(cw), height: Math.round(ch) }, action })),
+  areas,
 }
 
 await call(api, "/v2/bot/richmenu/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(menu) })

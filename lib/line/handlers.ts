@@ -120,7 +120,7 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
   const userId = member.id
   switch (action.a) {
     case "home": return [await homeMessage(userId)]
-    case "start": return [plain("この LINE はすでにアカウントとつながっています。"), await homeMessage(userId)]
+    case "start": return [plain("この LINE はもう使えるようになっています。"), await homeMessage(userId)]
     case "link": return [linkCard(`${siteOrigin()}/line/link?t=${encodeURIComponent(issueLinkToken(member.lineUserId))}`, true)]
     case "switch": return [await billList(userId)]
     case "select": {
@@ -223,7 +223,7 @@ async function receiveImage(member: LineMember, messageId: string, tableId: stri
     return [plain("この写真は受け取れませんでした。写真の形式か大きさを確かめて、もう一度送ってください。")]
   }
   const messages = [plain(`写真を預かりました（${saved.count}/${IMAGE_MAX_PER_USER}枚）。ChatGPT か Claude で「LINE の写真を登録して」と頼んでください。預かった写真は、登録すると消え、登録しなくても24時間で消えます。`)]
-  if (!(await hasAiConnection(member.id))) messages.push(plain(`まだ AI アプリとつながっていません。つなぎ方はこちらです。\n${siteOrigin()}/settings`))
+  if (!(await hasAiConnection(member.id))) messages.push(plain(`ChatGPT か Claude で warimeshi を使う設定がまだです。設定のしかたはこちらです。\n${siteOrigin()}/settings`))
   return messages
 }
 
@@ -236,7 +236,7 @@ function isCall(event: LineEvent) {
 
 async function handleGroupEvent(event: LineEvent, groupId: string, lineUserId: string | undefined, reply: Reply) {
   if (event.type === "leave") return unlinkGroup(groupId)
-  if (event.type === "join") return reply([plain("warimeshi を追加しました。「わりめし」と送ると、このグループで使う会計のカードを出します。会計をつなぐのは幹事です。幹事は先に warimeshi の公式アカウントを友だちに追加してください。")])
+  if (event.type === "join") return reply([plain("warimeshi を追加しました。「わりめし」と送ると、注文と精算のカードを出します。このグループで使う会計は幹事が選びます。幹事は先に warimeshi を友だちに追加してください。")])
   if (event.type === "message" && event.message?.type === "text" && !isCall(event)) return
   if (event.type === "message" && event.message?.type !== "text" && event.message?.type !== "image") return
   if (event.type !== "message" && event.type !== "postback") return
@@ -256,19 +256,19 @@ async function handleGroupEvent(event: LineEvent, groupId: string, lineUserId: s
 
   switch (action.a) {
     case "gbind": {
-      if (!member) return reply([plain("会計をつなぐには、先に warimeshi の公式アカウントを友だちに追加してください。")])
+      if (!member) return reply([plain("会計を選ぶには、先に warimeshi を友だちに追加してください。")])
       const row = await tableRow(action.t)
-      if (!row || row.ownerUserId !== member.id || row.isArchived) return reply([plain("会計をグループにつなげるのは、その会計の幹事だけです。")])
+      if (!row || row.ownerUserId !== member.id || row.isArchived) return reply([plain("このグループで使う会計を選べるのは、その会計の幹事だけです。")])
       await linkGroup(groupId, action.t, member.id)
       await lineAudit(member.id, "gbind", "ok", action.t)
       return reply([plain(`このグループで「${row.name}」を使います。参加する人はカードの「参加する」を押してください。`), await groupHome(groupId, action.t, member)])
     }
     case "gunbind": {
       const row = tableId ? await tableRow(tableId) : null
-      if (!member || !row || row.ownerUserId !== member.id) return reply([plain("つなぐのをやめられるのは、会計の幹事だけです。")])
+      if (!member || !row || row.ownerUserId !== member.id) return reply([plain("この会計を使うのをやめられるのは、幹事だけです。")])
       await unlinkGroup(groupId)
       await lineAudit(member.id, "gunbind", "ok", tableId)
-      return reply([plain(`「${row.name}」とこのグループのつながりを外しました。会計そのものは消えていません。`)])
+      return reply([plain(`このグループで「${row.name}」を使うのをやめました。会計は消えていません。`)])
     }
     case "gjoin": {
       const row = tableId ? await tableRow(tableId) : null
@@ -311,7 +311,7 @@ async function groupHome(groupId: string, tableId: string | null, member: LineMe
     if (record && row) return ordersCard(tableId, record, billLinks(row.inviteToken), new Date(), { group: true })
     await unlinkGroup(groupId)
   }
-  if (!member) return plain("このグループで使う会計が、まだつながっていません。幹事が warimeshi の公式アカウントを友だちに追加してから、もう一度「わりめし」と送ってください。")
+  if (!member) return plain("このグループで使う会計が、まだ決まっていません。幹事が warimeshi を友だちに追加してから、もう一度「わりめし」と送ってください。")
   const r = await read(await listTables(member.id))
   const owned = ((r.data.tables as Record<string, unknown>[]) ?? []).filter(t => t.is_owner && !t.is_archived)
   return groupBindCard(owned.map(t => ({ id: String(t.id), name: String(t.name), eventDate: String(t.event_date), total: Number(t.total_amount), current: false })), sitePath("/group/create"))

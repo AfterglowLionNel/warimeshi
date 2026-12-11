@@ -11,20 +11,20 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { linkLineAccount, mergeLineAccount } from "./actions"
 
-export const metadata = { title: "LINE とつなぐ", robots: { index: false, follow: false } }
+export const metadata = { title: "LINE に表示", robots: { index: false, follow: false } }
 export const dynamic = "force-dynamic"
 
 const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE" }
 
 const RESULTS: Record<string, { title: string; body: string }> = {
-  linked: { title: "LINE とつなぎました", body: "LINE のトークに戻り、下のメニューから会計を選んでください。" },
+  linked: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「会計の切り替え」から会計を選んでください。" },
   merged: { title: "LINE にも表示しました", body: "LINE のトークに戻り、下のメニューの「会計の切り替え」から会計を選んでください。以前 LINE でログインしたときに作った会計も、このアカウントに移りました。" },
   merged_recalc: { title: "LINE にも表示しました", body: "会計も移りました。両方のアカウントが参加していた会計は、精算をやり直す必要があります。幹事が精算の画面からもう一度確定してください。" },
   settled_conflict: { title: "LINE に表示できませんでした", body: "同じ会計に両方のアカウントで参加していて、支払い済みかアーカイブの記録があります。データは変えていません。" },
-  expired: { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「サイトのアカウントとつなぐ」を押してください。" },
-  other_account: { title: "つなげませんでした", body: "この LINE は、別の warimeshi のアカウントとすでにつながっています。" },
-  has_other_line: { title: "つなげませんでした", body: "このアカウントには、別の LINE がすでにつながっています。" },
-  guest: { title: "つなげませんでした", body: "ログインせずに使っているアカウントには、LINE をつなげません。Google か LINE でログインしてから、もう一度お試しください。" },
+  expired: { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「会計を表示」を押してください。" },
+  other_account: { title: "LINE に表示できませんでした", body: "この LINE には、別のアカウントの会計を表示しています。" },
+  has_other_line: { title: "LINE に表示できませんでした", body: "このアカウントの会計は、別の LINE に表示しています。" },
+  guest: { title: "LINE に表示できませんでした", body: "ログインせずに作った会計は、LINE に表示できません。Google か LINE でログインしてから、もう一度お試しください。" },
 }
 
 // LINE の公式アカウントから開く画面。ログイン中の会員に、トークの LINE をつなぐかを確認する。
@@ -53,7 +53,7 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
     <main className="min-h-screen flex flex-col">
       <header className="border-b bg-card">
         <div className="container mx-auto px-4 py-4">
-          <h1 className="text-xl font-semibold">LINE とつなぐ</h1>
+          <h1 className="text-xl font-semibold">LINE に表示</h1>
         </div>
       </header>
       <div className="flex-1 container mx-auto px-4 py-6">
@@ -83,17 +83,17 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
           ) : (
             <>
               <CardHeader>
-                <CardTitle>このアカウントを LINE とつなぎますか</CardTitle>
-                <CardDescription>つなぐと、今までの会計を LINE のトークから見たり、注文を入れたりできます。あとから LINE でログインしても、同じアカウントになります。</CardDescription>
+                <CardTitle>この会計を LINE にも表示しますか</CardTitle>
+                <CardDescription>今ログインしているアカウントの会計を、LINE のトークにも表示します。LINE から注文も入れられます。</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 <dl className="space-y-1 text-sm text-muted-foreground">
                   <div className="flex gap-2"><dt className="shrink-0">ログイン中:</dt><dd className="break-all">{user?.nickname || user?.name || user?.email || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}）</dd></div>
                 </dl>
-                <p className="text-sm text-muted-foreground">別のアカウントにつなぐときは、<a href="/auth/logout" className="underline underline-offset-4">ログアウト</a>してから、LINE でもう一度ボタンを押してください。</p>
+                <p className="text-sm text-muted-foreground">別のアカウントの会計を表示するときは、<a href="/auth/logout" className="underline underline-offset-4">ログアウト</a>してから、LINE でもう一度「会計を表示」を押してください。</p>
                 <form action={linkLineAccount}>
                   <input type="hidden" name="t" value={token} />
-                  <Button type="submit" className="min-h-12 w-full">つなぐ</Button>
+                  <Button type="submit" className="min-h-12 w-full">LINE にも表示する</Button>
                 </form>
               </CardContent>
             </>

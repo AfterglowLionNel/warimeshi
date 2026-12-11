@@ -136,14 +136,14 @@ export function billListCard(bills: BillChoice[], createUrl: string): LineMessag
 }
 
 export function noBillCard(createUrl: string): LineMessage {
-  return bubble("会計を選んでください", [text("会計を選んでください", { weight: "bold", size: "lg" })], [text("注文や精算を見る会計が決まっていません。")], [button(postback("会計を選ぶ", { a: "switch" }), true), button(uri("会計を作る", createUrl))])
+  return bubble("会計を選んでください", [text("会計を選んでください", { weight: "bold", size: "lg" })], [text("参加している会計から選びます。")], [button(postback("会計を選ぶ", { a: "switch" }), true), button(uri("会計を作る", createUrl))])
 }
 
 export function welcomeCard(): LineMessage {
   return bubble("warimeshi を LINE で使う", [text("warimeshi を LINE で使う", { weight: "bold", size: "lg" })], [
     text("飲み会の会計を、このトークで作って、注文を入れて、精算まで確認できます。"),
-    sub("サイトですでに使っている人は、アカウントをつなぐと今までの会計をそのまま使えます。", { margin: "md" }),
-  ], [button(postback("はじめて使う", { a: "start" }, "はじめて使う"), true), button(postback("サイトのアカウントとつなぐ", { a: "link" }, "サイトのアカウントとつなぐ"))])
+    sub("サイトで作った会計がある人は「会計を表示」を押してください。", { margin: "md" }),
+  ], [button(postback("はじめて使う", { a: "start" }, "はじめて使う"), true), button(postback("会計を表示", { a: "link" }, "会計を表示"))])
 }
 
 /** 友だち追加したときの紹介。 */
@@ -152,19 +152,19 @@ export function introMessage(): LineMessage {
 }
 
 export function linkCard(url: string, alreadyLinked = false): LineMessage {
-  return bubble("サイトのアカウントとつなぐ", [text("サイトのアカウントとつなぐ", { weight: "bold", size: "lg" })], [
+  return bubble("サイトの会計を表示", [text("サイトの会計を表示", { weight: "bold", size: "lg" })], [
     ...(alreadyLinked ? [sub("サイトで作った会計がここに出ないときは、サイトにログインしてください。LINE でも同じ会計が出るようになります。", { margin: "none" })] : []),
-    text("下のボタンからサイトを開き、いつもの方法でログインして「つなぐ」を押してください。"),
+    text("下のボタンからサイトを開き、いつもの方法でログインして「LINE にも表示する」を押してください。"),
     sub("このボタンは10分間だけ使えます。", { margin: "md" }),
   ], [button(uri("サイトを開く", url), true)])
 }
 
 export function moreCard(links: { create: string; web: string | null; settings: string; help: string }): LineMessage {
-  return bubble("その他", [text("その他", { weight: "bold", size: "lg" })], [sub("写真から注文を入れるときは、ChatGPT か Claude に warimeshi をつなぎ、このトークに写真を送ってください。")], [
+  return bubble("その他", [text("その他", { weight: "bold", size: "lg" })], [sub("写真から注文を入れるには、ChatGPT か Claude で warimeshi を使えるようにしてから、このトークに写真を送ってください。")], [
     button(uri("会計を作る", links.create)),
     ...(links.web ? [button(uri("サイトで開く", links.web))] : []),
     button(postback("会計を表示", { a: "link" }, "会計を表示")),
-    button(uri("AI アプリとつなぐ", links.settings)),
+    button(uri("ChatGPT・Claude で使う", links.settings)),
     button(uri("使い方", links.help)),
   ])
 }

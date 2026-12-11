@@ -173,7 +173,7 @@ describe("one-to-one chat", () => {
     const me = await createLineUser(lid, "写真の人")
     await handleLineEvent(userEvent(lid, { message: { id: "img1", type: "image" } }))
     expect(lastReply()).toContain("写真を預かりました（1/10枚）")
-    expect(lastReply()).toContain("AI アプリとつながっていません")
+    expect(lastReply()).toContain("warimeshi を使う設定がまだです")
     const [row] = await database.select().from(schema.lineImages).where(eq(schema.lineImages.userId, me.id))
     expect(Math.max(row.width, row.height)).toBe(1568)
     const other = await createLineUser(lineId(), "他人")

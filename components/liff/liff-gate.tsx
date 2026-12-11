@@ -12,7 +12,7 @@ function safePath(value: string | null) {
 }
 
 export function LiffGate({ liffId, mode }: { liffId: string; mode: Mode }) {
-  const [status, setStatus] = useState("LINE のアカウントで開いています…")
+  const [status, setStatus] = useState("開いています…")
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export function LiffGate({ liffId, mode }: { liffId: string; mode: Mode }) {
       if (!idToken) return fail("LINE のアカウントを確かめられませんでした。LINE のトークからもう一度開いてください。")
       const { signIn } = await import("next-auth/react")
       const result = await signIn("line-liff", { idToken, redirect: false })
-      if (!result || result.error) return fail("ログインできませんでした。LINE のトークで、先に「はじめて使う」か「サイトのアカウントとつなぐ」を押してください。")
+      if (!result || result.error) return fail("ログインできませんでした。LINE のトークで、先に「はじめて使う」か「会計を表示」を押してください。")
 
       if (mode === "invite") {
         const tableId = params.get("t") || ""

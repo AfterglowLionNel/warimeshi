@@ -62,6 +62,8 @@ export async function decideAuthRequest(requestId: string, userId: string, appro
     if (!approve) return { ok: true as const, redirect: withParams(row.redirectUri, { error: "access_denied", error_description: "利用者が連携を許可しませんでした", state: row.state, iss: issuer() }) }
     const [user] = await tx.select().from(users).where(eq(users.id, userId))
     if (!user || !userAllowed(user)) return { ok: false as const, status: 403, error: "このアカウントでは AI アプリとの連携を使えません。" }
+    // 同じ AI アプリをつなぎ直したときは、前の連携を外す。設定画面に古い連携が増え続けないようにする。
+    await tx.update(oauthGrants).set({ revokedAt: new Date() }).where(and(eq(oauthGrants.userId, userId), eq(oauthGrants.clientId, row.clientId), isNull(oauthGrants.revokedAt)))
     const [grant] = await tx.insert(oauthGrants).values({ userId, clientId: row.clientId, scope: row.scope, resource: row.resource }).returning()
     const code = randomToken()
     await tx.insert(oauthCodes).values({ codeHash: hashToken(code), grantId: grant.id, redirectUri: row.redirectUri, codeChallenge: row.codeChallenge, expiresAt: new Date(Date.now() + AUTH_CODE_TTL_SEC * 1000) })

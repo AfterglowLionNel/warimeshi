@@ -1,0 +1,40 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { randomUUID } from "node:crypto"
+import type { PGlite } from "@electric-sql/pglite"
+import { and, eq, isNull } from "drizzle-orm"
+import * as schema from "@/lib/db/schema"
+import { createTestDatabase, type TestDatabase } from "./helpers/pglite"
+
+// 同じ AI アプリをつなぎ直したとき、前の連携を外し、設定画面に古い連携が増え続けないようにする。
+
+const state = vi.hoisted(() => ({ db: null as unknown }))
+vi.mock("@/lib/db", () => ({ get db() { return state.db } }))
+
+import { decideAuthRequest } from "@/lib/oauth/server"
+
+let pg: PGlite
+let database: TestDatabase
+beforeAll(async () => { ({ pg, database } = await createTestDatabase()); state.db = database }, 30000)
+afterAll(async () => { await pg?.close() })
+beforeEach(() => { vi.stubEnv("MCP_ALLOWED_EMAILS", ""); vi.stubEnv("MCP_ALLOWED_USER_IDS", "") })
+
+async function request(userId: string, clientId: string) {
+  const id = randomUUID()
+  await database.insert(schema.oauthAuthRequests).values({ id, clientId, redirectUri: "https://chatgpt.com/connector/oauth/callback", codeChallenge: "x".repeat(43), scope: "bills.read", resource: "https://warimeshi.com/api/mcp", userId, expiresAt: new Date(Date.now() + 600_000) })
+  return id
+}
+
+describe("reconnecting the same AI app", () => {
+  it("keeps one active grant per app and leaves other apps alone", async () => {
+    const user = randomUUID()
+    await database.insert(schema.users).values({ id: user, nickname: "持ち主", email: `${user}@example.invalid` })
+    await database.insert(schema.oauthClients).values([
+      { clientId: "https://chatgpt.com/oauth/client.json", kind: "cimd", name: "ChatGPT", redirectUris: ["https://chatgpt.com/connector/oauth/callback"] },
+      { clientId: "https://claude.ai/oauth/mcp-oauth-client-meta", kind: "cimd", name: "Claude", redirectUris: ["https://chatgpt.com/connector/oauth/callback"] },
+    ]).onConflictDoNothing()
+    for (let i = 0; i < 3; i++) expect((await decideAuthRequest(await request(user, "https://chatgpt.com/oauth/client.json"), user, true)).ok).toBe(true)
+    expect((await decideAuthRequest(await request(user, "https://claude.ai/oauth/mcp-oauth-client-meta"), user, true)).ok).toBe(true)
+    const active = await database.select().from(schema.oauthGrants).where(and(eq(schema.oauthGrants.userId, user), isNull(schema.oauthGrants.revokedAt)))
+    expect(active.map(g => g.clientId).sort()).toEqual(["https://chatgpt.com/oauth/client.json", "https://claude.ai/oauth/mcp-oauth-client-meta"])
+  })
+})

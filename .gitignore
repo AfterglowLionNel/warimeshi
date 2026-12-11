@@ -35,3 +35,6 @@ cookies.txt
 _attic/
 .artifacts/
 .next-*/
+
+# Google Fonts cache for builds (scripts/google-fonts-offline.cjs)
+.font-cache/

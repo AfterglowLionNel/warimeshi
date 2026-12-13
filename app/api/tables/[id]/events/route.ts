@@ -7,6 +7,12 @@ import { canReadTable } from "@/lib/auth/table-policy"
 import { rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit"
 import { z } from "zod"
 
+// 開いたままの接続は、30秒ごとと更新のたびに DB を読むので、同時に開ける数を抑える。
+const MAX_PER_USER = 10
+const MAX_TOTAL = 500
+const open = new Map<string, number>()
+let total = 0
+
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id: tableId } = await params
   if (!z.string().uuid().safeParse(tableId).success) return new Response("Invalid id", { status: 400 })
@@ -21,6 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return !!table && canReadTable(userId, table, !!member)
   }
   if (!await allowed()) return new Response("Forbidden", { status: 403 })
+  if ((open.get(userId) ?? 0) >= MAX_PER_USER || total >= MAX_TOTAL) return new Response("Too many connections", { status: 429, headers: { "Retry-After": "30" } })
   const encoder = new TextEncoder()
   let unsubscribe = () => {}
   let timer: ReturnType<typeof setInterval> | undefined
@@ -30,12 +37,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const cleanup = () => {
     if (closed) return
     closed = true
+    total--
+    const rest = (open.get(userId) ?? 1) - 1
+    if (rest > 0) open.set(userId, rest)
+    else open.delete(userId)
     unsubscribe()
     clearInterval(timer)
     request.signal.removeEventListener("abort", close)
   }
   const stream = new ReadableStream({
     start(controller) {
+      total++
+      open.set(userId, (open.get(userId) ?? 0) + 1)
       close = () => { if (!closed) { cleanup(); controller.close() } }
       const send = async (event?: TableEvent) => {
         if (closed || busy) return

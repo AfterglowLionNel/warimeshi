@@ -1,15 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { safeSitePath } from "@/lib/line/safe-path"
 
 // LINE の中で開いた画面（LIFF）の初期化。LINE のアカウントでサイトにログインしてから、
 // redirect: 行き先（?to=）へ移る。invite: 会計の招待を、友だちやグループを選んで送る。
 
 type Mode = "redirect" | "invite"
-
-function safePath(value: string | null) {
-  return !!value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") && value.length <= 300
-}
 
 export function LiffGate({ liffId, mode }: { liffId: string; mode: Mode }) {
   const [status, setStatus] = useState("開いています…")
@@ -51,9 +48,9 @@ export function LiffGate({ liffId, mode }: { liffId: string; mode: Mode }) {
       if (to?.startsWith("@")) {
         const res = await fetch(`/api/line/liff-target?to=${encodeURIComponent(to)}`, { credentials: "same-origin" })
         const data = await res.json().catch(() => ({})) as { path?: string }
-        if (safePath(data.path ?? null)) path = data.path!
-      } else if (safePath(to)) {
-        path = to!
+        path = safeSitePath(data.path) ?? path
+      } else {
+        path = safeSitePath(to) ?? path
       }
       window.location.replace(path)
     })().catch(() => fail("開けませんでした。LINE のトークからもう一度開いてください。"))

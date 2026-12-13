@@ -171,9 +171,18 @@ export function introMessage(guideUrl: string): LineMessage {
 export function linkCard(url: string, alreadyLinked = false): LineMessage {
   return bubble("サイトのテーブルを表示", [text("サイトのテーブルを表示", { weight: "bold", size: "lg" })], [
     ...(alreadyLinked ? [sub("サイトで作ったテーブルがここに出ないときは、サイトにログインしてください。LINE でも同じテーブルを見られるようになります。", { margin: "none" })] : []),
-    text("下のボタンからサイトを開き、いつもの方法でログインして「LINE にも表示する」を押してください。"),
+    text("下のボタンからサイトを開き、いつもの方法でログインして「LINE にも表示する」を押してください。このトークに戻ると文が入っているので、そのまま送ってください。"),
     sub("このボタンは10分間だけ使えます。", { margin: "md" }),
   ], [button(uri("サイトを開く", url), true)])
+}
+
+/** サイトから戻ってきた確認の文を受け取ったときに、どのアカウントの内容を表示するかを確かめる。 */
+export function linkConfirmCard(accountName: string, code: string, movesTables: number): LineMessage {
+  return bubble("サイトのテーブルを表示", [text("サイトのテーブルを表示", { weight: "bold", size: "lg" })], [
+    text(`「${clip(accountName, 40)}」のアカウントのテーブルを、この LINE に表示します。`),
+    ...(movesTables > 0 ? [sub(`この LINE で作ったテーブル（${movesTables}件）も、そのアカウントに移します。元には戻せません。`, { margin: "md" })] : []),
+    sub("心当たりがないときは、押さないでください。", { margin: "md" }),
+  ], [button(postback("表示する", { a: "confirm", c: code }, "表示する"), true)])
 }
 
 export function moreCard(links: { settings: string; help: string }): LineMessage {

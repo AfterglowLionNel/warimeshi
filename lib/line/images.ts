@@ -1,6 +1,6 @@
 import "server-only"
 import sharp, { type OutputInfo } from "sharp"
-import { and, asc, count, eq, gt, lte } from "drizzle-orm"
+import { and, asc, count, eq, gt, lte, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { lineImages } from "@/lib/db/schema"
 
@@ -31,11 +31,17 @@ export async function saveLineImage(userId: string, tableId: string | null, inpu
   } catch {
     return { ok: false, reason: "unreadable" }
   }
-  const [row] = await db.insert(lineImages).values({
-    userId, tableId, mimeType: "image/jpeg", data: out.data.toString("base64"), width: out.info.width, height: out.info.height,
-    expiresAt: new Date(Date.now() + IMAGE_TTL_MS),
-  }).returning({ id: lineImages.id })
-  return { ok: true, id: row.id, count: value + 1 }
+  // 写真は同時に何枚も届くので、利用者ごとに順番を待たせてから数え直して入れる。
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`line-image:${userId}`}))`)
+    const [{ value: now }] = await tx.select({ value: count() }).from(lineImages).where(and(eq(lineImages.userId, userId), gt(lineImages.expiresAt, new Date())))
+    if (now >= IMAGE_MAX_PER_USER) return { ok: false, reason: "limit" } as const
+    const [row] = await tx.insert(lineImages).values({
+      userId, tableId, mimeType: "image/jpeg", data: out.data.toString("base64"), width: out.info.width, height: out.info.height,
+      expiresAt: new Date(Date.now() + IMAGE_TTL_MS),
+    }).returning({ id: lineImages.id })
+    return { ok: true, id: row.id, count: now + 1 } as const
+  })
 }
 
 export async function listLineImages(userId: string) {

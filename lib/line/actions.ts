@@ -8,6 +8,7 @@ export const lineActionSchema = z.discriminatedUnion("a", [
   z.object({ a: z.literal("home") }),
   z.object({ a: z.literal("start") }),
   z.object({ a: z.literal("link") }),
+  z.object({ a: z.literal("confirm"), c: z.string().max(120) }),
   z.object({ a: z.literal("switch") }),
   z.object({ a: z.literal("invite") }),
   z.object({ a: z.literal("more") }),

@@ -37,9 +37,10 @@ export function liffUrl(to: string) {
   return id ? `https://liff.line.me/${id}?to=${encodeURIComponent(to)}` : null
 }
 
-/** LIFF から移ってよいサイトの中のパスか。 */
-export function safeLiffPath(value: string) {
-  return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") && value.length <= 300
+/** 公式アカウントのトークを、文を入力欄に入れた状態で開く URL。 */
+export function lineSendUrl(message: string) {
+  const chat = lineChatUrl()
+  return chat ? `${chat}?${encodeURIComponent(message)}` : null
 }
 
 /** 公式アカウントのトークを開く URL（ベーシック ID は LINE_BASIC_ID、例: @724rxwqu）。 */

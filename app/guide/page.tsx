@@ -25,7 +25,7 @@ export default function GuidePage() {
       <Steps items={[
         <>LINE で warimeshi を友だちに追加します。<a className="ml-1 underline underline-offset-4" href={LINE_ADD_URL}>友だちに追加する</a>（ID は @724rxwqu）</>,
         <>トークに出たカードで「はじめて使う」を押します。</>,
-        <>サイトで作ったテーブルを LINE でも見るときは、「テーブル変更」→「テーブルを表示」を押し、開いたサイトでいつもどおりログインして「LINE にも表示する」を押します。終わったら「LINE に戻る」でトークに戻ります。</>,
+        <>サイトで作ったテーブルを LINE でも見るときは、「テーブル変更」→「テーブルを表示」を押し、開いたサイトでいつもどおりログインして「LINE にも表示する」を押します。トークに戻ると文が入っているので、そのまま送り、返ってきたカードの「表示する」を押します。</>,
       ]} />
       <h3 className="pt-4 font-bold">下のメニュー</h3>
       <dl className="space-y-3">
@@ -76,7 +76,7 @@ export default function GuidePage() {
     <section id="trouble" className="mt-8 scroll-mt-6 space-y-3">
       <h2 className="text-xl font-bold">困ったとき</h2>
       <dl className="space-y-3">
-        <div><dt className="font-bold">LINE にサイトのテーブルが出ない</dt><dd>「テーブル変更」→「テーブルを表示」を押し、サイトでいつものログイン方法でログインしてから「LINE にも表示する」を押してください。</dd></div>
+        <div><dt className="font-bold">LINE にサイトのテーブルが出ない</dt><dd>「テーブル変更」→「テーブルを表示」を押し、サイトでいつものログイン方法でログインしてから「LINE にも表示する」を押してください。トークに入った文を送り、「表示する」を押すと終わりです。</dd></div>
         <div><dt className="font-bold">AI が warimeshi のツールを見つけられない</dt><dd>ChatGPT は、追加したときのツールの一覧を覚えたまま使います。「設定」→「Plugins」で warimeshi を開いて「Refresh」を押し、新しいチャットで頼み直してください。Claude は「設定」→「コネクタ」で warimeshi を一度切断してから、もう一度接続してください。</dd></div>
         <div><dt className="font-bold">写真を送ったのに登録されない</dt><dd>AI アプリで、読み取った内容への了承を求められていないか確かめてください。写真は24時間で消えるので、それより前に登録してください。</dd></div>
         <div><dt className="font-bold">AI アプリの連携を外したい</dt><dd>サイトの<Link className="underline underline-offset-4" href="/settings">設定</Link>の「連携中の AI アプリ」から外せます。</dd></div>

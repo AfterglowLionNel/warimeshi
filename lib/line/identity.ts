@@ -72,6 +72,30 @@ export function checkLinkToken(token: string, now = Date.now()): string | null {
   return a.length === b.length && timingSafeEqual(a, b) ? lineUserId : null
 }
 
+// サイトでログインした人と、LINE のトークの人が同じだと確かめるための文。サイトの画面が作り、本人がトークから送る。
+// 署名に送る人の LINE の利用者 ID を含むので、ほかの人の LINE から送っても成り立たない。
+const CONFIRM_PREFIX = "連携コード"
+
+export function issueConfirmText(userId: string, lineUserId: string, now = Date.now()) {
+  const expires = (now + LINK_TTL_MS).toString(36)
+  return `${CONFIRM_PREFIX} ${userId}.${expires}.${sign(["confirm", userId, lineUserId, expires])}`
+}
+
+/** トークに届いた文や、ボタンの中身からコードを取り出す。コードでなければ null。 */
+export function parseConfirmCode(message: string) {
+  const match = message.trim().match(/^連携コード\s+([0-9a-f-]{36}\.[0-9a-z]{1,12}\.[A-Za-z0-9_-]{32})$/)
+  return match ? match[1] : null
+}
+
+/** コードが、この LINE の利用者あてに作られた期限内のものなら、つなぐ先の会員 ID を返す。 */
+export function checkConfirmCode(code: string, lineUserId: string, now = Date.now()): string | null {
+  const [userId, expires, mac] = code.split(".")
+  if (!userId || !expires || !mac || code.length > 120) return null
+  if (parseInt(expires, 36) < now) return null
+  const a = Buffer.from(mac), b = Buffer.from(sign(["confirm", userId, lineUserId, expires]))
+  return a.length === b.length && timingSafeEqual(a, b) ? userId : null
+}
+
 export type LinkResult = { ok: true; already: boolean } | { ok: false; reason: "other_account" | "has_other_line" | "guest" }
 
 /** ログイン中の会員に、LINE の利用者 ID を結び付ける。 */

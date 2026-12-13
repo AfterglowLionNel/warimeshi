@@ -17,6 +17,8 @@ interface Bucket {
   hits: number[];
 }
 
+// Map は入れた順を保つので、使うたびに入れ直すと、先頭がいちばん長く使われていない鍵になる。
+const MAX_BUCKETS = 10_000;
 const buckets = new Map<Key, Bucket>();
 
 // 定期的に古いエントリを掃除 (起動時に 1 度だけタイマーをセット)
@@ -96,8 +98,11 @@ function rateLimitInMemory(key: Key, opts: RateLimitOptions): RateLimitResult {
   const windowMs = opts.windowSec * 1000;
   const cutoff = now - windowMs;
 
-  if (!buckets.has(key) && buckets.size >= 10_000) return { allowed: false, remaining: 0, retryAfterSec: 300 };
+  // 鍵が上限に達しても、新しい利用者を断らない（大量の鍵を作るだけで全員を止められてしまう）。古い鍵を捨てる。
+  if (!buckets.has(key) && buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value!);
   const bucket = buckets.get(key) ?? { hits: [] };
+  buckets.delete(key);
+  buckets.set(key, bucket);
   bucket.hits = bucket.hits.filter((t) => t > cutoff);
 
   if (bucket.hits.length >= opts.max) {
@@ -111,7 +116,6 @@ function rateLimitInMemory(key: Key, opts: RateLimitOptions): RateLimitResult {
   }
 
   bucket.hits.push(now);
-  buckets.set(key, bucket);
   return {
     allowed: true,
     remaining: opts.max - bucket.hits.length,
@@ -147,7 +151,19 @@ export function clientKey(request: Request, prefix: string): string {
   // Use the nearest proxy-appended address. The proxy must overwrite x-real-ip.
   const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
   const ip = forwarded || request.headers.get("x-real-ip") || "";
-  return `${prefix}:${isIP(ip) ? ip : "unknown"}`;
+  const version = isIP(ip);
+  return `${prefix}:${version === 6 ? ipv6Network(ip) : version ? ip : "unknown"}`;
+}
+
+/** IPv6 は1人が /64 の中のアドレスをいくつでも使えるので、/64 を1人として数える。 */
+function ipv6Network(ip: string) {
+  const [head, tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  // IPv4 を埋め込んだ形（::ffff:192.0.2.1）は、そのアドレスを1人として数える。
+  if (ip.includes(".")) return ip;
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
 }
 
 /** 失敗時に 429 を返すための共通ヘルパー (NextResponse から呼ぶ用) */

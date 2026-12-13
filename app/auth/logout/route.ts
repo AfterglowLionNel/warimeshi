@@ -1,4 +1,5 @@
 import { signOut } from "@/lib/auth";
+import { requireSameOrigin } from "@/lib/security/origin-check";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 
@@ -77,6 +78,8 @@ async function clearServerSession() {
 }
 
 export async function GET(request: Request) {
+  // ほかのサイトのリンクや画像の読み込みから、ログアウトさせられないようにする。
+  if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.redirect(new URL("/", resolveOrigin(request)));
   await clearServerSession();
 
   const response = NextResponse.redirect(new URL("/", resolveOrigin(request)));
@@ -85,6 +88,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const originFail = requireSameOrigin(request);
+  if (originFail) return originFail;
   await clearServerSession();
 
   const response = NextResponse.json({ ok: true });

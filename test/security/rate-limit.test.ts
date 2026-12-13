@@ -53,6 +53,18 @@ describe("rate-limit (in-memory backend)", () => {
     expect(okB.allowed).toBe(true);
   });
 
+  it("鍵が上限に達しても新しい鍵を断らず、いちばん古い鍵を捨てる", async () => {
+    const { rateLimit } = await import("@/lib/security/rate-limit");
+    const opts = { windowSec: 60, max: 1 };
+    await rateLimit("oldest", opts);
+    await rateLimit("active", opts);
+    for (let i = 0; i < 9_998; i++) await rateLimit(`flood-${i}`, opts);
+    expect((await rateLimit("active", opts)).allowed).toBe(false);
+    expect((await rateLimit("newcomer", opts)).allowed).toBe(true);
+    expect((await rateLimit("active", opts)).allowed).toBe(false);
+    expect((await rateLimit("oldest", opts)).allowed).toBe(true);
+  });
+
   it("windowSec を過ぎたら再び許可される", async () => {
     vi.useFakeTimers();
     try {
@@ -94,6 +106,14 @@ describe("clientKey", () => {
       headers: { "x-real-ip": "198.51.100.5" },
     });
     expect(clientKey(req, "p")).toBe("p:198.51.100.5");
+  });
+
+  it("IPv6 は /64 でまとめる", async () => {
+    const { clientKey } = await import("@/lib/security/rate-limit");
+    const key = (ip: string) => clientKey(new Request("https://x", { headers: { "x-real-ip": ip } }), "p");
+    expect(key("2001:db8:1:2::1")).toBe(key("2001:0db8:0001:0002:ffff:ffff:ffff:ffff"));
+    expect(key("2001:db8:1:2::1")).not.toBe(key("2001:db8:1:3::1"));
+    expect(key("::1")).toBe("p:0:0:0:0::/64");
   });
 
   it("どちらも無ければ unknown", async () => {

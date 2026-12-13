@@ -25,7 +25,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 
 import { verifyLineSignature } from "@/lib/line/signature"
 import { decodeAction, encodeAction } from "@/lib/line/actions"
-import { checkLinkToken, createLineUser, findUserByLine, issueLinkToken, linkLineToUser, mergeLineAccountInto } from "@/lib/line/identity"
+import { checkConfirmCode, checkLinkToken, createLineUser, findUserByLine, issueConfirmText, issueLinkToken, parseConfirmCode, linkLineToUser, mergeLineAccountInto } from "@/lib/line/identity"
 import { handleLineEvent, _test, type LineEvent } from "@/lib/line/handlers"
 import { getLineImage, saveLineImage } from "@/lib/line/images"
 import { POST as webhook } from "@/app/api/line/webhook/route"
@@ -104,6 +104,29 @@ describe("identity", () => {
     expect(checkLinkToken(token, now + 11 * 60_000)).toBeNull()
     expect(checkLinkToken(token.replace(lid, lineId()), now)).toBeNull()
   })
+  it("accepts the confirmation text only from the LINE user it was made for", async () => {
+    const web = randomUUID(), now = Date.now()
+    await database.insert(schema.users).values({ id: web, nickname: "Googleの被害者" })
+    const attacker = lineId(), victim = lineId()
+    // 攻撃者のリンクを被害者が開くと、攻撃者あての文ができる。被害者の LINE から送っても成り立たない。
+    const text = issueConfirmText(web, attacker, now)
+    const code = parseConfirmCode(text)!
+    expect(checkConfirmCode(code, attacker, now)).toBe(web)
+    expect(checkConfirmCode(code, victim, now)).toBeNull()
+    expect(checkConfirmCode(code, attacker, now + 11 * 60_000)).toBeNull()
+
+    await handleLineEvent(userEvent(victim, { message: { id: "c1", type: "text", text } }))
+    expect(lastReply()).toContain("この文は使えません")
+    await handleLineEvent(userEvent(victim, postback({ a: "confirm", c: code })))
+    expect(await findUserByLine(victim)).toBeNull()
+
+    await handleLineEvent(userEvent(attacker, { message: { id: "c2", type: "text", text } }))
+    expect(lastReply()).toContain("Googleの被害者")
+    expect(await findUserByLine(attacker)).toBeNull()
+    await handleLineEvent(userEvent(attacker, postback({ a: "confirm", c: code })))
+    expect((await findUserByLine(attacker))?.id).toBe(web)
+  })
+
   it("links a web account once and refuses conflicts", async () => {
     const web = randomUUID(), other = randomUUID(), guest = randomUUID()
     await database.insert(schema.users).values([{ id: web, nickname: "Web" }, { id: other, nickname: "別" }, { id: guest, nickname: "ゲスト", isGuestUser: true }])

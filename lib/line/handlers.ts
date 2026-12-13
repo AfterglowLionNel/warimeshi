@@ -1,20 +1,21 @@
 import "server-only"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { oauthGrants, orders, tableMembers, tables } from "@/lib/db/schema"
+import { oauthGrants, orders, tableMembers, tables, users } from "@/lib/db/schema"
 import { siteOrigin } from "@/lib/oauth/config"
 import { rateLimit } from "@/lib/security/rate-limit"
 import { deleteTable, getTable, listTables } from "@/lib/services/tables"
 import { getRecordForLinkedTable, getRecordForMember } from "@/lib/services/record"
 import { getSettlement, setPaymentPaid } from "@/lib/services/settlement"
 import { joinOrAddMember } from "@/lib/services/members"
+import { mergeSummary } from "@/lib/services/account-merge"
 import { decodeAction, type LineAction } from "./actions"
 import { lineAudit } from "./audit"
 import { getMessageContent, getProfile, replyMessages, showLoading, type LineMessage } from "./client"
 import { lineAllowed, liffUrl } from "./config"
-import { createLineUser, findUserByLine, issueLinkToken, type LineMember } from "./identity"
+import { checkConfirmCode, createLineUser, findUserByLine, issueLinkToken, linkLineToUser, mergeLineAccountInto, parseConfirmCode, type LineMember } from "./identity"
 import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
-import { billListCard, deleteConfirmCard, photoPickMessage, photoReceivedCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
+import { billListCard, deleteConfirmCard, photoPickMessage, photoReceivedCard, groupBindCard, introMessage, inviteMessages, linkCard, moreCard, linkConfirmCard, noBillCard, ordersCard, plain, settlementCard, welcomeCard, type BillLinks, type SettlementView } from "./messages"
 import { consumeUploadWindow, ensureCurrentTable, firstDelivery, groupTableId, linkGroup, openUploadWindow, setCurrentTable, unlinkGroup, uploadWindowOpen } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
@@ -94,6 +95,11 @@ async function handleUserEvent(event: LineEvent, lineUserId: string, reply: Repl
   if (!(await guard(lineUserId, member, reply))) return
   const action = event.type === "postback" && event.postback ? decodeAction(event.postback.data) : null
 
+  // サイトとつなぐ確認。はじめての人（アカウントがない人）からも受け取る。
+  const sentCode = event.type === "message" && event.message?.type === "text" ? parseConfirmCode(event.message.text ?? "") : null
+  if (sentCode) return reply(await askLinkConfirm(member, lineUserId, sentCode))
+  if (action?.a === "confirm") return reply(await confirmLink(lineUserId, action.c))
+
   if (!member) {
     if (action?.a === "start") {
       const profile = await getProfile(lineUserId)
@@ -170,6 +176,38 @@ async function userAction(member: LineMember & { lineUserId: string }, action: L
     case "more": return [moreCard({ settings: `${siteOrigin()}/guide#photo`, help: `${siteOrigin()}/guide` })]
     default: return [await homeMessage(userId)]
   }
+}
+
+const EXPIRED_CODE = "この文は使えません。期限（10分）が切れたか、別の LINE あてのものです。「テーブルを表示」からやり直してください。"
+
+async function askLinkConfirm(member: LineMember | null, lineUserId: string, code: string): Promise<LineMessage[]> {
+  const userId = checkConfirmCode(code, lineUserId)
+  const [user] = userId ? await db.select().from(users).where(eq(users.id, userId)).limit(1) : []
+  if (!user || user.isGuestUser) return [plain(EXPIRED_CODE)]
+  if (member?.id === user.id) return [plain("サイトのテーブルは、この LINE にもう表示されています。"), await homeMessage(user.id)]
+  const moving = member ? (await mergeSummary(member.id)).tableCount : 0
+  return [linkConfirmCard(user.nickname || user.name || user.email || "名前なし", code, moving)]
+}
+
+/** 確認のボタン。ここで初めて、LINE とサイトのアカウントを結び付ける。 */
+async function confirmLink(lineUserId: string, code: string): Promise<LineMessage[]> {
+  const userId = checkConfirmCode(code, lineUserId)
+  if (!userId) return [plain(EXPIRED_CODE)]
+  let result: { ok: true; recalc: boolean } | { ok: false; reason: string }
+  const linked = await linkLineToUser(userId, lineUserId)
+  if (linked.ok) result = { ok: true, recalc: false }
+  else if (linked.reason === "other_account") {
+    const merged = await mergeLineAccountInto(userId, lineUserId)
+    result = merged.ok ? { ok: true, recalc: merged.recalculationRequired.length > 0 } : merged
+  } else result = linked
+  await lineAudit(userId, linked.ok || linked.reason !== "other_account" ? "link" : "merge", result.ok ? "ok" : result.reason)
+  if (!result.ok) {
+    const why = result.reason === "settled_conflict" ? "同じテーブルに両方のアカウントで参加していて、支払い済みかアーカイブの記録があります。データは変えていません。"
+      : result.reason === "has_other_line" ? "このアカウントのテーブルは、別の LINE に表示しています。"
+      : "ログインせずに作ったテーブルは、LINE に表示できません。"
+    return [plain(why)]
+  }
+  return [plain(result.recalc ? "サイトのテーブルを表示しました。両方のアカウントが参加していたテーブルは、幹事が精算をやり直してください。" : "サイトのテーブルを表示しました。"), await homeMessage(userId)]
 }
 
 async function homeMessage(userId: string) {

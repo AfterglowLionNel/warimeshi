@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/security/rate-limit";
 import "server-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -80,6 +81,10 @@ export async function joinOrAddMember(userId: string, isGuestUser: boolean, data
   if (table.invitePassword && !isOwner && !isGuest && !options.viaLinkedGroup) {
     if (!invitePassword) {
       return NextResponse.json({ error: "招待パスワードが正しくありません" }, { status: 403 });
+    }
+    // パスワードは4文字なので、人や IP を変えて試されないように、テーブル全体でも回数を抑える。
+    if (!(await rateLimit(`invite-password:${tableId}`, { windowSec: 3600, max: 60 })).allowed) {
+      return NextResponse.json({ error: "このテーブルはパスワードの試行が多すぎます。1時間ほどたってから、もう一度お試しください。" }, { status: 429 });
     }
     const normalizedInput = invitePassword.trim().toUpperCase();
     let isValid = false;

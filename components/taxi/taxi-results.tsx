@@ -1,5 +1,5 @@
 import { ConfirmAction, CopyAction, Yen } from "@/components/layout/controls"
-import { taxiLines, taxiText } from "@/lib/utils/share-amounts"
+import { taxiGroups, taxiText } from "@/lib/utils/share-amounts"
 import type { TaxiDraft, taxiPayload } from "./taxi-draft"
 import type { useTaxiRecord } from "./use-taxi-record"
 
@@ -31,11 +31,17 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
       </div>
       <div className="receipt-line" role="status" aria-live="polite" aria-atomic="true">
         {result ? <>
-          {taxiLines(result).map((line, index) =>
-            <div key={index} className="receipt-row taxi-share">
-              <span className="font-semibold">{line.label}</span>
-              <div className="text-right"><Yen amount={line.amount} />
-                {line.showCount && <span className="whitespace-nowrap ml-2">× {line.count}人</span>}
+          {taxiGroups(result).map((group, index) =>
+            <div key={index} className="taxi-share">
+              <div>
+                <strong>{group.label}</strong>
+                {group.count > 1 && <span className="note">（{group.count}人）</span>}
+              </div>
+              <div className="taxi-prices">
+                {group.lines.map(line => <div key={line.amount}>
+                  {group.lines.length > 1 && <span>{line.count}人は</span>}
+                  <Yen amount={line.amount} />
+                </div>)}
               </div>
             </div>)}
           <p className="note mt-3">

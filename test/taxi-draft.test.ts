@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { fareErrors, initialTaxi, restoreTaxi, taxiPayload } from "@/components/taxi/taxi-draft"
-import { taxiLines, taxiText } from "@/lib/utils/share-amounts"
+import { taxiGroups, taxiText } from "@/lib/utils/share-amounts"
 
 function stops() {
   const draft = initialTaxi()
@@ -14,11 +14,11 @@ describe("タクシーの入力と共有", () => {
   it("starts with two empty stops and keeps legacy splits when restored", () => {
     expect(taxiPayload(initialTaxi())).toBeNull()
     const { result, payload } = taxiPayload(stops())!
-    expect(taxiLines(result).map(line => line.amount)).toEqual([914, 2286])
+    expect(taxiGroups(result).map(group => group.lines[0].amount)).toEqual([914, 2286])
     expect(taxiPayload(restoreTaxi(payload)!)!.payload).toEqual(payload)
     const older = restoreTaxi({ ...payload, input: { ...payload.input, splitMethod: undefined } })!
     expect(older.split).toBe("segment")
-    expect(taxiLines(taxiPayload(older)!.result).map(line => line.amount)).toEqual([640, 2560])
+    expect(taxiGroups(taxiPayload(older)!.result).map(group => group.lines[0].amount)).toEqual([640, 2560])
   })
 
   it("does not save hidden fields or allow a bad hidden adjustment to block meter input", () => {
@@ -44,10 +44,26 @@ describe("タクシーの入力と共有", () => {
     draft.stops[1].count = 2
     for (const amount of [0, 1, 2, 26, 103, 3200, 100000000]) {
       draft.meter = String(amount)
-      const lines = taxiLines(taxiPayload(draft)!.result)
+      const lines = taxiGroups(taxiPayload(draft)!.result).flatMap(g => g.lines)
       expect(lines.reduce((n, r) => n + r.amount * r.count, 0)).toBe(amount)
       expect(lines.reduce((n, r) => n + r.count, 0)).toBe(5)
     }
+  })
+
+  it("keeps the seven riders in two stops even when the last person pays another yen", () => {
+    const draft = stops()
+    draft.stops[0].count = 2
+    draft.stops[1] = { ...draft.stops[1], count: 5, km: "2" }
+    const { result } = taxiPayload(draft)!
+    expect(taxiGroups(result)).toEqual([
+      { label: "1か所目", count: 2, lines: [{ amount: 267, count: 2 }] },
+      { label: "2か所目", count: 5, lines: [{ amount: 533, count: 4 }, { amount: 534, count: 1 }] },
+    ])
+    expect(taxiText(result, false, "タクシー").split("\n")).toEqual([
+      "タクシー割り勘 合計3,200円",
+      "1か所目（2人） 267円 × 2人",
+      "2か所目（5人） 533円 × 4人、534円 × 1人",
+    ])
   })
 
   it("preserves the active vehicle, modifiers, and the distance estimate across a save", () => {

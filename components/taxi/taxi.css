@@ -23,7 +23,13 @@
 .fare-options input[type=checkbox] { accent-color: var(--primary); width: 20px; height: 20px; }
 .fare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin-block: 16px; }
 .modifier-row { display: grid; grid-template-columns: 5rem 1fr 4rem; gap: 6px; }
-.taxi-share + .taxi-share { margin-top: 5px; }
+.taxi-share { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.taxi-share + .taxi-share { padding-top: 12px; margin-top: 12px; border-top: 1px dashed var(--paper-rule); }
+.taxi-prices { margin-left: auto; text-align: right; }
+.taxi-prices > div { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
+.taxi-prices > div + div { margin-top: 4px; }
+.taxi-prices > div:has(> span) .yen { font-size: clamp(1.45rem, 6.8vw, 1.88rem); }
+.taxi-prices > div > span { font-size: .95rem; }
 .taxi-tool .receipt:has(details) { padding-bottom: 12px; }
 .taxi-tool .receipt summary { font-size: .875rem; color: var(--muted-ink); font-weight: 500; }
 @media (max-width: 365px) {

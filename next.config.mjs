@@ -13,7 +13,7 @@ const securityHeaders = [
   },
   {
     key: "Referrer-Policy",
-    value: "strict-origin-when-cross-origin",
+    value: "no-referrer",
   },
 ]
 
@@ -41,6 +41,13 @@ const nextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      ...["/sw.js", "/offline.html"].map(source => ({
+        source,
+        headers: [
+          { key: "Cache-Control", value: "no-cache, must-revalidate" },
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      })),
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ]
   },

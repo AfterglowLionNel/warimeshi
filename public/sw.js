@@ -32,10 +32,16 @@ async function navigation(request) {
 
 self.addEventListener("fetch", event => {
   const { request } = event
-  if (request.method !== "GET" || request.mode !== "navigate") return
+  if (request.method !== "GET") return
   const url = new URL(request.url)
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return
-  if (request.headers.has("RSC") || request.headers.has("Next-Router-State-Tree") ||
-      request.headers.has("Next-Router-Prefetch") || url.searchParams.has("_rsc")) return
-  event.respondWith(navigation(request))
+  if (url.origin !== self.location.origin || url.pathname.endsWith("/events")) return
+  const router = request.headers.has("RSC") || request.headers.has("Next-Router-State-Tree") ||
+    request.headers.has("Next-Router-Prefetch") || url.searchParams.has("_rsc")
+  if (router || url.pathname.startsWith("/api/") || url.pathname.startsWith("/.well-known/")) {
+    event.respondWith(fetch(request).catch(() => new Response("Offline", {
+      status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    })))
+  } else if (request.mode === "navigate") {
+    event.respondWith(navigation(request))
+  }
 })

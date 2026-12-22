@@ -311,7 +311,7 @@ export function MenuOrderPad({ tableId, tableName, eventDate, guest, userId, cur
         )}
 
       </div>
-      <aside className="menu-cart" aria-label="メニューからの注文">
+      <section className="menu-cart" aria-label="メニューからの注文">
         <div className="registered-total receipt-row">
           <span>登録済みの合計</span>
           <strong>{formatYen(registered)}</strong>
@@ -343,7 +343,7 @@ export function MenuOrderPad({ tableId, tableName, eventDate, guest, userId, cur
             <span>確認して登録</span>
           </button>
         </div>}
-      </aside>
+      </section>
 
       <Dialog open={reviewOpen} onOpenChange={(open) => { if (!busy) setReviewOpen(open) }}>
         <DialogContent className="flex max-h-[calc(100dvh-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0" onCloseAutoFocus={(event) => { if (reviewButton.current?.isConnected) { event.preventDefault(); reviewButton.current.focus() } }}>

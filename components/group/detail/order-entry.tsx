@@ -1,37 +1,38 @@
-import { ChevronRight } from "lucide-react"
+import { Pencil, UsersRound } from "lucide-react"
 import { formatYen } from "@/lib/utils/format"
-import type { Order, TableMember } from "@/lib/types/group"
-import type { sharedOrderSource } from "@/lib/utils/shared-order"
+import type { DisplayOrder } from "@/lib/utils/order-ledger"
 
-export type DisplayOrder = {
-  key: string
-  orders: (Order & { member?: TableMember })[]
-  memberNames: string[]
-  itemName: string | null
-  totalAmount: number
-  isGrouped: boolean
-  source: ReturnType<typeof sharedOrderSource>
-}
-
-export function OrderEntry({ entry, readOnly, onEdit }: {
-  entry: DisplayOrder; readOnly: boolean; onEdit: () => void
+export function OrderEntry({ entry, readOnly, onEdit, colors, selected }: {
+  entry: DisplayOrder
+  readOnly: boolean
+  onEdit: () => void
+  colors: Record<string, string>
+  selected: string | null
 }) {
+  const { source, orders, memberNames, totalAmount, isGrouped } = entry
   const title = entry.itemName || "品名なし"
-  const source = entry.isGrouped ? entry.source : {
-    unitPrice: entry.orders[0].unit_price, quantity: entry.orders[0].quantity,
-  }
   const line = <>
-    <span className="order-info">
-      <span className="order-item">
-        <strong>{title}</strong>
-        {source && source.quantity > 1 && <span className="note">{formatYen(source.unitPrice)} × {source.quantity}</span>}
-      </span>
-      <span className="note">{entry.isGrouped ? entry.orders.map(o => `${o.member?.display_name || "不明"} ${formatYen(o.line_total)}`).join("、") : entry.memberNames[0]}</span>
+    <span className="order-person">
+      {isGrouped
+        ? <span className="member-ink shared-ink"><UsersRound size={15} aria-hidden /><span>{orders.length}人<span className="shared-word">でシェア</span></span></span>
+        : <span className="member-ink" style={{ backgroundColor: colors[orders[0].member_id] }}><bdi>{memberNames[0]}</bdi></span>}
     </span>
-    <strong className="order-price">{formatYen(entry.totalAmount)}</strong>
+    <span className="order-info">
+      <strong>{title}</strong>
+      {source && source.quantity > 1 && <span className="order-unit-mobile">{formatYen(source.unitPrice)} × {source.quantity}</span>}
+    </span>
+    <span className="order-unit"><span className="sr-only">単価 </span>{source ? formatYen(source.unitPrice) : "—"}</span>
+    <span className="order-quantity"><span className="sr-only">数量 </span>{source ? source.quantity.toLocaleString("ja-JP") : "—"}</span>
+    <strong className="order-price"><span className="sr-only">金額 </span>{formatYen(totalAmount)}</strong>
+    {!readOnly && <Pencil className="order-pencil" size={16} aria-hidden />}
+    {isGrouped && <span className="order-parts">
+      {orders.map((o, index) => <span className={selected === o.member_id ? "chosen-share" : undefined} key={o.id}>
+        <bdi>{memberNames[index]}</bdi> {formatYen(o.line_total)}
+      </span>)}
+    </span>}
   </>
   return readOnly ? <div className="order-entry">{line}</div> :
     <button type="button" className="order-entry" onClick={onEdit}>
-      {line}<span className="sr-only">の注文を編集</span><ChevronRight size={16} aria-hidden />
+      {line}<span className="sr-only">の注文を編集</span>
     </button>
 }

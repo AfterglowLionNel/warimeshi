@@ -1,7 +1,7 @@
 "use client"
 import { useRef } from "react"
 import { MemberList } from "./detail/member-list"
-import { OrderEntry, type DisplayOrder } from "./detail/order-entry"
+import { OrderEntry } from "./detail/order-entry"
 import { OrderEditor } from "./detail/order-editor"
 import { BrandMark } from "@/components/layout/brand-mark"
 import { eventLabel } from "@/lib/utils/event-label"
@@ -15,7 +15,7 @@ import { MenuOrderPad } from "./menu-order-pad"
 import { ViewSwitch, type GroupView } from "./detail/view-switch"
 import { AddOrderDialog } from "./detail/add-order-dialog"
 import { TotalCard } from "./detail/total-card"
-import { sharedOrderSource } from "@/lib/utils/shared-order"
+import { filterOrders, groupOrderLines, type DisplayOrder, type OrderSort } from "@/lib/utils/order-ledger"
 
 import { useRouter } from "next/navigation"
 
@@ -23,7 +23,6 @@ import type React from "react"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import type { Order, TableMember } from "@/lib/types/group"
 import type { TableView } from "@/lib/services/table-view"
 import { useTableEvents } from "@/lib/hooks/use-table-events"
 import { TableCheckout } from "./table-checkout"
@@ -35,12 +34,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   ArrowLeft,
-  ArrowUpDown,
-  List,
+  SlidersHorizontal,
   Plus,
   Search,
   Settings,
@@ -51,11 +47,16 @@ import { toast } from "sonner"
 import { getGuestToken } from "@/lib/guest/guest-session"
 
 
-type SortField = "display_name" | "unit_price" | "quantity" | "created_at"
 type SortDirection = "asc" | "desc"
 
 const ITEMS_PER_PAGE = 10
-const MEMBER_COLORS = ["#e0f2fe", "#fef9c3", "#ede9fe", "#dcfce7", "#f1f5f9", "#ffe4e6", "#dbeafe", "#fee2e2"]
+const MEMBER_COLORS = ["#dcebf4", "#fce8c3", "#d6eee4", "#f8dfdf", "#e9e1f5", "#e6edcc", "#fae0cc", "#e0e5f9"]
+const SORTS = [
+  ["created_at", "desc", "新しい順"], ["created_at", "asc", "古い順"],
+  ["amount", "desc", "金額が高い順"], ["amount", "asc", "金額が低い順"],
+  ["quantity", "desc", "数量が多い順"], ["quantity", "asc", "数量が少ない順"],
+  ["display_name", "asc", "名前順"], ["display_name", "desc", "名前の逆順"],
+] as const
 
 function getApiHeaders(): Record<string, string> {
   const headers: Record<string, string> = {}
@@ -87,9 +88,12 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
   const [inviteOpen, setInviteOpen] = useState(false)
   const [addOrderOpen, setAddOrderOpen] = useState(false)
 
-  const [filterMember, setFilterMember] = useState<string>("__all__")
+  const [memberFilter, setMemberFilter] = useState<string | null>(null)
+  const selectedMember = members.find(m => m.id === memberFilter)
+  const filterMember = selectedMember?.id ?? null
+  const ledgerRef = useRef<HTMLElement>(null)
   const [searchQuery, setSearchQuery] = useState("")
-  const [sortField, setSortField] = useState<SortField>("created_at")
+  const [sortField, setSortField] = useState<OrderSort>("created_at")
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
   const [currentPage, setCurrentPage] = useState(1)
 
@@ -134,8 +138,8 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
   // Payment refresh trigger
   const [paymentRefresh, setPaymentRefresh] = useState(0)
   const memberColorMap = useMemo(() => {
-    const sortedMembers = [...members].sort((a, b) => a.id.localeCompare(b.id))
-    return sortedMembers.reduce<Record<string, string>>((acc, member, idx) => {
+    // The API supplies members in join order. New arrivals keep earlier colors intact.
+    return members.reduce<Record<string, string>>((acc, member, idx) => {
       acc[member.id] = MEMBER_COLORS[idx % MEMBER_COLORS.length]
       return acc
     }, {})
@@ -203,87 +207,21 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
     await fetchUpdates()
   }
 
-  const processedOrders = useMemo(() => {
-    let result = [...orders]
+  const groupedOrders = useMemo(() => groupOrderLines(orders), [orders])
+  const displayOrders = useMemo(() =>
+    filterOrders(groupedOrders, filterMember, searchQuery, sortField, sortDirection),
+    [groupedOrders, filterMember, searchQuery, sortField, sortDirection])
 
-    if (filterMember !== "__all__") {
-      result = result.filter((o) => o.member_id === filterMember)
-    }
+  const changeFilter = (memberId: string | null, query = "") => {
+    setMemberFilter(memberId)
+    setSearchQuery(query)
+    setCurrentPage(1)
+  }
 
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase()
-      result = result.filter(
-        (o) => o.item_name?.toLowerCase().includes(query) || o.member?.display_name.toLowerCase().includes(query),
-      )
-    }
-
-    result.sort((a, b) => {
-      let comparison = 0
-      switch (sortField) {
-        case "display_name":
-          comparison = (a.member?.display_name || "").localeCompare(b.member?.display_name || "", "ja")
-          break
-        case "unit_price":
-          comparison = a.unit_price - b.unit_price
-          break
-        case "quantity":
-          comparison = a.quantity - b.quantity
-          break
-        case "created_at":
-        default:
-          comparison = new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-      }
-      return sortDirection === "asc" ? comparison : -comparison
-    })
-
-    return result
-  }, [orders, filterMember, searchQuery, sortField, sortDirection])
-
-  const displayOrders = useMemo((): DisplayOrder[] => {
-    const groups = new Map<string, (Order & { member?: TableMember })[]>()
-    // A search may match just one participant. Keep the full shared dish for display and writes.
-    for (const order of orders) {
-      if (order.shared_group_id) {
-        const existing = groups.get(order.shared_group_id) || []
-        existing.push(order)
-        groups.set(order.shared_group_id, existing)
-      }
-    }
-
-    const result: DisplayOrder[] = []
-
-    // Add grouped orders (use first occurrence position)
-    const seen = new Set<string>()
-    for (const order of processedOrders) {
-      if (order.shared_group_id) {
-        if (seen.has(order.shared_group_id)) continue
-        seen.add(order.shared_group_id)
-        const groupOrders = groups.get(order.shared_group_id)!
-        const totalAmount = groupOrders.reduce((sum, o) => sum + o.line_total, 0)
-        result.push({
-          key: order.shared_group_id,
-          orders: groupOrders,
-          memberNames: groupOrders.map((o) => o.member?.display_name || "不明"),
-          itemName: groupOrders[0]?.item_name || null,
-          totalAmount,
-          isGrouped: true,
-          source: sharedOrderSource(groupOrders),
-        })
-      } else {
-        result.push({
-          key: order.id,
-          orders: [order],
-          memberNames: [order.member?.display_name || "不明"],
-          itemName: order.item_name,
-          totalAmount: order.line_total,
-          isGrouped: false,
-          source: null,
-        })
-      }
-    }
-
-    return result
-  }, [processedOrders, orders])
+  function focusOrders() {
+    ledgerRef.current?.focus({ preventScroll: true })
+    ledgerRef.current?.scrollIntoView({ block: "start" })
+  }
 
   const totalPages = Math.max(1, Math.ceil(displayOrders.length / ITEMS_PER_PAGE))
   const paginatedDisplayOrders = displayOrders.slice(
@@ -336,7 +274,6 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
   }
 
   const totals = useMemo(() => {
-    const orderCount = new Set(orders.map(order => order.shared_group_id || order.id)).size
     const orderSubtotal = orders.reduce((sum, o) => sum + o.line_total, 0)
     const bill = calculateBill(orderSubtotal, billing)
     const totalAmount = bill.totalAmount
@@ -345,16 +282,15 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
       const memberOrders = orders.filter((o) => o.member_id === member.id)
       return {
         member,
-        quantity: memberOrders.reduce((sum, o) => sum + o.quantity, 0),
         amount: memberOrders.reduce((sum, o) => sum + o.line_total, 0),
         count: memberOrders.length,
       }
     })
 
-    return { orderCount, totalAmount, byMember, orderSubtotal, bill }
+    return { totalAmount, byMember, bill }
   }, [orders, members, billing])
 
-  const filterActive = !!searchQuery || filterMember !== "__all__"
+  const filterActive = !!searchQuery.trim() || !!filterMember
   return (
     <>
       <header className="table-header">
@@ -372,33 +308,35 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
         </div>
       </header>
       <main className="work-width table-page" data-view={view} aria-busy={!interactive}>
-        <div className="table-title">
-          <h1>{table.name}</h1>
-          <div className="note flex flex-wrap gap-x-3">
-            <span>{eventLabel(table.event_date)}</span>
-            <span>{members.length}人</span>
-            {currentMembership.is_master && <span>幹事</span>}
-            {table.is_archived && <span>アーカイブ済み</span>}
-            {disconnected && !syncFailed && <span role="status">再接続中</span>}
+        <div className={table.name.length > 22 ? "table-bar long-title" : "table-bar"}>
+          <div className="table-title">
+            <h1>{table.name}</h1>
+            <div className="note flex flex-wrap gap-x-3">
+              <span>{eventLabel(table.event_date)}</span>
+              <span>{members.length}人</span>
+              {currentMembership.is_master && <span>幹事</span>}
+              {table.is_archived && <span>アーカイブ済み</span>}
+              {disconnected && !syncFailed && <span role="status">再接続中</span>}
+            </div>
           </div>
-        </div>
-        <div className="table-view">
-          <ViewSwitch view={view} onChange={goToView} cartCount={cartCount} />
-          <div id="wm-menu-who-slot" hidden={view !== "menu"} />
+          <div className="table-view">
+            <ViewSwitch view={view} onChange={goToView} cartCount={cartCount} />
+            <div id="wm-menu-who-slot" hidden={view !== "menu"} />
+          </div>
         </div>
         {syncFailed && <p role="alert" className="form-error">
           最新の注文を取得できませんでした。表示は前回取得した内容です。
           <button type="button" className="action-link" onClick={() => void fetchUpdates()}>再読み込み</button>
         </p>}
         <div className="table-work">
-          {view === "menu" && <TotalCard bill={totals.bill} count={totals.orderCount} compact />}
+          {view === "menu" && <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} compact />}
 
         {table.is_archived
           ? view === "menu" && <p className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] px-4 py-6 text-sm text-[var(--wm-ink-2)]">アーカイブ済みの会計には注文を足せません。</p>
           : <div hidden={view !== "menu"}><MenuOrderPad tableId={table.id} tableName={table.name} eventDate={table.event_date} guest={isGuestUser} userId={currentUserId} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => goToView("orders")} /></div>}
         {view === "orders" && (<>
         <section className="table-actions" aria-label="注文の追加と参加者">
-          <TotalCard bill={totals.bill} count={totals.orderCount} />
+          <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} />
           {!table.is_archived && <div className="order-dock"><div className="quick-order">
             <button ref={addOrderButtonRef} disabled={!interactive} type="button" className="main-action" onClick={() => setAddOrderOpen(true)}>
               <Plus size={19} />注文を追加
@@ -406,6 +344,11 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
             <AiOrderLauncher table={table.name} date={table.event_date} guest={isGuestUser} />
           </div></div>}
           <MemberList entries={totals.byMember} current={currentMembership.id} readOnly={table.is_archived}
+            colors={memberColorMap} selected={filterMember} onSelect={id => {
+              changeFilter(id)
+              const top = ledgerRef.current?.getBoundingClientRect().top
+              if (top != null && (top < 48 || top > window.innerHeight - 220)) focusOrders()
+            }}
             extras={totals.bill.taxMode === "excluded" || totals.bill.coverSubtotal > 0}
             onAdd={() => setShowGuestForm(true)} />
 
@@ -425,101 +368,67 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           )}
         </section>
 
-        <section aria-labelledby="orders-heading" className="ledger">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="orders-heading" className="title-2">注文一覧
-              {filterActive && <span className="note ml-2 font-normal">{displayOrders.length}件</span>}
-            </h2>
-            {orders.length > 0 && <button type="button" aria-expanded={showOrderFilters}
-              onClick={() => setShowOrderFilters(v => !v)} className={filterActive ? "action-link" : "plain-action"}>
-              <List size={16} />{filterActive ? "絞り込み中" : "絞り込み・並べ替え"}
+        <section id="order-results" aria-labelledby="orders-heading" className="ledger" ref={ledgerRef}
+          data-large={paginatedDisplayOrders.some(entry => entry.totalAmount >= 1000000) || undefined} tabIndex={-1}>
+          <div className="ledger-heading">
+            <h2 id="orders-heading" className="title-2">注文一覧</h2>
+            {orders.length > 0 && <button type="button" aria-expanded={showOrderFilters} aria-controls="order-filters"
+              onClick={() => setShowOrderFilters(v => !v)} className="plain-action filter-switch">
+              <SlidersHorizontal size={16} aria-hidden />絞り込み・並べ替え
             </button>}
+            {orders.length > 0 && <div className="order-filters" id="order-filters" data-open={showOrderFilters}>
+              <select className="straight-input mobile-member" value={filterMember || ""} aria-label="注文した人で絞り込む"
+                onChange={e => changeFilter(e.target.value || null, searchQuery)}>
+                <option value="">全員</option>
+                {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+              </select>
+              <label className="order-search">
+                <Search size={17} aria-hidden />
+                <input type="search" className="straight-input" aria-label="品名・参加者を検索" placeholder="品名・参加者を検索"
+                  value={searchQuery} onChange={e => changeFilter(filterMember, e.target.value)} />
+              </label>
+              <select className="straight-input order-sort" aria-label="並べ替えの基準"
+                value={SORTS.findIndex(([field, direction]) => field === sortField && direction === sortDirection)}
+                onChange={e => {
+                  const [field, direction] = SORTS[Number(e.target.value)]
+                  setSortField(field)
+                  setSortDirection(direction)
+                  setCurrentPage(1)
+                }}>
+                {SORTS.map(([, , title], i) => <option key={title} value={i}>{title}</option>)}
+              </select>
+            </div>}
+          </div>
+          <div className="filter-result" role="status">
+            {filterActive && <>
+              <span>{selectedMember && <><bdi>{selectedMember.display_name}</bdi>の注文 </>}
+                {searchQuery.trim() && <>「<bdi>{searchQuery.trim()}</bdi>」</>}{displayOrders.length}件</span>
+              <button className="action-link" type="button" onClick={() => { changeFilter(null); ledgerRef.current?.focus() }}>
+                <X size={16} aria-hidden />絞り込みを解除
+              </button>
+            </>}
           </div>
           {orders.length === 0 ? (
             <p className="note py-5 fine-rule">まだ注文がありません。</p>
           ) : (<>
-            {showOrderFilters && (
-              <div className="mb-3 space-y-2">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <Select
-                  value={filterMember}
-                  onValueChange={(v) => {
-                    setFilterMember(v)
-                    setCurrentPage(1)
-                  }}
-                >
-                  <SelectTrigger aria-label="注文した人で絞り込む" className="w-full min-h-11 sm:w-32">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">全員</SelectItem>
-                    {members.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.display_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    aria-label="品名・参加者を検索" placeholder="品名・参加者を検索"
-                    className="pl-9"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value)
-                      setCurrentPage(1)
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted-foreground">並べ替え</span>
-                <Select
-                  value={sortField}
-                  onValueChange={(v) => {
-                    setSortField(v as SortField)
-                    setCurrentPage(1)
-                  }}
-                >
-                  <SelectTrigger aria-label="並べ替えの基準" className="w-32 min-h-11 text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="display_name">名前順</SelectItem>
-                    <SelectItem value="created_at">登録順</SelectItem>
-                    <SelectItem value="unit_price">金額</SelectItem>
-                    <SelectItem value="quantity">数量</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="min-h-11 text-sm"
-                  onClick={() => setSortDirection((d) => (d === "asc" ? "desc" : "asc"))}
-                >
-                  <ArrowUpDown className="h-3 w-3 mr-1" />
-                  {sortDirection === "asc" ? "昇順" : "降順"}
-                </Button>
-                {filterActive && <button type="button" className="action-link" onClick={() => {
-                  setFilterMember("__all__"); setSearchQuery(""); setCurrentPage(1)
-                }}>解除</button>}
-              </div>
-              </div>
-            )}
             {paginatedDisplayOrders.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
-                {searchQuery || filterMember !== "__all__" ? "該当する注文はありません" : "注文はありません"}
+                該当する注文はありません
               </p>
             ) : (
+              <>
+              <div className="order-columns" aria-hidden="true">
+                <span>注文した人</span><span>品名</span><span>単価</span><span>数量</span><span>金額</span>
+              </div>
               <ul className="order-list">
                 {paginatedDisplayOrders.map(entry => <li key={entry.key}>
                   {editing?.key === entry.key ?
                     <OrderEditor entry={editing} tableId={table.id} members={members}
                       onCancel={() => setEditing(null)} onSaved={refreshOrders} /> :
-                    <OrderEntry entry={entry} readOnly={table.is_archived} onEdit={() => setEditing(entry)} />}
+                    <OrderEntry entry={entry} readOnly={table.is_archived} colors={memberColorMap} selected={filterMember} onEdit={() => setEditing(entry)} />}
                 </li>)}
               </ul>
+              </>
             )}
 
             {/* ページの切り替え */}
@@ -529,7 +438,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
                   variant="outline"
                   size="sm"
                   disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  onClick={() => { setCurrentPage(p => Math.max(1, p - 1)); focusOrders() }}
                   className="min-w-[72px]"
                 >
                   ← 前へ
@@ -544,7 +453,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
                   variant="outline"
                   size="sm"
                   disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => { setCurrentPage(p => Math.min(totalPages, p + 1)); focusOrders() }}
                   className="min-w-[72px]"
                 >
                   次へ →
@@ -574,7 +483,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
         taxMode={billing.taxMode}
         billingVersion={billingVersion}
         returnFocusRef={addOrderButtonRef}
-        onSaved={refreshOrders}
+        onSaved={async () => { changeFilter(null); await refreshOrders() }}
       />
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>

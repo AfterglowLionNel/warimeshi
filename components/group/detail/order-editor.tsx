@@ -6,7 +6,7 @@ import { menuHeaders } from "@/lib/menu/client"
 import { MAX_ORDER_TOTAL, orderTotal } from "@/lib/utils/money"
 import type { TableMember } from "@/lib/types/group"
 import { ConfirmAction, NumberField } from "@/components/layout/controls"
-import type { DisplayOrder } from "./order-entry"
+import type { DisplayOrder } from "@/lib/utils/order-ledger"
 
 function sharedKey(tableId: string, entry: DisplayOrder) {
   return {

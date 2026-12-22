@@ -6,7 +6,8 @@
   --control: #928575;
   --gutter: max(clamp(16px, 5.13vw, 24px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --column: 510px;
-  --spread: 940px;
+  --spread: clamp(1100px, 81vw, 1220px);
+  --work-gap: clamp(28px, 4vw, 60px);
   --dock: calc(64px + env(safe-area-inset-bottom, 0px));
   --fit: calc(100% - 2 * var(--gutter));
 }
@@ -108,7 +109,11 @@ button, a, input, select, textarea, summary { touch-action: manipulation; }
   .brand-link { font-size: 18px; }
 }
 @media (min-width: 900px) {
-  :root { --dock: 0px; }
+  :root { --dock: 0px; --gutter: clamp(24px, 4vw, 72px); }
+  .masthead nav { gap: clamp(14px, 2.05vw, 32px); font-size: 1rem; }
+  .masthead nav a { border-bottom: 3px solid transparent; padding-top: 3px; }
+  .masthead nav a[aria-current] { border-bottom-color: currentColor; }
+  .masthead .mast-action { font-size: .96rem; }
   .site-width, .work-width { width: min(var(--fit), var(--spread)); }
   .work-width, .reading-width { padding-block: 40px 64px; }
   .mobile-tabs { display: none; }

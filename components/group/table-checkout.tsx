@@ -244,7 +244,7 @@ export function TableCheckout({
     </div>
     <section className={`split-settings${single ? " first-settlement" : ""}`} id="split-settings" aria-label="割り勘の設定">
       {!canSettle && !table.is_archived && <p className="note">割り方は幹事が設定します。自分が払った分と受け取った分にチェックを付けられます。</p>}
-      {canSettle && <fieldset disabled={!settingsLoaded || isCalculating || changed} className="min-w-0 grid gap-4">
+      {canSettle && <fieldset disabled={!settingsLoaded || isCalculating || changed} className="min-w-0 grid grid-cols-1 gap-4">
         <legend className="title-2 mb-3">割り勘の設定</legend>
         {single && <div className="receipt-row"><span>合計</span><strong>{formatYen(totalAmount)}</strong></div>}
         <div>
@@ -286,7 +286,7 @@ export function TableCheckout({
               ))}
               {invalidPayment && <p className="form-error" role="alert">立て替えた額を0円以上の整数で入力してください。</p>}
               <p role="status" className={`text-sm ${paidRemaining === 0 ? "text-muted-foreground" : "text-destructive"}`}>
-                入力の合計 {formatYen(paidTotal)} / 会計の合計 {formatYen(totalAmount)}
+                <span className="whitespace-nowrap">入力 {formatYen(paidTotal)}</span> / <span className="whitespace-nowrap">会計 {formatYen(totalAmount)}</span>
                 {paidRemaining > 0 && `（あと ${formatYen(paidRemaining)}）`}
                 {paidRemaining < 0 && `（${formatYen(-paidRemaining)} 多い）`}
               </p>
@@ -301,7 +301,7 @@ export function TableCheckout({
             <button type="button" aria-pressed={splitMode === "weighted"} onClick={() => setSplitMode("weighted")}>差をつける</button>
           </div>
           {splitMode === "weighted" && <>
-            <p className="line-note">普通を1として、少なめは0.5倍、多めは1.5倍で分けます。</p>
+            <p className="line-note">少なめは普通の半分、多めは1.5倍です。</p>
             {members.map(member => <div key={member.id} className="split-row">
               <span>{member.display_name}</span>
               {exemptMemberId === member.id ? <span>0円</span> : <div role="group" aria-label={member.display_name + "の負担"}>

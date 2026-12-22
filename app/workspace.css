@@ -3,7 +3,7 @@
   --paper: #fff2d5;
   --paper-rule: #c8a66c;
   --muted-ink: #625e54;
-  --control: #b8ad9d;
+  --control: #928575;
   --gutter: max(clamp(16px, 5.13vw, 24px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --column: 510px;
   --spread: 940px;
@@ -12,6 +12,7 @@
 }
 html { scroll-padding-block: 1rem calc(var(--dock) + 16px); }
 body { line-height: 1.65; overflow-wrap: anywhere; }
+fieldset { min-inline-size: 0; }
 button:enabled, [role=button]:not([aria-disabled=true]), summary, select:enabled { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 button, a, input, select, textarea, summary { touch-action: manipulation; }
@@ -36,6 +37,7 @@ button, a, input, select, textarea, summary { touch-action: manipulation; }
 .mast-action > button, .mast-action > a { gap: .4rem; font-weight: 500; color: var(--muted-ink); }
 .mast-action > button:disabled { opacity: .55; }
 .masthead nav { display: none; gap: 1.25rem; margin-left: auto; font-size: .9rem; font-weight: 600; }
+.masthead nav a { min-width: 44px; justify-content: center; }
 .masthead nav [aria-current], .masthead a:hover, .mast-action button:enabled:hover { color: var(--primary); }
 .mobile-tabs {
   position: fixed; inset: auto 0 0; z-index: 40; display: flex; justify-content: center;
@@ -165,7 +167,7 @@ button, a, input, select, textarea, summary { touch-action: manipulation; }
 .large-number input::placeholder { color: #aaa396; font-weight: 500; }
 .calc-sheet { display: grid; gap: 24px; align-items: start; }
 .calc-sheet > * { min-width: 0; }
-.calculation-summary { display: grid; gap: 16px; }
+.calculation-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .calculation-summary .main-action { min-height: 54px; }
 .calc-help { margin-top: 26px; padding-top: 6px; border-top: 1px solid var(--border); }
 .calc-help summary, .field-disclosure { padding: 12px 0; min-height: 48px; font-size: .95rem; font-weight: 600; }

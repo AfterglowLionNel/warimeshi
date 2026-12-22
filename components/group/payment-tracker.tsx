@@ -125,7 +125,7 @@ export function PaymentTracker({
         <span>{name(currentMemberId)}（あなた）</span>
         {preview ? <b>確定前</b> : mine.total > 0 && <span>{mine.paid} / {mine.total}件 {mine.pay ? "支払い済み" : "受け取り済み"}</span>}
       </div>
-      <div className="receipt-row personal-amount">
+      <div className={totalAmount >= 10_000_000 ? "receipt-row personal-amount large-amounts" : "receipt-row personal-amount"}>
         <strong>{mine.label}</strong>
         {mine.amount > 0 && <Yen amount={mine.amount} />}
       </div>
@@ -171,7 +171,7 @@ export function PaymentTracker({
       })}
     </ul>
     <h2 className="title-2 tracker-heading">各自の負担</h2>
-    <table className="burdens">
+    <table className={totalAmount >= 10_000_000 ? "burdens large-amounts" : "burdens"}>
       <thead><tr><th scope="col">名前</th><th scope="col">負担額</th><th scope="col">立替額</th></tr></thead>
       <tbody>{shareMembers.map(m => <tr key={m.id}>
         <th scope="row">{m.name}{m.id === currentMemberId && <small>（あなた）</small>}</th>

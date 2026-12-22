@@ -41,7 +41,7 @@ export default function AiGuide() {
             <a href="#connect" className="main-action">AIアプリとつなぐ<ArrowDown size={17} aria-hidden /></a>
             <a href="#order" className="action-link">依頼文の例<ArrowDown size={16} aria-hidden /></a>
           </nav>
-          <p className="note">会計をAIから読み書きするために、MCPという仕組みを使います。</p>
+          <p className="note">AIとwarimeshiの接続にはMCPを使います。</p>
           <div className="guide-chat">
             <p className="guide-voice">AIに送るメッセージの例</p>
             <p className="guide-speech">「金曜のごはん」に、みなとの焼きおにぎりを300円で2個、あおいのだし巻き卵を650円で1つ。合計を先に見せて。</p>
@@ -75,7 +75,7 @@ export default function AiGuide() {
         <p>テーブルを選んだら、名前や金額を自分の注文に書き換えて送ってください。テーブルの「AIで記録」なら、日付とテーブル名が入った依頼文をコピーできます。</p>
         <div className="guide-pair prompt-pair">
           <Examples />
-          <aside className="photo-example" aria-label="撮影するレシートの例">
+          <div className="photo-example" role="group" aria-label="撮影するレシートの例">
             <div className="receipt guide-ticket">
               <p className="font-semibold text-center">お会計</p>
               <div className="receipt-line">
@@ -91,7 +91,7 @@ export default function AiGuide() {
             <h3 className="mt-5">登録前に確かめること</h3>
             <p>テーブル名と日付、誰の注文か、数量、合計を照らし合わせます。すでに入力した品があれば、重複する分を除いてもらいます。</p>
             <Link href="/guide#photo" className="action-link">LINEから写真を渡す方法<ArrowRight size={16} aria-hidden /></Link>
-          </aside>
+          </div>
         </div>
       </section>
       <section id="disconnect" className="guide-section guide-pair">

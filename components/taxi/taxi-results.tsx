@@ -18,11 +18,15 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
   const result = calculation?.result
   const payerName = draft.payee?.name ?? ""
   const groups = result ? taxiGroups(result) : []
-  const choices = groups.flatMap((group, i) => group.lines.map(line => ({
-    id: JSON.stringify([i, group.label, line.amount, group.count]),
-    label: group.label + "（" + formatYen(line.amount) + "）",
-    amount: line.amount,
-  })))
+  const choices = groups.flatMap((group, i) => group.lines.map(({ amount }) => {
+    const label = group.label + "（" + formatYen(amount) + "）"
+    const namedStop = result?.mode === "segments" && result.segments[i].name.trim()
+    return {
+      id: JSON.stringify([i, group.label, amount, group.count]),
+      label, amount,
+      option: namedStop ? `${i + 1}か所目・${formatYen(amount)}　${group.label}` : label,
+    }
+  }))
   const selected = choices.find(item => item.id === draft.payee?.id)
   const vehicle = draft.estimate && draft.vehicle === "daiko" ? "運転代行" : "タクシー"
   const people = result?.mode === "segments" ? result.totalPassengers : result?.personCount
@@ -47,7 +51,7 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
             <div key={index} className="taxi-share">
               <div>
                 <strong>{group.label}</strong>
-                {group.count > 1 && <span className="note">（{group.count}人）</span>}
+                {group.count > 1 && <span className="note whitespace-nowrap">（{group.count}人）</span>}
               </div>
               <div className="taxi-prices">
                 {group.lines.map(line => <div key={line.amount}>
@@ -89,7 +93,7 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
           onPayee(e.target.value ? { id: e.target.value, name: "" } : undefined)
         }}>
           <option value="">指定しない</option>
-          {choices.map(choice => <option value={choice.id} key={choice.id}>{choice.label}</option>)}
+          {choices.map(choice => <option value={choice.id} key={choice.id}>{choice.option}</option>)}
         </select>
       </div>
       {selected && <>

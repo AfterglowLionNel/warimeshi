@@ -5,11 +5,12 @@
 .taxi-origin { display: flex; align-items: center; gap: 12px; padding-left: 26px; position: relative; }
 .taxi-origin::before { content: ""; position: absolute; left: 1px; top: 16px; width: 12px; height: 12px; border-radius: 3px; background: var(--foreground); }
 .taxi-origin::after { content: ""; position: absolute; left: 6px; top: 31px; height: 28px; border-left: 2px dashed #cdb48f; }
-.taxi-origin input { border-bottom: 1px solid var(--wm-line); min-height: 44px; min-width: 0; flex: 1; }
+.taxi-origin input::placeholder { color: var(--muted-ink); opacity: 1; }
+.taxi-origin input { border-bottom: 1px solid var(--control); min-height: 44px; min-width: 0; flex: 1; }
 .taxi-tool .split-choice { padding-block: 7px; }
 .taxi-tool .split-choice select { min-height: 44px; }
 .taxi-origin label { font-weight: 600; }
-.taxi-payee select { width: auto; min-height: 44px; max-width: 68%; padding-block: 6px; font-size: .9375rem; }
+.taxi-payee select { width: auto; min-height: 44px; max-width: 100%; padding-block: 6px; text-overflow: ellipsis; }
 .taxi-tool #taxi-receipt { scroll-margin-top: 16px; }
 .taxi-tool #taxi-receipt:focus:not(:focus-visible) { outline: none; }
 .taxi-bar { position: fixed; inset: auto 0 var(--dock); z-index: 36; background: var(--paper); border-top: 1px solid var(--paper-rule); }
@@ -18,7 +19,8 @@
 .taxi-bar button > svg { align-self: center; }
 .taxi-bar b { display: block; }
 .taxi-bar b > span { margin-right: 5px; font-size: .875rem; font-weight: 500; }
-.taxi-bar small { display: block; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-ink); }
+.taxi-bar small { display: flex; font-size: .8125rem; white-space: nowrap; color: var(--muted-ink); }
+.taxi-bar small > span { overflow: hidden; text-overflow: ellipsis; }
 .taxi-bar b { font-size: 1.05rem; }
 .taxi-tool:has(.taxi-bar) :is(input, button, select, summary) { scroll-margin-bottom: 88px; }
 .taxi-tool .back-to-table { margin-block: -12px 12px; justify-content: start; text-align: left; }
@@ -47,7 +49,7 @@
 .modifier-row { display: grid; grid-template-columns: 5rem 1fr 4rem; gap: 6px; }
 .taxi-share { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
 .taxi-share + .taxi-share { padding-top: 12px; margin-top: 12px; border-top: 1px dashed var(--paper-rule); }
-.taxi-prices { margin-left: auto; text-align: right; }
+.taxi-prices { margin-left: auto; text-align: right; max-width: 100%; }
 .taxi-prices > div { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
 .taxi-prices > div + div { margin-top: 4px; }
 .taxi-prices > div:has(> span) .yen { font-size: clamp(1.45rem, 6.8vw, 1.88rem); }

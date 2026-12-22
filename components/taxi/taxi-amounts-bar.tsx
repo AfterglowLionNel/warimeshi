@@ -45,7 +45,7 @@ export function TaxiAmountsBar({ groups, estimate }: {
       receipt?.scrollIntoView({ block: "start" })
     }}>
       {detailed ? groups.map((group, index) => <span key={index}>
-        <small>{estimate ? "概算 " : ""}{groups.length === 1 ? "1人あたり" : group.label}{group.count > 1 && `（${group.count}人）`}</small>
+        <small>{estimate ? "概算 " : ""}<span>{groups.length === 1 ? "1人あたり" : group.label}</span>{group.count > 1 && `（${group.count}人）`}</small>
         {group.lines.map(line => <b key={line.amount}>
           {group.lines.length > 1 && <span>{line.count}人は</span>}
           {groups.length > 1 && group.count > 1 && group.lines.length === 1 && "各"}{formatYen(line.amount)}

@@ -63,7 +63,7 @@ export function SplitCalculator({ initial }: { initial: ReturnType<typeof readCa
           <button type="button" aria-pressed={!weighted} onClick={() => { if (weighted) { setWeighted(false); resetDraw() } }}>均等に割る</button>
           <button type="button" aria-pressed={weighted} onClick={() => { if (!weighted) { setWeighted(true); resetDraw() } }}>差をつける</button>
         </div>
-        {weighted ? <p className="line-note py-2">普通を1として、少なめは0.5倍、多めは1.5倍です。</p> :
+        {weighted ? <p className="line-note py-2">少なめは普通の半分、多めは1.5倍です。</p> :
           <label className="inline-flex items-center gap-2 min-h-12 cursor-pointer text-[15px]">
             <input type="checkbox" className="size-5 accent-primary" checked={showNames} onChange={e => setShowNames(e.target.checked)} />
             名前を付ける

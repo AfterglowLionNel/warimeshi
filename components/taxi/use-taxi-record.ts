@@ -52,10 +52,11 @@ export function useTaxiRecord(tableId: string | undefined, setDraft: (draft: Tax
     }
   }, [tableId, setDraft])
 
+  const invalidate = useCallback(() => { generation.current++ }, [])
   useEffect(() => {
     void read(false)
-    return () => { generation.current++ }
-  }, [read])
+    return invalidate
+  }, [read, invalidate])
 
   async function save(calculation: ReturnType<typeof taxiPayload>) {
     if (!tableId || !calculation || reading || posting.current || revision === undefined) return

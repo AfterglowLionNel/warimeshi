@@ -1,0 +1,69 @@
+.table-page { padding-top: 18px; }
+.table-title { display: flex; align-items: center; justify-content: space-between; column-gap: 12px; }
+.table-title > svg { width: clamp(68px, 21vw, 100px); flex: none; }
+.table-tools { display: flex; flex-wrap: wrap; margin-block: 6px 12px; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.table-tools > * { min-width: 60px; }
+.table-view { position: sticky; top: 0; z-index: 20; background: var(--background); }
+.table-work { padding-top: 20px; display: grid; gap: 18px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.table-work > * { min-width: 0; }
+.table-page :is(button, a, summary, input) { scroll-margin-top: 60px; }
+.table-page .bill-total { padding-block: 14px 16px; }
+.bill-total > .receipt-row { align-items: center; }
+.table-actions { display: grid; gap: 12px; }
+.quick-order { display: grid; align-items: center; grid-template-columns: 1.6fr 1fr; gap: 12px; }
+.quick-order > a { color: var(--primary); }
+.members-line { border-bottom: 1px solid var(--border); padding-block: 4px; }
+.members-line .plain-action { font-weight: 500; }
+.ledger, .payment-panel, .split-settings { scroll-margin-top: 64px; }
+.ledger input, .ledger button[data-slot=select-trigger] { min-height: 44px; font-size: 1rem; }
+.order-list > li { border-bottom: 1px solid var(--wm-line); }
+.order-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto 88px; align-items: center; gap: 8px; padding-block: 12px; }
+.order-item { display: flex; column-gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.order-price { text-align: right; font-size: 1.06rem; }
+.order-tools { display: flex; }
+.order-tools button { width: 44px; color: var(--muted-ink); }
+.order-tools button:hover { background: var(--wm-surface); border-radius: 8px; }
+.order-info details[open] { padding-bottom: 10px; }
+.order-info summary { padding-block: 4px; }
+.order-info ul { padding-left: 12px; }
+.order-editor { padding-block: 16px; }
+.order-editor .straight-input { margin-top: 4px; }
+.payment-panel:empty { display: none; }
+.transfer-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 60px; padding-block: 8px; }
+.transfer-line.editable { cursor: pointer; }
+.transfer-line > [role=checkbox] { width: 21px; height: 21px; border-color: #978e80; border-radius: 5px; box-shadow: none; }
+.transfer-line > [data-state=checked] { background: var(--wm-success); border-color: var(--wm-success); }
+.transfer-line > span { flex: 1 0 100px; }
+.transfer-line > strong { font-size: 1.125rem; margin-left: auto; }
+.paid-note { display: block; font-size: .875rem; color: var(--wm-success); }
+.split-settings select.straight-input { width: auto; max-width: 65%; min-height: 44px; }
+.split-settings select#exempt { max-width: 100%; }
+.split-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-block: 10px; border-bottom: 1px solid var(--wm-line); }
+.split-row > :last-child { margin-left: auto; }
+.split-row div { display: flex; background: #fff; border-radius: 8px; border: 1px solid var(--wm-line-strong); }
+.split-row button { min-width: 64px; min-height: 44px; padding: 4px 8px; font-size: .875rem; }
+.split-row button[aria-pressed=true] { color: #fff; background: var(--primary); font-weight: 600; border-radius: 7px; }
+.split-settings [role=switch] { min-width: 36px; }
+.table-page [data-slot=button] { min-height: 44px; }
+@media (max-width: 365px) {
+  .table-title > svg { width: 60px; }
+  .table-tools { column-gap: 8px; }
+  .order-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .order-info { grid-row: span 2; }
+  .order-tools { justify-self: end; }
+  .order-price { font-size: 1rem; }
+  .quick-order { gap: 4px; }
+}
+@media (min-width: 900px) {
+  .table-page { padding-top: 24px; }
+  .table-title { justify-content: start; gap: 20px; }
+  .table-tools { justify-content: start; gap: 26px; margin-block: 6px 14px; }
+  .table-view nav { max-width: 100%; }
+  .table-page[data-view=orders] .table-work, .table-page[data-view=checkout] .table-work {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.12fr); column-gap: 60px; grid-template-rows: auto 1fr; padding-top: 32px;
+  }
+  .table-page[data-view=checkout] .payment-panel, .table-page[data-view=orders] .table-actions { grid-column: 1; grid-row: 2; }
+  .ledger, .split-settings { grid-column: 2; grid-row: 1 / span 2; }
+  .table-page[data-view=menu] { max-width: 760px; }
+  .table-page[data-view=menu] .table-work { padding-top: 10px; gap: 8px; }
+}

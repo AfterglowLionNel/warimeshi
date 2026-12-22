@@ -68,13 +68,13 @@ export default async function HomePage() {
             <Link href="/group" className="action-link">すべて見る<ChevronRight size={15} /></Link>
           </div>
           <div className="last-table receipt">
-            <span className="note">{latest.event_date.replaceAll("-", "/")}　{latest.member_count}人</span>
+            <span className="note">{latest.event_date.replaceAll("-", "/")} {latest.member_count}人</span>
             <h1 className="page-title my-1">{latest.name}</h1>
             <div className="receipt-line receipt-row"><span>注文 {latest.order_count}件</span>
               <strong className="yen">{latest.total_amount.toLocaleString("ja-JP")}<small>円</small></strong>
             </div>
           </div>
-          <Link href={`/group/table/${latest.invite_token}`} className="main-action w-full my-4">
+          <Link href={`/group/table/${latest.invite_token}#orders`} className="main-action w-full my-4">
             {latest.is_locked ? "会計を見る" : "注文に戻る"}<ArrowRight size={18} />
           </Link>
           <TableEntrance compact />

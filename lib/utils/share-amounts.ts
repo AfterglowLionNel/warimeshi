@@ -21,8 +21,8 @@ export function taxiLines(result: TaxiResult) {
 
 export function taxiText(result: TaxiResult, estimated: boolean, vehicle: string) {
   return [
-    `${vehicle}割り勘${estimated ? "（概算）" : ""}　合計${result.totalFare.toLocaleString("ja-JP")}円`,
+    `${vehicle}割り勘${estimated ? "（概算）" : ""} 合計${result.totalFare.toLocaleString("ja-JP")}円`,
     ...taxiLines(result).map(row =>
-      `${row.label}　${row.amount.toLocaleString("ja-JP")}円${row.showCount ? ` × ${row.count}人` : ""}`),
+      `${row.label} ${row.amount.toLocaleString("ja-JP")}円${row.showCount ? ` × ${row.count}人` : ""}`),
   ].join("\n")
 }

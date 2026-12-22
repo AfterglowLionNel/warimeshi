@@ -40,8 +40,8 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
             </div>)}
           <p className="note mt-3">
             {people}人乗車
-            {result.mode !== "total" && `　${result.totalDistance.toLocaleString("ja-JP", { maximumFractionDigits: 4 })}km`}
-            {draft.estimate && `　${vehicle}の概算`}
+            {result.mode !== "total" && ` ${result.totalDistance.toLocaleString("ja-JP", { maximumFractionDigits: 4 })}km`}
+            {draft.estimate && ` ${vehicle}の概算`}
           </p>
         </> : <p className="note">{hint}</p>}
       </div>
@@ -53,13 +53,13 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
         <p className="note">{result.splitMethod === "distance"
           ? "各自が乗った距離の割合で運賃を分けました。"
           : "区間ごとの運賃を、その区間に乗っていた人数で分けました。"}</p>
-        {draft.start && <p className="note">出発地　{draft.start}</p>}
+        {draft.start && <p className="note">出発地 {draft.start}</p>}
         <ul className="mt-2 space-y-1 text-sm">
           {result.segments.map((segment, i) => <li key={segment.id} className="receipt-row">
             <span>{segment.name.trim() || `${i + 1}か所目`}</span>
             <span>{result.splitMethod === "distance"
               ? `出発から${segment.distanceFromStart.toLocaleString("ja-JP", {maximumFractionDigits: 4})}km × ${segment.dropCount}人`
-              : `${segment.distanceKm}km　約${segment.segmentFare.toLocaleString("ja-JP")}円 ÷ ${segment.riderCount}人`}</span>
+              : `${segment.distanceKm}km 約${segment.segmentFare.toLocaleString("ja-JP")}円 ÷ ${segment.riderCount}人`}</span>
           </li>)}
         </ul>
       </details>}
@@ -72,7 +72,7 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
           matches ? message || "この計算は保存済みです。" :
           message === "テーブルに保存しました。" || message === "保存済みの計算を読み込みました。" ? "変更した内容は未保存です。" : message}
       </p>
-      {latestTotal !== null && !matches && <p className="note">前回の合計　{latestTotal.toLocaleString("ja-JP")}円</p>}
+      {latestTotal !== null && !matches && <p className="note">前回の合計 {latestTotal.toLocaleString("ja-JP")}円</p>}
       {revision === undefined && !reading &&
         <button type="button" className="action-link" onClick={() => void record.read(false, conflict)}>保存状態を再確認</button>}
       {table.archived ? <p>アーカイブ済みのため保存できません。</p> :

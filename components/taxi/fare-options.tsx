@@ -46,7 +46,7 @@ export function FareOptions({ draft, update }: {
     </div>
     <details>
       <summary className="field-disclosure">料金設定・割増・割引
-        {invalid ? <span className="form-error">　要確認</span> : null}
+        {invalid ? <span className="form-error"> 要確認</span> : null}
         <span className="line-note">
           初乗り {current.basePrice || "–"}円、加算 {current.perKmPrice || "–"}円/km、迎車 {current.pickupFee || "–"}円
           {adjustments.some(m => m.enabled) && `、調整 ${adjustments.filter(m => m.enabled).length}件`}
@@ -56,7 +56,7 @@ export function FareOptions({ draft, update }: {
       <select aria-label="料金例を選んで反映" value="" className="straight-input"
         onChange={e => { if (e.target.value) setFare(fareDraft(presets[Number(e.target.value)].settings)) }}>
         <option disabled value="">料金例から入力</option>
-        {presets.map((preset, index) => <option key={preset.label} value={index}>{preset.label}　{preset.subLabel}</option>)}
+        {presets.map((preset, index) => <option key={preset.label} value={index}>{preset.label} {preset.subLabel}</option>)}
       </select>
       <div className="fare-grid">
         {setting("baseKm", "初乗り距離", "km")}

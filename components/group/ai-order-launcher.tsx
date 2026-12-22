@@ -35,7 +35,10 @@ export function AiOrderLauncher({ table, date, guest, menu = false, className = 
           <a href="https://claude.ai/new" className="outline-action" target="_blank" rel="noreferrer">Claude<ArrowUpRight size={17} /></a>
         </div>
       </>}
-      <Link href={menu ? "/guide/ai#menu" : "/guide/ai"} className="action-link">AIのつなぎ方と記録の例を見る</Link>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <Link href="/guide/ai#connect" className="action-link">AIのつなぎ方を画像で見る</Link>
+        <Link href={menu ? "/guide/ai#menu" : "/guide/ai#order"} className="plain-action">依頼文の例</Link>
+      </div>
     </DialogContent>
   </Dialog>
 }

@@ -89,6 +89,6 @@ export function ConnectedApps() {
         setError(""); setResult({ status: "loading" }); setRetry(value => value + 1)
       }}>連携状況を読み直す</button>
     </div>}
-    <Link href="/guide/ai" className="action-link mt-1">ChatGPT・Claudeのつなぎ方</Link>
+    <Link href="/guide/ai#connect" className="action-link mt-1">ChatGPT・Claudeのつなぎ方を見る</Link>
   </section>
 }

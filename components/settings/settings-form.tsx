@@ -92,25 +92,31 @@ export function SettingsForm({ user, guest }: { user: User; guest: GuestSummary 
 
   return <>
     <SiteHeader active="/menu"><Link href="/group">テーブル一覧</Link></SiteHeader>
-    <main className="reading-width">
+    <main className="work-width account-settings">
       <h1 className="page-title">設定</h1>
       {user.email && <p className="note">{user.email}</p>}
-      <form onSubmit={save} className="py-5">
-        <label className="font-semibold" htmlFor="nickname">ニックネーム</label>
-        <div className="my-2 flex gap-2">
-          <input id="nickname" className="straight-input" autoComplete="nickname" maxLength={50} placeholder="表示名"
-            value={nickname} onChange={e => setNickname(e.target.value)} disabled={saving} />
-          <button type="submit" className="main-action shrink-0" disabled={saving || nickname.trim() === saved}>
-            {saving ? "保存中…" : "保存"}
-          </button>
+      <div className="account-tools">
+        <div className="profile-tools">
+          <form onSubmit={save} className="py-5">
+            <label className="font-semibold" htmlFor="nickname">ニックネーム</label>
+            <div className="my-2 flex gap-2">
+              <input id="nickname" className="straight-input" autoComplete="nickname" maxLength={50} placeholder="表示名"
+                value={nickname} onChange={e => setNickname(e.target.value)} disabled={saving} />
+              <button type="submit" className="main-action shrink-0" disabled={saving || nickname.trim() === saved}>
+                {saving ? "保存中…" : "保存"}
+              </button>
+            </div>
+            <p className="note">次にテーブルに参加するときの名前です。</p>
+            {error && <p className="form-error" role="alert">{error}</p>}
+          </form>
+          {guest && <GuestHandoff source={guest} account={user.email || user.nickname || "ログイン中のアカウント"} />}
         </div>
-        <p className="note">次にテーブルに参加するときの名前です。</p>
-        {error && <p className="form-error" role="alert">{error}</p>}
-      </form>
-      {guest && <GuestHandoff source={guest} account={user.email || user.nickname || "ログイン中のアカウント"} />}
-      <ConnectedApps />
-      <OfflinePreference />
-      <LogoutButton variant="outline" className="min-h-12 w-full" />
+        <ConnectedApps />
+        <div className="device-tools">
+          <OfflinePreference />
+          <LogoutButton variant="outline" className="min-h-12 w-full" />
+        </div>
+      </div>
     </main>
   </>
 }

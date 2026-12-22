@@ -128,3 +128,39 @@ button, a, input, select, textarea, summary { touch-action: manipulation; }
   .entry-actions > * { font-size: .875rem; gap: 3px; }
   .ai-entrance { gap: 8px; padding-inline: 8px; grid-template-columns: 55px 1fr 16px; }
 }
+
+.count-stepper { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: .94rem; }
+.count-stepper button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--wm-line-strong); border-radius: 9px; background: #fff; }
+.count-stepper button:hover:enabled { border-color: var(--primary); color: var(--primary); }
+.count-stepper button:disabled { color: #aaa192; }
+.count-stepper > span { min-width: 46px; text-align: center; white-space: nowrap; }
+.count-stepper strong { font-size: 1.38rem; margin-right: 3px; }
+.number-field { display: flex; align-items: center; gap: 6px; border: 1px solid var(--control); background: white; border-radius: 9px; min-width: 0; padding-right: .65rem; }
+.number-field input { flex: 1; min-width: 0; text-align: right; font-weight: 600; outline: none; min-height: 46px; width: 100%; padding: 4px 0 4px .4rem; }
+.number-field > span { font-size: .94rem; white-space: nowrap; }
+.large-number { padding-right: 1rem; gap: .6rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.large-number input, .large-number b { grid-area: 1 / 1; }
+.large-number b { pointer-events: none; text-align: right; }
+.large-number input:focus + b { visibility: hidden; }
+.large-number input:has(+ b):not(:focus) { color: transparent; }
+.large-number input { min-height: 66px; }
+.large-number input, .large-number b { font-size: clamp(1.625rem, 8.5vw, 2.125rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.35; }
+.large-number > span { font-size: 1.15rem; font-weight: 600; }
+.large-number input::placeholder { color: #aaa396; font-weight: 500; }
+.calc-sheet { display: grid; gap: 24px; align-items: start; }
+.calc-sheet > * { min-width: 0; }
+.calculation-summary { display: grid; gap: 16px; }
+.calculation-summary .main-action { min-height: 54px; }
+.calc-help { margin-top: 26px; padding-top: 6px; border-top: 1px solid var(--border); }
+.calc-help summary, .field-disclosure { padding: 12px 0; min-height: 48px; font-size: .95rem; font-weight: 600; }
+.calc-help p { margin: 0 0 12px; line-height: 1.8; }
+@media (min-width: 900px) {
+  .calc-sheet { grid-template-columns: 1.24fr 1fr; gap: 64px; }
+  .calculation-summary { position: sticky; top: 24px; }
+  .calc-sheet + .calc-help { max-width: 486px; }
+}
+@media (max-width: 360px) {
+  .count-stepper { gap: 3px; }
+  .count-stepper > span { min-width: 40px; }
+  .count-stepper strong { font-size: 1.2rem; }
+}

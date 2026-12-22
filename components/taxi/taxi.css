@@ -1,0 +1,36 @@
+.taxi-tool .page-heading { margin-bottom: 16px; }
+.taxi-tool .back-to-table { margin-block: -12px 12px; justify-content: start; text-align: left; }
+.taxi-tool fieldset:disabled { opacity: .65; }
+.taxi-tool #taxi-meter, .taxi-tool #taxi-km { text-align: right; }
+.taxi-stops { padding-top: 18px; margin-bottom: 10px; }
+.taxi-stops li { position: relative; padding-left: 26px; padding-bottom: 17px; }
+.taxi-stops li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 15px; width: 14px; height: 14px; border: 2px solid var(--primary); background: var(--background); border-radius: 50%; }
+.taxi-stops li:last-child::before { background: var(--primary); }
+.taxi-stops li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 32px; bottom: -12px; border-left: 2px dashed #cdb48f; }
+.taxi-stop-title { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.taxi-stop-title input { min-width: 0; flex: 1; min-height: 44px; }
+.taxi-stop-title input::placeholder { color: var(--wm-ink-3); }
+.taxi-stop-data { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.taxi-stop-data .count-stepper { min-height: 48px; }
+.taxi-stops .add-stop { border-style: dashed; border-color: var(--control); color: var(--primary); min-height: 44px; margin-top: 2px; }
+.fare-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-block: 11px; }
+.fare-line select, .fare-options #taxi-vehicle { width: auto; min-height: 46px; max-width: 100%; padding: 6px 10px; }
+.taxi-extras summary { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted-ink); font-weight: 500; list-style: none; }
+.taxi-extras summary::-webkit-details-marker { display: none; }
+.taxi-extras[open] summary > svg { transform: rotate(45deg); }
+.taxi-extras summary span { margin-left: auto; font-weight: 600; color: var(--primary); }
+.fare-options { padding-top: 12px; border-top: 1px solid var(--border); margin-top: 12px; }
+.fare-options input[type=checkbox] { accent-color: var(--primary); width: 20px; height: 20px; }
+.fare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin-block: 16px; }
+.modifier-row { display: grid; grid-template-columns: 5rem 1fr 4rem; gap: 6px; }
+.taxi-share + .taxi-share { margin-top: 5px; }
+.taxi-tool .receipt:has(details) { padding-bottom: 12px; }
+.taxi-tool .receipt summary { font-size: .875rem; color: var(--muted-ink); font-weight: 500; }
+@media (max-width: 365px) {
+  .taxi-stops li { padding-left: 20px; }
+  .taxi-stop-data { gap: 8px; }
+  .taxi-stop-data .number-field { padding-right: 6px; gap: 3px; }
+}
+@media (min-width: 900px) {
+  .taxi-tool .calculation-summary { margin-top: 68px; }
+}

@@ -1,0 +1,87 @@
+import { ConfirmAction, CopyAction, Yen } from "@/components/layout/controls"
+import { taxiLines, taxiText } from "@/lib/utils/share-amounts"
+import type { TaxiDraft, taxiPayload } from "./taxi-draft"
+import type { useTaxiRecord } from "./use-taxi-record"
+
+interface ResultProps {
+  draft: TaxiDraft
+  calculation: ReturnType<typeof taxiPayload>
+  table?: { name: string; archived: boolean }
+  record: ReturnType<typeof useTaxiRecord>
+  hint: string
+}
+
+export function TaxiResults({ draft, calculation, table, record, hint }: ResultProps) {
+  const result = calculation?.result
+  const vehicle = draft.estimate && draft.vehicle === "daiko" ? "運転代行" : "タクシー"
+  const people = result?.mode === "segments" ? result.totalPassengers : result?.personCount
+  const { reading, saving, message, revision, latestTotal, conflict } = record
+  const matches = calculation && record.saved === JSON.stringify(calculation.payload)
+  const canSave = !reading && !saving && revision !== undefined && !!calculation && !matches
+  const save = <button className="outline-action w-full" type="button" disabled={!canSave}
+    onClick={conflict ? undefined : () => void record.save(calculation)}>
+    {saving ? "保存中…" : matches ? "保存済み" : "この計算を保存"}
+  </button>
+
+  return <section className="calculation-summary" aria-label="タクシーの割り勘結果">
+    <div className="receipt">
+      <div className="receipt-row">
+        <h2 className="font-semibold">{draft.estimate ? "1人あたりの概算" : "1人あたり"}</h2>
+        {result && <span>合計 {result.totalFare.toLocaleString("ja-JP")}円</span>}
+      </div>
+      <div className="receipt-line" role="status" aria-live="polite" aria-atomic="true">
+        {result ? <>
+          {taxiLines(result).map((line, index) =>
+            <div key={index} className="receipt-row taxi-share">
+              <span className="font-semibold">{line.label}</span>
+              <div className="text-right"><Yen amount={line.amount} />
+                {line.showCount && <span className="whitespace-nowrap ml-2">× {line.count}人</span>}
+              </div>
+            </div>)}
+          <p className="note mt-3">
+            {people}人乗車
+            {result.mode !== "total" && `　${result.totalDistance.toLocaleString("ja-JP", { maximumFractionDigits: 4 })}km`}
+            {draft.estimate && `　${vehicle}の概算`}
+          </p>
+        </> : <p className="note">{hint}</p>}
+      </div>
+      {result?.mode === "segments" && <details className="mt-2">
+        <summary className="field-disclosure">計算の内訳</summary>
+        {result.equalSurcharge > 0 && <p className="note mb-2">
+          {draft.estimate ? "迎車料金" : "追加料金"}の{result.equalSurcharge.toLocaleString("ja-JP")}円は{people}人で均等に分けました。
+        </p>}
+        <p className="note">{result.splitMethod === "distance"
+          ? "各自が乗った距離の割合で運賃を分けました。"
+          : "区間ごとの運賃を、その区間に乗っていた人数で分けました。"}</p>
+        {draft.start && <p className="note">出発地　{draft.start}</p>}
+        <ul className="mt-2 space-y-1 text-sm">
+          {result.segments.map((segment, i) => <li key={segment.id} className="receipt-row">
+            <span>{segment.name.trim() || `${i + 1}か所目`}</span>
+            <span>{result.splitMethod === "distance"
+              ? `出発から${segment.distanceFromStart.toLocaleString("ja-JP", {maximumFractionDigits: 4})}km × ${segment.dropCount}人`
+              : `${segment.distanceKm}km　約${segment.segmentFare.toLocaleString("ja-JP")}円 ÷ ${segment.riderCount}人`}</span>
+          </li>)}
+        </ul>
+      </details>}
+    </div>
+    <CopyAction text={result ? taxiText(result, draft.estimate, vehicle) : ""} />
+    {table && <div className="fine-rule pt-4 grid gap-2">
+      <h2 className="font-semibold">{table.name}のタクシー代</h2>
+      <p className="note" role="status">
+        {reading ? "保存状態を確認中…" : saving ? "保存中…" :
+          matches ? message || "この計算は保存済みです。" :
+          message === "テーブルに保存しました。" || message === "保存済みの計算を読み込みました。" ? "変更した内容は未保存です。" : message}
+      </p>
+      {latestTotal !== null && !matches && <p className="note">前回の合計　{latestTotal.toLocaleString("ja-JP")}円</p>}
+      {revision === undefined && !reading &&
+        <button type="button" className="action-link" onClick={() => void record.read(false, conflict)}>保存状態を再確認</button>}
+      {table.archived ? <p>アーカイブ済みのため保存できません。</p> :
+        conflict ? <ConfirmAction title="今の計算を保存しますか？" detail="参加者が最後に保存した計算に代わって、この計算がテーブルに表示されます。"
+          action="保存する" onConfirm={() => void record.save(calculation)}>{save}</ConfirmAction> : save}
+      {revision && !matches && <ConfirmAction title="保存済みの計算を読み込みますか？"
+        detail="今の入力を、テーブルに保存された最新の内容に置き換えます。" action="読み込む" onConfirm={() => void record.read(true)}>
+        <button className="action-link" type="button" disabled={reading || saving}>保存済みの計算を読み込む</button>
+      </ConfirmAction>}
+    </div>}
+  </section>
+}

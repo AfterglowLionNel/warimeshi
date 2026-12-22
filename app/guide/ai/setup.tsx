@@ -24,13 +24,19 @@ const apps = {
 } as const
 type Provider = keyof typeof apps
 
+function rememberProvider(provider: Provider) {
+  try { sessionStorage.setItem("wm-guide-provider", provider) } catch { /* Optional preference */ }
+}
+
 export function AiSetup({ permission }: { permission: ReactNode }) {
   const [app, setApp] = useState<Provider>("ChatGPT")
   useEffect(() => {
     function readApp() {
-      if (location.hash === "#claude") setApp("Claude")
-      else if (location.hash === "#chatgpt") setApp("ChatGPT")
-      else {
+      if (location.hash === "#claude" || location.hash === "#chatgpt") {
+        const provider = location.hash === "#claude" ? "Claude" : "ChatGPT"
+        setApp(provider)
+        rememberProvider(provider)
+      } else {
         try { if (sessionStorage.getItem("wm-guide-provider") === "Claude") setApp("Claude") } catch { /* The buttons still work. */ }
       }
     }
@@ -47,7 +53,7 @@ export function AiSetup({ permission }: { permission: ReactNode }) {
           {(["ChatGPT", "Claude"] as const).map(name =>
             <button type="button" id={name.toLowerCase()} key={name} aria-pressed={app === name} onClick={() => {
               setApp(name)
-              try { sessionStorage.setItem("wm-guide-provider", name) } catch { /* Optional preference */ }
+              rememberProvider(name)
               window.history.replaceState(null, "", "#" + name.toLowerCase())
             }}>{name}</button>)}
         </div>

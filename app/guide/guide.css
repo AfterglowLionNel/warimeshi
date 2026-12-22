@@ -36,6 +36,18 @@
   .prompt-tabs { gap: 2px; }
 }
 .prompt-hints h4 { margin: 16px 0 4px; font-weight: 700; }
+.receipt-practice {
+  display: grid; grid-template-columns: clamp(100px, 28%, 154px) minmax(0, 1fr);
+  align-items: center; gap: 12px 20px; margin-top: 22px;
+}
+.receipt-practice h4 { margin-top: 0; }
+.receipt-practice > a { border: 1px solid var(--wm-line-strong); box-shadow: 0 2px 4px #473b2312; cursor: zoom-in; }
+.receipt-practice > a:hover { border-color: var(--primary); }
+.receipt-practice img { width: 100%; height: auto; }
+@media (max-width: 430px) {
+  .receipt-practice { column-gap: 12px; }
+  .receipt-practice p { font-size: .9375rem; }
+}
 .prompt-pair .trial-example li { justify-content: space-between; flex-wrap: wrap; }
 .prompt-pair .trial-example li strong { margin-left: auto; }
 .guide-faq dt { font-weight: 700; margin-top: 18px; }

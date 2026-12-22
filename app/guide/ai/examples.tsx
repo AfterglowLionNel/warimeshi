@@ -1,12 +1,13 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Download } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { CopyAction } from "@/components/layout/controls"
 
 const prompts = [
-  ["receipt", "レシートから注文を入れる", "warimeshiで、今日のテーブルの候補を見せて。選んだテーブルにレシートの内容を入れたい。登録前に、品名・単価・数量・合計を見せて。誰の注文か分からないものは聞いて。"],
+  ["receipt", "レシートから注文を入れる", "warimeshiで選んだテーブルに、このレシートの注文を入れたい。品名・単価・数量・合計を見せて。誰の注文かは私に聞いて。まだ登録しないで。"],
   ["talk", "会話から追加する", "warimeshiで、今選んだテーブルに、みなとの焼きおにぎりを1個300円で2個、あおいのだし巻き卵を650円で1つ追加したい。登録前に合計と内訳を見せて。"],
   ["menu", "店のメニューを写真から作る", "warimeshiで、今選んだテーブルに、この写真のメニューを保存したい。まず品名と単価を一覧にして。私が確認したらメニューだけを保存して。注文はまだ入れないで。"],
   ["settle", "支払いを確認する", "warimeshiで、今選んだテーブルを均等に割ったら、誰が誰にいくら払う？ 立て替えた人と金額を私に確認してから計算して。まだ確定しないで。"],
@@ -43,11 +44,22 @@ export function Examples({ orders }: { orders: ReactNode }) {
         <p className="guide-speech">{example}</p>
       </div>)}</noscript>
       {kind === "receipt" && <div className="prompt-hints">
-        <h4>写真に写すところ</h4>
-        <p>品名、単価、数量、合計を一緒に撮ります。カード番号や個人情報は隠してください。</p>
+        <div className="receipt-practice">
+          <a href="/guide/receipt-sample.png" target="_blank" rel="noreferrer">
+            <Image src="/guide/receipt-sample.png" width={1056} height={1080} unoptimized
+              alt="練習用レシートを拡大。焼きおにぎり300円が2点、だし巻き卵650円が1点。" />
+          </a>
+          <div>
+            <h4>見本で試す</h4>
+            <p>この画像をAIに添付し、上の文を送ります。2品で合計<strong>1,250円</strong>と読めたら、練習はここまでです。</p>
+            <a className="action-link" href="/guide/receipt-sample.png" download="warimeshi-receipt.png">
+              <Download size={16} aria-hidden />見本を保存
+            </a>
+          </div>
+        </div>
+        <h4>自分のレシートで登録するとき</h4>
+        <p>カード番号や個人情報を隠し、品名から合計まで写します。誰が何を頼んだかを伝え、金額と重複がないかを確かめてから「登録して」と送ります。</p>
         <Link href="/guide#photo" className="action-link">LINEから写真を渡す方法<ArrowRight size={16} aria-hidden /></Link>
-        <h4>誰の注文か聞かれたら</h4>
-        <p>「焼きおにぎり2個はみなと、だし巻き卵はあおい。金曜のごはんに入れて」と伝えます。登録前に合計と、すでに入力した品がないか確認します。</p>
       </div>}
       {kind === "talk" && <div className="prompt-hints">
         <h4>AIからの返答例</h4>

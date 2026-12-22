@@ -15,6 +15,7 @@ const tabs = [
 export function BottomTabBar() {
   const pathname = usePathname() ?? "/"
   if (/^\/(auth|oauth|line|liff|record)(\/|$)/.test(pathname)) return null
+  if (/^\/solo\/(?!history$)[^/]+$/.test(pathname)) return null
   if (/^\/group\/table\/[^/]+$/.test(pathname)) return null
   const groupTaxi = /^\/group\/table\/[^/]+\/taxi$/.test(pathname)
   const activePath = groupTaxi ? "/taxi" : pathname === "/guide/ai" ? pathname

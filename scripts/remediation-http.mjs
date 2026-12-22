@@ -2,6 +2,7 @@
 // Local-only, real HTTP + isolated PostgreSQL regression. No production fixtures.
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { get as httpGet } from "node:http"
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import postgres from "postgres"
@@ -190,6 +191,24 @@ try {
   const salt = "authjs.session-token"
   const jwt = await encode({ secret: process.env.AUTH_SECRET, salt, token: { sub: accountId, id: accountId, name: "開発認証fixture" }, maxAge: 3600 })
   const authHeaders = { Cookie: `${salt}=${jwt}` }
+  const sessionCookies = headers => headers.filter(v =>
+    /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/.test(v))
+  const documentHeaders = { ...authHeaders, "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate" }
+  // Node fetch always sends Sec-Fetch-Mode: cors. Use http.get to emulate a real document load.
+  const signedPage = await new Promise((resolve, reject) => {
+    httpGet(origin + "/settings", { headers: documentHeaders, signal: AbortSignal.timeout(45000) }, response => {
+      response.resume()
+      response.on("end", () => resolve(response))
+      response.on("error", reject)
+    }).on("error", reject)
+  })
+  check("AUTH: signed-in top-level navigation renews the session", signedPage.statusCode === 200 &&
+    sessionCookies(signedPage.headers["set-cookie"] || []).some(v => !v.startsWith(salt + "=;")))
+  const preload = await fetch(origin + "/guide/ai", {
+    headers: { ...authHeaders, RSC: "1", "Next-Router-Prefetch": "1", "Sec-Fetch-Dest": "empty" },
+  })
+  await preload.text()
+  check("AUTH: a delayed prefetch cannot restore a signed-out session", preload.status === 200 && !sessionCookies(preload.headers.getSetCookie()).length)
   const mergeId = await table(outsider, "統合")
   must(await api("/api/table-members", authHeaders, "POST", invitation(mergeId, "ログイン参加者")))
   const mergeRoster = await members(mergeId, outsider)
@@ -264,6 +283,11 @@ try {
   const accountPasswordCreated = must(await api("/api/tables", authHeaders, "POST", { tableName: `開発検証 ${run} 会員パスワード`, eventDate: "2026-09-09", displayName: "会員幹事", usePassword: true }))
   const accountOwnerPage = await readHtml(`/group/table/${accountPasswordCreated.inviteToken}`, authHeaders)
   check("account owner receives password in protected render", exposesPassword(accountOwnerPage, accountPasswordCreated.invitePassword))
+  const logout = await fetch(origin + "/auth/logout", { method: "POST", headers: { ...authHeaders, Origin: origin } })
+  await logout.text()
+  const cleared = sessionCookies(logout.headers.getSetCookie())
+  check("AUTH: logout expires the session without also renewing it", logout.status === 200 && cleared.length > 0 &&
+    cleared.every(v => v.startsWith(salt + "=;") && /(?:Expires=Thu, 01 Jan 1970|Max-Age=0)/i.test(v)))
 } finally {
   await sql.end()
   await mkdir(dirname(evidencePath), { recursive: true })

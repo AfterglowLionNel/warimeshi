@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextProxy } from "next/server";
 import { auth } from "@/auth";
 
 const PROTECTED_PREFIXES = ["/settings"];
@@ -34,7 +34,7 @@ function buildCsp(nonce: string) {
   return csp;
 }
 
-export const proxy = auth((req) => {
+const withSession = auth((req, _event: NextFetchEvent) => {
   const { pathname } = req.nextUrl;
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = buildCsp(nonce);
@@ -75,6 +75,22 @@ export const proxy = auth((req) => {
 
   return applyHeaders(NextResponse.next({ request: { headers: requestHeaders } }));
 });
+
+export const proxy: NextProxy = async (request, event) => {
+  const response = await withSession(request, event);
+  // Auth.js adds rolling session cookies after our callback returns. A late
+  // prefetch in another tab must not write them back after a successful logout.
+  // Only a document navigation renews the session. Route handlers still set
+  // their own cookies, including the explicit expirations from POST /auth/logout.
+  const navigate = request.method === "GET" &&
+    request.headers.get("sec-fetch-dest") === "document" &&
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    !request.headers.get("sec-purpose")?.includes("prefetch") &&
+    !request.headers.get("purpose")?.includes("prefetch") &&
+    request.nextUrl.pathname !== "/auth/logout";
+  if (!navigate && response) response.headers.delete("set-cookie");
+  return response;
+};
 
 export const config = {
   matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],

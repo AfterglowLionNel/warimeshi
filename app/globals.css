@@ -6,51 +6,51 @@
 /* warimeshi リデザイン — 和紙基調 + 朱アクセント */
 :root {
   /* shadcn 互換トークン (新パレットへマップ) */
-  --background: #FAFAF7;
-  --foreground: #1A1A1A;
+  --background: #fffefa;
+  --foreground: #29261f;
   --card: #FFFFFF;
-  --card-foreground: #1A1A1A;
+  --card-foreground: #29261f;
   --popover: #FFFFFF;
-  --popover-foreground: #1A1A1A;
-  --primary: #B74630;
+  --popover-foreground: #29261f;
+  --primary: #ad391f;
   --primary-foreground: #FFFFFF;
-  --secondary: #F2F1EC;
-  --secondary-foreground: #1A1A1A;
-  --muted: #F2F1EC;
-  --muted-foreground: #52524E;
+  --secondary: #f6f3ec;
+  --secondary-foreground: #29261f;
+  --muted: #f6f3ec;
+  --muted-foreground: #5e594f;
   --accent: #F6E4DE;
   --accent-foreground: #A93E2A;
   --destructive: #B23A2E;
   --destructive-foreground: #FFFFFF;
-  --border: #E7E5DF;
-  --input: #E7E5DF;
-  --ring: #B74630;
-  --chart-1: #B74630;
+  --border: #e5dfd5;
+  --input: #e5dfd5;
+  --ring: #ad391f;
+  --chart-1: #ad391f;
   --chart-2: #3F6B4E;
   --chart-3: #3D5C7C;
   --chart-4: #A47B3D;
   --chart-5: #B8843D;
   --radius: 0.75rem;
-  --sidebar: #FAFAF7;
-  --sidebar-foreground: #1A1A1A;
-  --sidebar-primary: #B74630;
+  --sidebar: #fffefa;
+  --sidebar-foreground: #29261f;
+  --sidebar-primary: #ad391f;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #F2F1EC;
-  --sidebar-accent-foreground: #1A1A1A;
-  --sidebar-border: #E7E5DF;
-  --sidebar-ring: #B74630;
+  --sidebar-accent: #f6f3ec;
+  --sidebar-accent-foreground: #29261f;
+  --sidebar-border: #e5dfd5;
+  --sidebar-ring: #ad391f;
 
   /* warimeshi 拡張トークン (デザイン由来) */
-  --wm-bg: #FAFAF7;
-  --wm-surface: #F2F1EC;
+  --wm-bg: #fffefa;
+  --wm-surface: #f6f3ec;
   --wm-card: #FFFFFF;
-  --wm-line: #E7E5DF;
-  --wm-line-strong: #D9D6CE;
-  --wm-ink: #1A1A1A;
-  --wm-ink-2: #52524E;
-  --wm-ink-3: #6F6D67;
+  --wm-line: #e5dfd5;
+  --wm-line-strong: #c9bfb1;
+  --wm-ink: #29261f;
+  --wm-ink-2: #5e594f;
+  --wm-ink-3: #70695f;
   --wm-ink-4: #C2BFB7;
-  --wm-accent: #B74630;
+  --wm-accent: #ad391f;
   --wm-accent-pressed: #A93E2A;
   --wm-accent-soft: #F6E4DE;
   --wm-success: #3F6B4E;
@@ -62,15 +62,15 @@
 
 .dark {
   --background: #14130F;
-  --foreground: #F2F1EC;
+  --foreground: #f6f3ec;
   --card: #1C1B17;
-  --card-foreground: #F2F1EC;
+  --card-foreground: #f6f3ec;
   --popover: #1C1B17;
-  --popover-foreground: #F2F1EC;
+  --popover-foreground: #f6f3ec;
   --primary: #D86D55;
   --primary-foreground: #FFFFFF;
   --secondary: #28261F;
-  --secondary-foreground: #F2F1EC;
+  --secondary-foreground: #f6f3ec;
   --muted: #28261F;
   --muted-foreground: #B5B2A8;
   --accent: #3D2620;
@@ -86,17 +86,17 @@
   --chart-4: #C19D5F;
   --chart-5: #D8A35A;
   --sidebar: #14130F;
-  --sidebar-foreground: #F2F1EC;
+  --sidebar-foreground: #f6f3ec;
   --sidebar-primary: #D86D55;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #28261F;
-  --sidebar-accent-foreground: #F2F1EC;
+  --sidebar-accent-foreground: #f6f3ec;
   --sidebar-border: #2E2C25;
   --sidebar-ring: #D86D55;
 }
 
 @theme inline {
-  --font-sans: var(--font-zen-kaku), "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+  --font-sans: var(--font-inter), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif;
   --font-mono: var(--font-inter), "SF Pro Text", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -143,7 +143,8 @@
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "palt";
+    font-variant-numeric: tabular-nums;
+    text-underline-offset: 0.22em;
   }
 }
 

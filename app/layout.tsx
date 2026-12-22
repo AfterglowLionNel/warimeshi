@@ -2,18 +2,13 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { headers } from "next/headers"
 import Script from "next/script"
-import { Zen_Kaku_Gothic_New, Inter } from "next/font/google"
+import { Inter } from "next/font/google"
 import { AnalyticsConsent } from "@/components/layout/analytics-consent"
 import { Toaster } from "@/components/ui/sonner"
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar"
+import { SiteFooter } from "@/components/layout/site-footer"
 import "./globals.css"
-
-const zenKakuGothicNew = Zen_Kaku_Gothic_New({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-zen-kaku",
-  display: "swap",
-})
+import "./workspace.css"
 
 const inter = Inter({
   subsets: ["latin"],
@@ -28,13 +23,9 @@ export const metadata: Metadata = {
     template: "%s | warimeshi",
   },
   description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ。グループで注文を共有し、公平に割り勘できます。",
-  keywords: ["割り勘", "割り勘アプリ", "飲み会", "幹事", "注文管理", "タクシー料金", "代行料金", "計算", "無料"],
   authors: [{ name: "warimeshi" }],
   creator: "warimeshi",
   metadataBase: new URL("https://warimeshi.com"),
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
     type: "website",
@@ -60,7 +51,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#C8553D",
+  themeColor: "#fffefa",
 }
 
 export default async function RootLayout({
@@ -73,44 +64,10 @@ export default async function RootLayout({
   // ホワイトリスト判定: "development" のときのみ SW を全削除する。本番は SW を有効化。
   const isDev = process.env.NODE_ENV === "development"
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "WebSite",
-        "@id": "https://warimeshi.com/#website",
-        url: "https://warimeshi.com",
-        name: "warimeshi",
-        description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
-        inLanguage: "ja",
-      },
-      {
-        "@type": "WebApplication",
-        "@id": "https://warimeshi.com/#app",
-        name: "warimeshi",
-        url: "https://warimeshi.com",
-        applicationCategory: "UtilityApplication",
-        operatingSystem: "All",
-        offers: {
-          "@type": "Offer",
-          price: "0",
-          priceCurrency: "JPY",
-        },
-        description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
-      },
-    ],
-  }
-
   return (
-    <html lang="ja" className={`${zenKakuGothicNew.variable} ${inter.variable}`}>
+    <html lang="ja" className={inter.variable}>
       <body className="font-sans antialiased">
-        <script
-          nonce={nonce}
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
-        <div className="pb-[68px] md:pb-0">{children}</div>
-        <footer className="flex justify-center flex-wrap gap-4 px-4 py-6 pb-24 text-sm"><a href="/privacy">データの取り扱い</a><a href="/contact">お問い合わせ</a></footer>
+        <div className="site-body">{children}<SiteFooter /></div>
         <BottomTabBar />
         <Toaster position="top-center" richColors />
         {enableAnalytics ? <AnalyticsConsent /> : null}

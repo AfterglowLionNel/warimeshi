@@ -175,71 +175,62 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
   }
 }
 
+/** Keep homepage, group list, API and MCP results on the same membership and billing rules. */
+export async function getTableSummaries(userId: string, latestOnly = false) {
+  const selection = db.select({
+    id: tables.id, name: tables.name, eventDate: tables.eventDate, createdAt: tables.createdAt,
+    inviteToken: tables.inviteToken, recordToken: tables.recordToken,
+    isArchived: tables.isArchived, isLocked: tables.isLocked, autoLockAt: tables.autoLockAt,
+    ownerUserId: tables.ownerUserId, isMaster: tableMembers.isMaster,
+    billingSettings: tables.billingSettings,
+  }).from(tableMembers)
+    .innerJoin(tables, eq(tables.id, tableMembers.tableId))
+    .where(and(eq(tableMembers.userId, userId), latestOnly
+      ? eq(tables.isArchived, false)
+      : or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))))
+    .orderBy(desc(tables.eventDate), desc(tables.createdAt), desc(tables.id))
+
+  const rows = await (latestOnly ? selection.limit(1) : selection)
+  if (!rows.length) return []
+  const ids = rows.map(row => row.id)
+  const [people, items] = await Promise.all([
+    db.select({ tableId: tableMembers.tableId, count: sql<number>`count(*)::int` })
+      .from(tableMembers).where(inArray(tableMembers.tableId, ids)).groupBy(tableMembers.tableId),
+    db.select({
+      tableId: orders.tableId,
+      count: sql<number>`count(*)::int`,
+      total: sql<string>`sum(${orders.lineTotal})`,
+    }).from(orders).where(and(inArray(orders.tableId, ids), isNull(orders.deletedAt))).groupBy(orders.tableId),
+  ])
+  const members = new Map(people.map(p => [p.tableId, p.count]))
+  const summaries = new Map(items.map(item => [item.tableId, item]))
+  return rows.map(table => {
+    const summary = summaries.get(table.id)
+    return {
+      id: table.id,
+      name: table.name,
+      event_date: table.eventDate.toISOString().slice(0, 10),
+      invite_token: table.inviteToken,
+      is_archived: table.isArchived,
+      is_master: table.isMaster,
+      is_owner: table.ownerUserId === userId,
+      is_locked: table.isLocked || (!!table.autoLockAt && table.autoLockAt < new Date()),
+      member_count: members.get(table.id) ?? 0,
+      order_count: summary?.count ?? 0,
+      total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
+      record_token: table.recordToken,
+      created_at: table.createdAt.toISOString(),
+    }
+  })
+}
+
+export type TableSummary = Awaited<ReturnType<typeof getTableSummaries>>[number]
+
 export async function listTables(userId: string) {
   try {
-    const memberships = await db
-      .select({
-        tableId: tableMembers.tableId,
-        isMaster: tableMembers.isMaster,
-      })
-      .from(tableMembers)
-      .where(eq(tableMembers.userId, userId));
-
-    const tableIds = memberships.map((m) => m.tableId);
-
-    if (tableIds.length === 0) {
-      return NextResponse.json({ tables: [] });
-    }
-
-    const tablesData = await db
-      .select()
-      .from(tables)
-      .where(and(inArray(tables.id, tableIds), or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))))
-      .orderBy(desc(tables.eventDate));
-
-    const memberCounts = await Promise.all(
-      tablesData.map(async (table) => {
-        const members = await db
-          .select({ id: tableMembers.id })
-          .from(tableMembers)
-          .where(eq(tableMembers.tableId, table.id));
-        return { tableId: table.id, count: members.length };
-      })
-    );
-
-    const orderSummaries = await db
-      .select({
-        tableId: orders.tableId,
-        count: sql<number>`count(*)::int`,
-        total: sql<number>`coalesce(sum(${orders.lineTotal}), 0)::int`,
-      })
-      .from(orders)
-      .where(and(inArray(orders.tableId, tableIds), isNull(orders.deletedAt)))
-      .groupBy(orders.tableId);
-
-    const tablesWithDetails = tablesData.map((table) => {
-      const membership = memberships.find((m) => m.tableId === table.id);
-      const countData = memberCounts.find((c) => c.tableId === table.id);
-      const summary = orderSummaries.find((s) => s.tableId === table.id);
-      return {
-        id: table.id,
-        name: table.name,
-        event_date: table.eventDate.toISOString().split("T")[0],
-        invite_token: table.inviteToken,
-        is_archived: table.isArchived,
-        is_master: membership?.isMaster || false,
-        is_owner: table.ownerUserId === userId,
-        is_locked: table.isLocked || (!!table.autoLockAt && table.autoLockAt < new Date()),
-        member_count: countData?.count || 0,
-        order_count: Number(summary?.count ?? 0),
-        total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
-        // 記録のリンク（共有中のときだけ）。一覧から見返せるようにする。
-        record_token: table.recordToken,
-        created_at: table.createdAt.toISOString(),
-      };
-    });
-
-    return NextResponse.json({ tables: tablesWithDetails });
+    return NextResponse.json({ tables: await getTableSummaries(userId) }, {
+      headers: { "Cache-Control": "private, no-store" },
+    })
   } catch (error) {
     console.error("Tables fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to fetch tables" }, { status: 500 });

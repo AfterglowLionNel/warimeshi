@@ -1,165 +1,102 @@
-import type { Metadata } from "next"
 import Link from "next/link"
-import { auth } from "@/lib/auth"
-import { HeroSection } from "@/components/landing/hero-section"
-import { JoinSection } from "@/components/landing/join-section"
-import { FeaturesSection } from "@/components/landing/features-section"
-import { FaqSection } from "@/components/landing/faq-section"
-import { AccountMenu } from "@/components/layout/account-menu"
-import { BrandMark } from "@/components/layout/brand-mark"
+import { headers } from "next/headers"
+import { ChevronRight, ArrowRight, UserRound } from "lucide-react"
+import { SiteHeader } from "@/components/layout/site-header"
+import { CalculatorArt, TableArt, TaxiArt, TicketArt } from "@/components/layout/illustrations"
+import { AiEntrance, TableEntrance } from "@/components/landing/table-entrance"
+import { IndexState } from "@/components/landing/index-state"
+import { indexIdentity, loadTableIndex } from "@/lib/services/table-index"
+import { publicPage, privatePage } from "@/lib/page-metadata"
+import "./home.css"
 
-const HOME_FAQ_ITEMS = [
-  {
-    question: "warimeshi はどんな割り勘アプリですか？",
-    answer:
-      "warimeshi は飲み会・旅行・食事会・タクシー代の割り勘計算を無料で行えるウェブアプリです。注文ごとに金額を記録して、均等割りや傾斜配分で公平に精算できます。グループ共有用の招待リンクを発行できるので、幹事ひとりで全員の注文を打ち込む必要はありません。インストール不要・ログイン不要で、スマートフォンのブラウザからすぐに利用できます。",
-    answerNode: (
-      <p>
-        warimeshi は <strong>飲み会・旅行・食事会・タクシー代</strong> の割り勘計算を無料で行えるウェブアプリです。
-        注文ごとに金額を記録して、<strong>均等割り</strong>や<strong>傾斜配分</strong>で公平に精算できます。
-        グループ共有用の招待リンクを発行できるので、幹事ひとりで全員の注文を打ち込む必要はありません。
-        <strong>インストール不要・ログイン不要</strong>で、スマートフォンのブラウザからすぐに利用できます。
-      </p>
-    ),
-  },
-  {
-    question: "飲み会の割り勘で端数 (1円単位) はどう処理されますか？",
-    answer:
-      "warimeshi は合計金額を人数で割った余り (端数) を自動的に検出します。たとえば 3,200 円を 3 人で割ると 1,067 円 × 2 名・1,066 円 × 1 名のように、端数 +1 円を負担する人を明示して表示します。誰がいくら払うか一目で分かるので、幹事が頭の中で計算する必要はありません。",
-    answerNode: (
-      <p>
-        warimeshi は合計金額を人数で割った<strong>余り (端数)</strong>を自動的に検出します。
-        たとえば 3,200 円を 3 人で割ると <strong>1,067 円 × 2 名・1,066 円 × 1 名</strong> のように、
-        端数 +1 円を負担する人を明示して表示します。誰がいくら払うか一目で分かるので、幹事が頭の中で計算する必要はありません。
-      </p>
-    ),
-  },
-  {
-    question: "タクシー割り勘で途中下車する人がいる場合はどう計算しますか？",
-    answer:
-      "/taxi ページの「区間別」モードを使うと、出発地点 → 1人目降車地 → 2人目降車地 ... の順に距離と降りる人数を入力できます。距離料金はその区間に乗っている人数で按分されるため、先に降りる人は短い区間ぶん、最後まで乗る人は全区間ぶんを負担する公平な計算になります。初乗り料金・迎車料金・深夜割増・運転代行の長距離割増も設定で反映できます。",
-    answerNode: (
-      <p>
-        <Link className="underline" href="/taxi">タクシー割り勘</Link>の「区間別」モード を使うと、出発地点 → 1人目降車地 → 2人目降車地 ... の順に距離と降りる人数を入力できます。
-        距離料金は<strong>その区間に乗っている人数で按分</strong>されるため、先に降りる人は短い区間ぶん、最後まで乗る人は全区間ぶんを負担する公平な計算になります。
-        <strong>初乗り料金・迎車料金・深夜割増・運転代行の長距離割増</strong>も設定で反映できます。
-      </p>
-    ),
-  },
-  {
-    question: "グループ共有はどうやって使いますか？",
-    answer:
-      "「グループ割り勘」からテーブルを作成すると、招待用の URL と QR コードが発行されます。参加者がそのリンクを開くだけで自分のスマートフォンから注文を入力できるようになり、全員の画面にリアルタイムで反映されます。幹事は紙やメモを取らずに済み、お会計のときには各自の支払額が自動で表示されます。",
-    answerNode: (
-      <p>
-        <Link className="underline" href="/group">グループ割り勘</Link>でテーブルを作成すると、招待用の <strong>URL と QR コード</strong> が発行されます。
-        参加者がそのリンクを開くだけで自分のスマートフォンから注文を入力できるようになり、<strong>全員の画面にリアルタイムで反映</strong>されます。
-        幹事は紙やメモを取らずに済み、お会計のときには各自の支払額が自動で表示されます。
-      </p>
-    ),
-  },
-  {
-    question: "ログインや会員登録は必要ですか？無料ですか？",
-    answer:
-      "登録もログインも不要で、すべての機能を無料で利用できます。Google などでログインするとテーブルの履歴が残せますが、ゲストのまま使うこともできます。料金やサブスクリプションは一切なく、広告の表示も最小限です。",
-    answerNode: (
-      <p>
-        <strong>登録もログインも不要</strong>で、すべての機能を<strong>無料</strong>で利用できます。
-        Google などでログインするとテーブルの履歴が残せますが、ゲストのまま使うこともできます。
-        料金やサブスクリプションは一切なく、広告の表示も最小限です。
-      </p>
-    ),
-  },
-  {
-    question: "ソロモードとグループモードの違いは何ですか？",
-    answer:
-      "ソロモードはひとりで自分の注文だけを素早く記録するモードで、ログイン不要・即時起動できます。グループモードは複数人で同じテーブルを共有し、招待リンク経由で各自が自分の注文を入力できるリアルタイム同期モードです。少人数の飲み会から大人数の宴会・旅行まで対応できます。",
-    answerNode: (
-      <p>
-        <strong>ソロモード</strong> はひとりで自分の注文だけを素早く記録するモードで、ログイン不要・即時起動できます。
-        <strong>グループモード</strong> は複数人で同じテーブルを共有し、招待リンク経由で各自が自分の注文を入力できる<strong>リアルタイム同期モード</strong>です。
-        少人数の飲み会から大人数の宴会・旅行まで対応できます。
-      </p>
-    ),
-  },
-  {
-    question: "お楽しみ調整・ルーレット機能とは？",
-    answer:
-      "グループモードでは、お会計をちょっと盛り上げる「お楽しみ調整」を任意で使えます。(1) 端数だけルーレット: 100円未満の端数をランダムで誰か1人に押し付ける、(2) 1人だけ500円引き: ランダムにラッキー割対象を抽選、(3) 全額負担ルーレット: 止まった人が全額をおごる罰ゲーム風モード、(4) 幹事ボーナス: 払い出し担当 (幹事) を500円割引、の4種類。スピン演出と紙吹雪エフェクト付きで、飲み会の罰ゲームや締めの一発勝負としても楽しめます。もちろん使わずに通常の均等割り精算も可能です。",
-    answerNode: (
-      <>
-        <p>
-          グループモードでは、お会計をちょっと盛り上げる <strong>「お楽しみ調整」</strong> を任意で使えます。
-        </p>
-        <ol className="space-y-1.5 pl-0 list-none">
-          <li>
-            <strong>① 端数だけルーレット</strong>
-            <br />
-            100円未満の端数をランダムで誰か1人に押し付ける
-          </li>
-          <li>
-            <strong>② 1人だけ500円引き</strong>
-            <br />
-            ランダムにラッキー割対象を抽選
-          </li>
-          <li>
-            <strong>③ 全額負担ルーレット</strong>
-            <br />
-            止まった人が全額をおごる罰ゲーム風モード
-          </li>
-          <li>
-            <strong>④ 幹事ボーナス</strong>
-            <br />
-            払い出し担当 (幹事) を500円割引
-          </li>
-        </ol>
-        <p>
-          <strong>スピン演出と紙吹雪エフェクト</strong>付きで、飲み会の<strong>罰ゲーム</strong>や締めの一発勝負としても楽しめます。
-          もちろん使わずに通常の均等割り精算も可能です。
-        </p>
-      </>
-    ),
-  },
-] as const
-
-export const metadata: Metadata = {
-  title: { absolute: "warimeshi｜飲み会とタクシーの割り勘アプリ" },
-  description: "グループで注文を共有して割り勘する、ソロで自分の注文をメモする、途中下車を含むタクシー代を分ける。warimeshi はブラウザーで使える無料の割り勘アプリです。",
-  alternates: {
-    canonical: "https://warimeshi.com",
-  },
+export async function generateMetadata() {
+  const { accountId, guestCookie } = await indexIdentity()
+  return accountId || guestCookie ? privatePage("参加中のテーブル") :
+    publicPage("/", "飲み会の割り勘・注文記録とタクシー割り勘", "注文をみんなで記録して、誰が誰にいくら払うか確認できます。途中で降りる人がいるタクシーの割り勘や、ChatGPT・Claudeを使ったレシートの読み取りにも対応。")
 }
 
-export const dynamic = "force-dynamic"
+const tools = [
+  { href: "/taxi", title: "タクシー割り勘", text: "降りる場所に合わせて分ける", Art: TaxiArt },
+  { href: "/calc", title: "割り勘計算", text: "合計と人数から計算する", Art: CalculatorArt },
+  { href: "/solo", title: "ソロ注文メモ", text: "自分の注文をこの端末に残す", Art: TicketArt },
+]
 
 export default async function HomePage() {
-  const session = await auth()
+  const nonce = (await headers()).get("x-nonce") ?? undefined
+  const { user, tables: [latest], status } = await loadTableIndex(true)
+  const member = user && !user.isGuest
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://warimeshi.com/#website",
+        url: "https://warimeshi.com",
+        name: "warimeshi",
+        description: "注文の記録とグループの精算、タクシーの割り勘ができる無料アプリ",
+        inLanguage: "ja",
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://warimeshi.com/#app",
+        name: "warimeshi",
+        url: "https://warimeshi.com",
+        applicationCategory: "UtilityApplication",
+        operatingSystem: "All",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "JPY",
+        },
+        description: "注文の記録とグループの精算、タクシーの割り勘ができる無料アプリ",
+      },
+    ],
+  }
 
-  return (
-    <main className="min-h-screen flex flex-col bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-[var(--wm-line)] bg-background/85 backdrop-blur-md">
-        <div className="container mx-auto flex items-center justify-between px-5 py-3.5">
-          <Link href="/" className="flex items-center gap-2 text-foreground">
-            <BrandMark size={28} />
-            <span style={{ fontFamily: "var(--font-inter)", fontWeight: 700, fontSize: 17, letterSpacing: "-0.01em" }}>
-              warimeshi
-            </span>
+
+  return <>
+    {!user && <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
+    <SiteHeader>
+      <Link href={member ? "/settings" : "/auth/login"}><UserRound size={17} aria-hidden />{member ? "設定" : "ログイン"}</Link>
+    </SiteHeader>
+    <main className="home work-width">
+      <div className="home-main">
+        <IndexState status={status} />
+        {latest ? <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="note">参加中のテーブル</span>
+            <Link href="/group" className="action-link">すべて見る<ChevronRight size={15} /></Link>
+          </div>
+          <div className="last-table receipt">
+            <span className="note">{latest.event_date.replaceAll("-", "/")}　{latest.member_count}人</span>
+            <h1 className="page-title my-1">{latest.name}</h1>
+            <div className="receipt-line receipt-row"><span>注文 {latest.order_count}件</span>
+              <strong className="yen">{latest.total_amount.toLocaleString("ja-JP")}<small>円</small></strong>
+            </div>
+          </div>
+          <Link href={`/group/table/${latest.invite_token}`} className="main-action w-full my-4">
+            {latest.is_locked ? "会計を見る" : "注文に戻る"}<ArrowRight size={18} />
           </Link>
-          <AccountMenu session={session} />
-        </div>
-      </header>
-
-      <HeroSection />
-      <JoinSection />
-      <FeaturesSection />
-      <FaqSection items={[...HOME_FAQ_ITEMS]} />
-
-      <footer className="mt-auto border-t border-[var(--wm-line)] bg-[var(--wm-surface)]/40 py-6">
-        <div className="container mx-auto px-4 text-center text-[11px] text-[var(--wm-ink-3)]">
-          <span style={{ fontFamily: "var(--font-inter)", fontWeight: 600 }}>warimeshi</span> · 飲み会の会計をスマートに
-        </div>
-      </footer>
+          <TableEntrance compact />
+        </> : <>
+          <div className="home-meal"><TableArt /></div>
+          <h1 className="page-title">飲み会の割り勘</h1>
+          <p className="home-text">注文から支払いまで、<wbr />みんなで確認できます。</p>
+          <TableEntrance />
+          <Link href="/group" className="plain-action home-group-link">グループ割り勘の使い方<ChevronRight size={16} /></Link>
+        </>}
+      </div>
+      <div className="home-links">
+        <AiEntrance />
+        <nav aria-label="割り勘と記録">
+          {tools.map(({ href, title, text, Art }) =>
+            <Link href={href} key={href} className="tool-entry">
+              <Art />
+              <div><strong>{title}</strong><span>{text}</span></div>
+              <ChevronRight size={19} aria-hidden />
+            </Link>)}
+        </nav>
+      </div>
     </main>
-  )
+  </>
 }

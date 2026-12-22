@@ -12,7 +12,7 @@ export const metadata = publicPage("/guide/ai", "ChatGPT・Claudeで注文を記
   "レシートの写真や会話を注文にして、飲み会の割り勘に使う方法。ChatGPT・Claudeとwarimeshiをつなぐ手順、確認画面、依頼文の例、連携の解除を画像付きで紹介します。")
 
 const screens = {
-  orders: { height: 1246, alt: "金曜のごはんの注文タブ。みなとの焼きおにぎり2個が600円、あおいのだし巻き卵が650円、合計1,250円。" },
+  orders: { height: 1112, alt: "金曜のごはんの注文タブ。みなとの焼きおにぎり2個が600円、あおいのだし巻き卵が650円、合計1,250円。" },
   consent: { height: 2128, alt: "サンプルAIの接続確認画面。戻り先、ログイン中のアカウント、許可する操作が並び、最後に許可する・許可しないのボタンがある。" },
   settings: { height: 710, alt: "設定の連携中のAIアプリ。アプリ名の右に連携を解除ボタンがあり、許可した日と操作が下に表示されている。" },
 }
@@ -48,7 +48,7 @@ export default function AiGuide() {
       <section id="order" className="guide-section" aria-labelledby="order-title">
         <h2 id="order-title">写真や会話から注文を登録する</h2>
         <p>テーブルを選んだら、名前や金額を自分の注文に書き換えて送ってください。テーブルの「AIで記録」なら、日付とテーブル名が入った依頼文をコピーできます。</p>
-        <Examples orders={<Screen name="orders" caption="テスト用のAI連携から登録した注文。焼きおにぎり2個とだし巻き卵1つで、合計1,250円です。" />} />
+          <Examples orders={<Screen name="orders" caption="テスト用のAI連携で登録した2品です。修正するときは、注文一覧でその品の行を押します。" />} />
       </section>
       <section id="disconnect" className="guide-section guide-pair">
         <div>

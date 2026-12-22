@@ -28,7 +28,7 @@ export function AiOrderLauncher({ table, date, guest, menu = false, className = 
         <Link href="/auth/login?redirect=%2Fsettings%23guest" className="main-action">ログインして設定を開く</Link>
       </> : <>
         <p className="note">{menu ? "依頼文とメニューの写真を" : "依頼文をコピーし、レシートの写真や注文内容と一緒に"}連携したAIに送ってください。</p>
-        <p className="rounded-md bg-[var(--paper)] p-4 text-[.94rem]">{request}</p>
+        <p className="rounded-md bg-[var(--wm-surface)] p-4 text-[.94rem]">{request}</p>
         <CopyAction text={request} label="依頼文をコピー" />
         <div className="grid grid-cols-2 gap-2">
           <a href="https://chatgpt.com/" className="outline-action" target="_blank" rel="noreferrer">ChatGPT<ArrowUpRight size={17} /></a>

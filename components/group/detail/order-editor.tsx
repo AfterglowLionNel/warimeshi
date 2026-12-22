@@ -1,6 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { Minus, Plus } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { menuHeaders } from "@/lib/menu/client"
 import { MAX_ORDER_TOTAL, orderTotal } from "@/lib/utils/money"
@@ -36,22 +38,25 @@ function integer(raw: string) {
   return /^\d+$/.test(raw) ? Number(raw) : NaN
 }
 
-export function OrderEditor({ entry, tableId, members, onCancel, onSaved }: {
+export function OrderEditor({ entry, tableId, members, onCancel, onSaved, returnFocus }: {
   entry: DisplayOrder
   tableId: string
   members: TableMember[]
   onCancel: () => void
   onSaved: () => Promise<void>
+  returnFocus: () => void
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
   const order = entry.orders[0]
   const [member, setMember] = useState(order.member_id)
   const [name, setName] = useState(entry.itemName ?? "")
-  const [price, setPrice] = useState(String(entry.source?.unitPrice ?? order.unit_price))
+  const [price, setPrice] = useState(entry.source ? String(entry.source.unitPrice) : "")
   const [qty, setQty] = useState(String(entry.source?.quantity ?? order.quantity))
   const [amount, setAmount] = useState(String(entry.totalAmount))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
-  const totalOnly = entry.isGrouped && !entry.source
+  const [totalOnly, setTotalOnly] = useState(entry.isGrouped && !entry.source)
+  const quantity = integer(qty)
   let total = NaN
   if (totalOnly) total = integer(amount)
   else {
@@ -88,42 +93,67 @@ export function OrderEditor({ entry, tableId, members, onCancel, onSaved }: {
     }
   }
 
-  return <form className="order-editor" onSubmit={event => { event.preventDefault(); void save() }}>
-    <fieldset disabled={pending} className="grid gap-3 min-w-0">
-      <legend className="title-2 mb-2">注文を編集</legend>
-      {entry.isGrouped ? <p className="note">{entry.memberNames.join("、")}でシェアした注文全体を変更します。</p> :
-        <label>注文した人
-          <select className="straight-input" value={member} onChange={e => setMember(e.target.value)}>
-            {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
-          </select>
-        </label>}
-      <label>品名<input autoFocus className="straight-input" maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>
-      {totalOnly ? <div>
-        <label htmlFor="edit-total">シェアした合計</label>
-        <NumberField id="edit-total" value={amount} onChange={setAmount} />
-      </div> : <div className="grid grid-cols-[1.6fr_1fr] gap-2">
-        <div className="min-w-0"><label htmlFor="edit-price">単価</label>
-          <NumberField id="edit-price" value={price} onChange={setPrice} />
-        </div>
-        <div className="min-w-0"><label htmlFor="edit-qty">数量</label>
-          <NumberField id="edit-qty" unit="" value={qty} onChange={setQty} />
-        </div>
-      </div>}
-      {valid ? <span className="font-semibold text-right">合計 {total.toLocaleString("ja-JP")}円</span> :
-        <span role="alert" className="form-error">{totalOnly ? "合計は0〜100,000,000円の整数です。" : "単価は0〜10,000,000円、数量は1〜10,000個で、合計は100,000,000円以内です。"}</span>}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <ConfirmAction title={entry.isGrouped ? "シェアした注文を削除しますか？" : "注文を削除しますか？"}
-        detail={`${entry.memberNames.join("、")}の「${entry.itemName || "品名なし"}」${entry.totalAmount.toLocaleString("ja-JP")}円を削除します。`}
-        action="削除する" onConfirm={() => {
-          setPending(true)
-          void removeOrder(tableId, entry, onSaved).finally(() => setPending(false))
-        }}>
-        <button className="action-link justify-self-start" type="button">この注文を削除</button>
-      </ConfirmAction>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="outline-action" onClick={onCancel}>キャンセル</button>
-        <button type="submit" className="main-action" disabled={!valid}>{pending ? "保存中…" : "保存する"}</button>
-      </div>
-    </fieldset>
-  </form>
+  return <Dialog open onOpenChange={open => { if (!open && !pending) onCancel() }}>
+    <DialogContent className="order-edit-dialog" showCloseButton={!pending}
+      onOpenAutoFocus={event => { event.preventDefault(); heading.current?.focus() }}
+      onCloseAutoFocus={event => { event.preventDefault(); returnFocus() }}>
+      <DialogTitle ref={heading} tabIndex={-1} className="outline-none">注文を編集</DialogTitle>
+      <DialogDescription className={entry.isGrouped ? "note" : "sr-only"}>
+        {entry.isGrouped ? entry.memberNames.join("、") + "でシェアした注文全体を変更します。" :
+          `${entry.memberNames[0]}の${entry.itemName || "品名なし"}。品名、単価、数量、注文した人を変更できます。`}
+      </DialogDescription>
+      <form className="order-editor" onSubmit={event => { event.preventDefault(); void save() }}>
+        <fieldset disabled={pending} className="grid gap-4 min-w-0">
+          <label>品名
+            <input className="straight-input" maxLength={200} value={name} onChange={e => setName(e.target.value)} />
+          </label>
+          {totalOnly ? <div>
+            <label htmlFor="edit-total">シェアした合計</label>
+            <NumberField id="edit-total" value={amount} onChange={setAmount} />
+            <button type="button" className="action-link" onClick={() => setTotalOnly(false)}>単価と数量を入力</button>
+          </div> : <div>
+            <div className="edit-numbers">
+              <div>
+                <label htmlFor="edit-price">単価</label>
+                <NumberField id="edit-price" value={price} onChange={setPrice} />
+              </div>
+              <div>
+                <label htmlFor="edit-qty">数量</label>
+                <div className="edit-quantity">
+                  <button type="button" aria-label="数量を減らす" disabled={!(quantity > 1 && quantity <= 10000)}
+                    onClick={() => setQty(String(quantity - 1))}><Minus size={17} aria-hidden /></button>
+                  <NumberField id="edit-qty" unit="" value={qty} onChange={setQty} onFocus={e => e.target.select()} />
+                  <button type="button" aria-label="数量を増やす" disabled={!(quantity >= 0 && quantity < 10000)}
+                    onClick={() => setQty(String(quantity + 1))}><Plus size={17} aria-hidden /></button>
+                </div>
+              </div>
+            </div>
+            {!entry.source && <button type="button" className="action-link" onClick={() => setTotalOnly(true)}>合計で入力</button>}
+          </div>}
+          {!entry.isGrouped && <label>注文した人
+            <select className="straight-input" value={member} onChange={e => setMember(e.target.value)}>
+              {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+            </select>
+          </label>}
+          {!valid && <span role="alert" className="form-error">{totalOnly ? "合計は0〜100,000,000円の整数です。" : "単価は0〜10,000,000円、数量は1〜10,000個で、合計は100,000,000円以内です。"}</span>}
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="edit-subtotal">
+            <ConfirmAction title={entry.isGrouped ? "シェアした注文を削除しますか？" : "注文を削除しますか？"}
+              detail={`${entry.memberNames.join("、")}の「${entry.itemName || "品名なし"}」${entry.totalAmount.toLocaleString("ja-JP")}円を削除します。`}
+              action="削除する" onConfirm={() => {
+                setPending(true)
+                void removeOrder(tableId, entry, onSaved).finally(() => setPending(false))
+              }}>
+              <button className="plain-action" type="button">この注文を削除</button>
+            </ConfirmAction>
+            <strong aria-live="polite" aria-atomic="true">合計 {valid ? total.toLocaleString("ja-JP") + "円" : "—"}</strong>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="outline-action" onClick={onCancel}>キャンセル</button>
+            <button type="submit" className="main-action" disabled={!valid}>{pending ? "保存中…" : "保存する"}</button>
+          </div>
+        </fieldset>
+      </form>
+    </DialogContent>
+  </Dialog>
 }

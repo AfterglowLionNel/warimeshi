@@ -97,6 +97,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
   const [currentPage, setCurrentPage] = useState(1)
 
+  const editButtonRef = useRef<HTMLButtonElement | null>(null)
   const [editing, setEditing] = useState<DisplayOrder | null>(null)
   const [syncFailed, setSyncFailed] = useState(false)
   const syncCounter = useRef(0)
@@ -337,12 +338,6 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
         {view === "orders" && (<>
         <section className="table-actions" aria-label="注文の追加と参加者">
           <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} onJump={focusOrders} />
-          {!table.is_archived && <div className="order-dock"><div className="quick-order">
-            <button ref={addOrderButtonRef} disabled={!interactive} type="button" className="main-action" onClick={() => setAddOrderOpen(true)}>
-              <Plus size={19} />注文を追加
-            </button>
-            <AiOrderLauncher table={table.name} date={table.event_date} guest={isGuestUser} />
-          </div></div>}
           <MemberList entries={totals.byMember} current={currentMembership.id} readOnly={table.is_archived}
             colors={memberColorMap} selected={filterMember} onSelect={id => {
               changeFilter(id)
@@ -366,6 +361,12 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
               </div>
             </form>
           )}
+          {!table.is_archived && <div className="order-dock"><div className="quick-order">
+            <button ref={addOrderButtonRef} disabled={!interactive} type="button" className="main-action" onClick={() => setAddOrderOpen(true)}>
+              <Plus size={19} />注文を追加
+            </button>
+            <AiOrderLauncher table={table.name} date={table.event_date} guest={isGuestUser} />
+          </div></div>}
         </section>
 
         <section id="order-results" aria-labelledby="orders-heading" className="ledger" ref={ledgerRef}
@@ -416,19 +417,22 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
                 該当する注文はありません
               </p>
             ) : (
-              <>
-              <div className="order-columns" aria-hidden="true">
-                <span>注文した人</span><span>品名</span><span>単価</span><span>数量</span><span>金額</span>
-              </div>
-              <ul className="order-list">
-                {paginatedDisplayOrders.map(entry => <li key={entry.key}>
-                  {editing?.key === entry.key ?
-                    <OrderEditor entry={editing} tableId={table.id} members={members}
-                      onCancel={() => setEditing(null)} onSaved={refreshOrders} /> :
-                    <OrderEntry entry={entry} readOnly={table.is_archived} colors={memberColorMap} selected={filterMember} onEdit={() => setEditing(entry)} />}
-                </li>)}
-              </ul>
-              </>
+              <table className="order-grid order-list" aria-labelledby="orders-heading">
+                <thead><tr>
+                  <th scope="col" className="order-person"><span className="person-short">名前</span><span className="person-full">注文した人</span></th>
+                  <th scope="col" className="order-info">品名</th>
+                  <th scope="col" className="order-unit">単価</th>
+                  <th scope="col" className="order-quantity">数量</th>
+                  <th scope="col" className="order-price">金額</th>
+                  {!table.is_archived && <th scope="col" className="order-command">編集</th>}
+                </tr></thead>
+                {paginatedDisplayOrders.map(entry =>
+                  <OrderEntry key={entry.key} entry={entry} readOnly={table.is_archived} colors={memberColorMap}
+                    selected={filterMember} onEdit={button => {
+                      editButtonRef.current = button
+                      setEditing(entry)
+                    }} />)}
+              </table>
             )}
 
             {/* ページの切り替え */}
@@ -471,6 +475,14 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           syncFailed={syncFailed} paymentRefresh={paymentRefresh}
           refresh={() => { setPaymentRefresh(value => value + 1); void fetchUpdates() }} />
       </div>
+
+      {editing && view === "orders" && !table.is_archived &&
+        <OrderEditor entry={editing} tableId={table.id} members={members} onCancel={() => setEditing(null)}
+          onSaved={refreshOrders} returnFocus={() => {
+            const button = editButtonRef.current
+            if (button?.isConnected) button.focus({ preventScroll: true })
+            else ledgerRef.current?.focus({ preventScroll: true })
+          }} />}
 
       <AddOrderDialog
         open={addOrderOpen}

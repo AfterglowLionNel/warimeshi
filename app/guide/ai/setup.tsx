@@ -85,13 +85,14 @@ export function AiSetup({ permission }: { permission: ReactNode }) {
         <h2 id="check-title">4. テーブルが見えるか試す</h2>
         <Activate app={app} />
         <noscript><Activate app="Claude" /></noscript>
-        <p className="mt-3">次の文を送り、参加中のテーブル名と日付が合っているか確認します。</p>
-        <p className="check-text">{checkText}</p>
-        <CopyAction text={checkText} label="確認用の文をコピー" className="outline-action" />
+        <p className="mt-3">会話例の最初の文をコピーして、{app}に送ります。返ってきたテーブル名と日付をwarimeshiの一覧と照らし合わせてください。</p>
       </div>
       <figure className="trial-example">
         <figcaption className="note">{app}との会話例</figcaption>
-        <p className="guide-speech">{checkText}</p>
+        <div className="guide-speech">
+          {checkText}
+          <CopyAction text={checkText} label="確認用の文をコピー" className="action-link" />
+        </div>
         <p>参加中のテーブルは2件です。どちらを使いますか？</p>
         <ul><li><time>12月18日</time><strong>金曜のごはん</strong></li>
           <li><time>12月12日</time>忘年会</li></ul>

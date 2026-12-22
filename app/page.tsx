@@ -63,30 +63,36 @@ export default async function HomePage() {
       <Link href={member ? "/settings" : "/auth/login"}><UserRound size={17} aria-hidden />{member ? "設定" : "ログイン"}</Link>
     </SiteHeader>
     <main className="home work-width">
-      <div className="home-main">
-        <IndexState status={status} />
+      <IndexState status={status} />
+      <div className={latest ? "home-main home-resume" : "home-main home-start"}>
         {latest ? <>
-          <div className="flex items-center justify-between gap-2">
-            <span className="note">参加中のテーブル</span>
-            <Link href="/group" className="action-link">すべて見る<ChevronRight size={15} /></Link>
-          </div>
-          <div className="last-table receipt">
-            <span className="note">{eventLabel(latest.event_date)} ・ {latest.member_count}人</span>
-            <h1 className="page-title my-1">{latest.name}</h1>
-            <div className="receipt-line receipt-row"><span>{payment?.label ?? `注文 ${latest.order_count}件の合計`}</span>
-              <strong className="yen">{(payment?.amount ?? latest.total_amount).toLocaleString("ja-JP")}<small>円</small></strong>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="note">参加中のテーブル</span>
+              <Link href="/group" className="action-link">すべて見る<ChevronRight size={15} /></Link>
+            </div>
+            <div className="last-table receipt">
+              <span className="note">{eventLabel(latest.event_date)} ・ {latest.member_count}人</span>
+              <h1 className="page-title my-1">{latest.name}</h1>
+              <div className="receipt-line receipt-row"><span>{payment?.label ?? `注文 ${latest.order_count}件の合計`}</span>
+                <strong className="yen">{(payment?.amount ?? latest.total_amount).toLocaleString("ja-JP")}<small>円</small></strong>
+              </div>
             </div>
           </div>
-          <Link href={`/group/table/${latest.invite_token}#${payment ? "checkout" : "orders"}`} className="main-action w-full mt-4 mb-1">
-            {payment ? "お会計を見る" : "注文を続ける"}<ArrowRight size={18} />
-          </Link>
-          <AiOrderLauncher table={latest.name} date={latest.event_date} guest={!member} className="action-link mb-1" />
-          <TableEntrance compact />
+          <div className="resume-actions">
+            <Link href={`/group/table/${latest.invite_token}#${payment ? "checkout" : "orders"}`} className="main-action w-full mt-4 mb-1">
+              {payment ? "お会計を見る" : "注文を続ける"}<ArrowRight size={18} />
+            </Link>
+            <AiOrderLauncher table={latest.name} date={latest.event_date} guest={!member} className="action-link mb-1" />
+            <TableEntrance compact />
+          </div>
         </> : <>
           <div className="home-meal"><TableArt /></div>
-          <h1 className="page-title">飲み会の割り勘</h1>
-          <p className="home-text">注文から支払いまで、<wbr />みんなで確認できます。</p>
-          <TableEntrance />
+          <div className="home-intro">
+            <h1 className="page-title">飲み会の割り勘</h1>
+            <p className="home-text">注文から支払いまで、<wbr />みんなで確認できます。</p>
+            <TableEntrance />
+          </div>
         </>}
       </div>
       <div className="home-links">

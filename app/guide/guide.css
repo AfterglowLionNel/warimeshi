@@ -10,7 +10,7 @@
 .guide-text-link { text-decoration: underline; text-underline-offset: 4px; color: var(--primary); }
 .guide-pair { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; }
 .guide-pair > * { min-width: 0; }
-.guide-speech { max-width: 92%; margin: 12px 0 4px auto; padding: 10px 15px; background: var(--paper); border-radius: 14px 14px 3px 14px; width: fit-content; }
+.guide-speech { max-width: 92%; margin: 12px 0 4px auto; padding: 10px 15px; background: var(--wm-surface); border-radius: 14px 14px 3px 14px; width: fit-content; }
 .guide-screen { max-width: 365px; width: 100%; margin-inline: auto; }
 .guide-screen a { position: relative; display: block; background: #fffefa; border: 1px solid var(--control); border-radius: 12px; padding: 12px 16px; }
 .guide-screen a:hover { border-color: var(--primary); }
@@ -92,7 +92,6 @@
 .ai-guide .guide-screen a:hover { border-color: var(--primary); }
 .guide-screen a > span { min-height: 44px; }
 .ai-guide .shot-consent { max-width: 285px; }
-.ai-guide .shot-orders img { aspect-ratio: 350 / 535; object-fit: cover; object-position: top; }
 .ai-guide .guide-jumps { margin-block: 20px 24px; }
 .ai-guide .guide-jumps a { min-width: 32px; }
 .trial-example p { margin-block: 14px; }
@@ -136,7 +135,9 @@
 .grant-check { margin-top: 18px; }
 .grant-check [role=status]:not(:empty) { margin-top: 12px; }
 .grant-check li { padding-block: 4px; font-weight: 600; }
-.check-text { margin-block: 15px; padding: 10px 16px; border-left: 3px solid var(--paper-rule); background: var(--paper); }
+.check-pair .guide-speech:has(.copy-action) { padding-bottom: 0; }
+.check-pair .copy-action { text-align: right; }
+.check-pair .copy-action label { display: block; text-align: left; padding-bottom: 12px; }
 .trial-example { border: 1px solid var(--wm-line-strong); border-radius: 12px; padding: 16px 22px; background: white; }
 .trial-example ul { margin: 4px 0 14px; }
 .trial-example li { display: flex; gap: 16px; padding-block: 7px; border-bottom: 1px solid var(--wm-line); }

@@ -1,4 +1,4 @@
-import { Check, ListFilter, UserPlus } from "lucide-react"
+import { Check, UserPlus } from "lucide-react"
 import type { TableMember } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
 
@@ -14,27 +14,36 @@ export function MemberList({ entries, current, onAdd, readOnly, extras, colors, 
 }) {
   return <div className="members-line">
     <div className="members-heading">
-      <h2 className="font-semibold">各自の注文額</h2>
+      <h2 className="font-semibold" id="member-heading">各自の注文額</h2>
       {!readOnly && <button className="action-link" type="button" onClick={onAdd}><UserPlus size={16} aria-hidden />名前で追加</button>}
     </div>
-    <ul id="member-amounts">
-      {entries.map(({ member, amount, count }) => {
-        const active = selected === member.id
-        return <li key={member.id}>
-          <button type="button" aria-pressed={active} aria-controls="order-results"
-            title={active ? "絞り込みを解除" : member.display_name + "の注文で絞り込む"}
+    <table id="member-amounts" className="order-grid" aria-labelledby="member-heading"
+      data-wide={entries.some(({ amount }) => amount >= 100000) || undefined}>
+      <thead><tr>
+        <th scope="col" className="member-name">名前</th>
+        <th scope="col" className="member-count">件数</th>
+        <th scope="col" className="member-amount">注文額</th>
+      </tr></thead>
+      <tbody>
+        {entries.map(({ member, amount, count }) => {
+          const active = selected === member.id
+          return <tr key={member.id} data-selected={active || undefined}
             onClick={() => onSelect(active ? null : member.id)}>
-            <span className="member-ink" style={{ backgroundColor: colors[member.id] }}>
-              {active && <Check size={14} aria-hidden />}<bdi>{member.display_name}</bdi>
-            </span>
-            {member.id === current && <small>自分</small>}
-            <span className="member-count"><ListFilter size={15} aria-hidden />{count}件</span>
-            <strong>{formatYen(amount)}</strong>
-            <span className="sr-only">{active ? "の絞り込みを解除" : "の注文で絞り込む"}</span>
-          </button>
-        </li>
-      })}
-    </ul>
+            <th scope="row" className="member-name">
+              <button type="button" className="row-action" aria-pressed={active} aria-controls="order-results"
+                title={active ? "絞り込みを解除" : member.display_name + "の注文で絞り込む"}>
+                <span className="member-ink" style={{ backgroundColor: colors[member.id] }}><bdi>{member.display_name}</bdi></span>
+                {member.id === current && <small>自分</small>}
+                {active && <Check size={15} aria-hidden />}
+                <span className="sr-only">{active ? "の絞り込みを解除" : "の注文で絞り込む"}</span>
+              </button>
+            </th>
+            <td className="member-count">{count}件</td>
+            <td className="member-amount">{formatYen(amount)}</td>
+          </tr>
+        })}
+      </tbody>
+    </table>
     {extras && <p className="line-note">お通しと別途加算する消費税は含みません。</p>}
   </div>
 }

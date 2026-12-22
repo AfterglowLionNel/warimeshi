@@ -1,3 +1,5 @@
-import type { Metadata } from "next"
-export const metadata: Metadata = { robots: { index: false, follow: false }, alternates: { canonical: null } }
+import { privatePage } from "@/lib/page-metadata"
+
+export const metadata = privatePage("ログイン")
+
 export default function Layout({ children }: { children: React.ReactNode }) { return children }

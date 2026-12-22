@@ -92,7 +92,7 @@ export default function GuidePage() {
           <li>届いたカードで「ChatGPTで登録」か「Claudeで登録」を選び、AIアプリで依頼文を送ります。</li>
           <li>品名、金額、注文した人とテーブルを確認し、合っていれば登録を頼みます。登録後はLINEやテーブルの注文履歴で確認できます。</li>
         </ol>
-        <p className="note">warimeshiがLINEから預かる写真は1人20枚までです。登録完了の処理後か、預けてから24時間後に削除されます。AIアプリの履歴は各サービスで管理してください。</p>
+        <p className="note">warimeshiがLINEから預かる写真は1人20枚までです。登録完了後に削除されます。未登録でも24時間を過ぎると読み出せなくなり、順次削除されます。AIアプリの履歴は各サービスで管理してください。</p>
         <Link href="/guide/ai" className="action-link">画像付きの接続手順を見る<ArrowRight size={16} /></Link>
       </section>
       <section id="trouble" className="guide-section">

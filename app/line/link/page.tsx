@@ -7,19 +7,22 @@ import { accounts, users } from "@/lib/db/schema"
 import { lineChatUrl, lineEnabled, lineSendUrl } from "@/lib/line/config"
 import { checkLinkToken, findUserByLine, issueConfirmText } from "@/lib/line/identity"
 import { mergeSummary, type MergeSummary } from "@/lib/services/account-merge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
+import { SiteHeader } from "@/components/layout/site-header"
+import { TicketArt } from "@/components/layout/illustrations"
+import { LogoutButton } from "@/components/auth/logout-control"
+import { privatePage } from "@/lib/page-metadata"
 
-export const metadata = { title: "LINE に表示", robots: { index: false, follow: false } }
+export const metadata = privatePage("LINEにテーブルを表示")
 export const dynamic = "force-dynamic"
 
 const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE" }
 
-const EXPIRED = { title: "このリンクは使えません", body: "期限（10分）が切れたか、正しくないリンクです。LINE のトークでもう一度「テーブルを表示」を押してください。" }
-const GUEST = { title: "LINE に表示できません", body: "ログインせずに作ったテーブルは、LINE に表示できません。Google か LINE でログインしてから、もう一度お試しください。" }
-const UNAVAILABLE = { title: "LINE に表示できません", body: "LINE の準備ができていません。しばらくしてから、もう一度お試しください。" }
+const EXPIRED = { title: "リンクが無効です", body: "このリンクは発行から10分間有効です。LINEのトークでもう一度「テーブルを表示」を押してください。" }
+const GUEST = { title: "LINEへの接続エラー", body: "ゲストで参加したブラウザーでログインし、設定から記録を引き継いでください。" }
+const UNAVAILABLE = { title: "LINEへの接続エラー", body: "LINEの準備ができていません。しばらくしてから、もう一度お試しください。" }
 
-// LINE の公式アカウントから開く画面。ここではつながない。ログインした人が、確認の文を LINE のトークから送ると、
+// LINEの公式アカウントから開く画面。ここではつながない。ログインした人が、確認の文を LINEのトークから送ると、
 // トーク側で確かめてからつなぐ。リンクを別の人に開かせても、その人の LINE からは確定できない。
 export default async function LineLinkPage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   if (!lineEnabled()) notFound()
@@ -42,48 +45,37 @@ export default async function LineLinkPage({ searchParams }: { searchParams: Pro
   }
   const message = !lineUserId ? EXPIRED : user?.isGuestUser ? GUEST : !sendUrl ? UNAVAILABLE : undefined
 
-  return (
-    <main className="min-h-screen flex flex-col">
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4">
-          <h1 className="text-xl font-semibold">LINE に表示</h1>
-        </div>
-      </header>
-      <div className="flex-1 container mx-auto px-4 py-6">
-        <Card className="max-w-md mx-auto">
-          {message ? (
-            <>
-              <CardHeader>
-                <CardTitle>{message.title}</CardTitle>
-                <CardDescription>{message.body}</CardDescription>
-              </CardHeader>
-              {lineChatUrl() && (
-                <CardContent>
-                  <Button asChild className="min-h-12 w-full"><a href={lineChatUrl()!}>LINE に戻る</a></Button>
-                </CardContent>
-              )}
-            </>
-          ) : (
-            <>
-              <CardHeader>
-                <CardTitle>サイトのテーブルを LINE にも表示しますか</CardTitle>
-                <CardDescription>下のボタンを押すと LINE のトークが開きます。入力されている文をそのまま送ってください。</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <dl className="space-y-1 text-sm text-muted-foreground">
-                  <div className="flex gap-2"><dt className="shrink-0">ログイン中:</dt><dd className="break-all">{user?.nickname || user?.name || user?.email || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}）</dd></div>
-                </dl>
-                {merge ? (
-                  <p className="text-sm text-muted-foreground">以前 LINE でログインしたときに作ったテーブル（{merge.tableCount}件）も、今ログインしているアカウントに移します。元には戻せません。</p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">別のアカウントのテーブルを表示するときは、<a href="/auth/logout" className="underline underline-offset-4">ログアウト</a>してから、LINE でもう一度「テーブルを表示」を押してください。</p>
-                )}
-                <Button asChild className="min-h-12 w-full"><a href={sendUrl!}>LINE にも表示する</a></Button>
-              </CardContent>
-            </>
-          )}
-        </Card>
+  const chat = lineChatUrl()
+  return <>
+    <SiteHeader minimal />
+    <main className="reading-width">
+      <div className="page-heading">
+        <h1>{message?.title ?? "LINEにも表示"}</h1><TicketArt />
       </div>
+      {message ? <>
+        <p>{message.body}</p>
+        {message === GUEST && <Link href="/settings#guest" className="action-link">ゲストの記録を引き継ぐ</Link>}
+        {chat && <a href={chat} className="main-action w-full mt-6" rel="noreferrer">LINEに戻る</a>}
+        <Link href="/guide#line" className="outline-action w-full mt-3">LINEで使う手順を見る</Link>
+      </> : <>
+        <div className="receipt">
+          <p className="note">ログイン中のアカウント</p>
+          <strong className="title-2 break-all">{user?.nickname || user?.name || user?.email || "名前なし"}</strong>
+          {providers.length > 0 && <p className="line-note">{providers.map(p => PROVIDER_LABELS[p] ?? p).join("・")}</p>}
+        </div>
+        {merge && <div className="mt-6">
+          <h2 className="title-2">以前のLINEアカウントと統合します</h2>
+          <p>以前のテーブル{merge.tableCount}件と連携中のアプリも、上のアカウントに移ります。統合は取り消せません。</p>
+        </div>}
+        <p className="mt-6">このアカウントのテーブルをLINEでも開けます。トークで入力済みの文をそのまま送信し、届いた確認画面で「表示する」を押してください。</p>
+        <a className="main-action w-full mt-4" href={sendUrl!} rel="noreferrer">LINEにも表示する</a>
+        <section className="fine-rule mt-7 pt-5">
+          <h2 className="font-semibold">別のアカウントを使うには</h2>
+          <p className="line-note mb-3">ログアウトしてから、LINEのトークでもう一度「テーブルを表示」を押してください。</p>
+          <LogoutButton variant="outline" className="min-h-11" />
+        </section>
+      </>}
+      <Link className="action-link mt-4" href="/group">テーブル一覧に戻る</Link>
     </main>
-  )
+  </>
 }

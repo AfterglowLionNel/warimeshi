@@ -1,14 +1,6 @@
 import { NextResponse } from "next/server";
 
-// 同一オリジン内の相対パスのみ許可する。
-// "//evil.com/..." 形式のプロトコル相対 URL を弾かないと Open Redirect になる。
-function safeInternalPath(input: string | null, fallback = "/group"): string {
-  if (!input) return fallback;
-  if (!input.startsWith("/")) return fallback;
-  if (input.startsWith("//")) return fallback;
-  if (input.startsWith("/\\")) return fallback;
-  return input;
-}
+import { safeSitePath } from "@/lib/line/safe-path";
 
 // This route is deprecated - Auth.js handles OAuth callbacks at /api/auth/callback/[provider]
 // Keep for backwards compatibility to redirect old URLs
@@ -16,7 +8,7 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const state = requestUrl.searchParams.get("state");
-  const next = safeInternalPath(requestUrl.searchParams.get("next"));
+  const next = safeSitePath(requestUrl.searchParams.get("next")) ?? "/group";
 
   // If there's OAuth params, redirect to Auth.js callback
   if (code || state) {

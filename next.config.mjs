@@ -21,6 +21,11 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   distDir: process.env.WARIMESHI_BUILD_DIR || ".next",
+  // A local table flow revisits its APIs after one-minute rate-limit windows.
+  // Keep webpack's dev entries warm across these waits, without caching responses.
+  ...(process.env.NODE_ENV === "development" && {
+    onDemandEntries: { maxInactiveAge: 5 * 60_000, pagesBufferLength: 10 },
+  }),
   output: "standalone",
   images: {
     unoptimized: true,

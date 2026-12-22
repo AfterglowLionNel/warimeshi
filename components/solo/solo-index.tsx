@@ -85,7 +85,7 @@ export function SoloIndex({ history = false }: { history?: boolean }) {
       </div>
       {error && <div role="alert" className="form-error">{error} <button className="action-link" type="button" onClick={refresh}>読み直す</button></div>}
       {!!data?.unreadable && <p role="alert" className="form-error">{data.unreadable}件の記録を読み込めませんでした。元のデータは残っています。</p>}
-      {!data && !error && <p role="status" className="note mb-4">記録を読み込んでいます…</p>}
+      {!data && !error && <p role="status" className="solo-index-loading note mb-4">記録を読み込んでいます…</p>}
       {data && !history && (recent ? <Link href={href(recent)} className="receipt solo-resume">
         <p className="note">前回の続き</p>
         <h2 className="title-2 mt-1">{recent.session.name}</h2>

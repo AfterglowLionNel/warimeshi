@@ -1,3 +1,7 @@
+/* The browser decides whether a previous order goes above the start button. */
+@media (scripting: enabled) {
+  .solo-index-loading ~ * { display: none; }
+}
 .solo-entry {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
   min-height: 64px; text-align: left; flex-wrap: wrap; padding-block: 12px;

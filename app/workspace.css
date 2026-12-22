@@ -176,3 +176,9 @@ button, a, input, select, textarea, summary { touch-action: manipulation; }
   .count-stepper > span { min-width: 40px; }
   .count-stepper strong { font-size: 1.2rem; }
 }
+
+@media (max-width: 359px) {
+  .work-width:has(.calc-sheet) { padding-top: 12px; }
+  .work-width:has(.calc-sheet) > .page-heading { margin-bottom: 10px; }
+}
+.straight-input::placeholder, .number-field input::placeholder { color: #746d62; opacity: 1; }

@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { ChevronRight, Sparkles, X } from "lucide-react"
+import { ChevronRight, X } from "lucide-react"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -66,14 +65,12 @@ export function TableCheckout({
   const {
     spinningAdjustmentType,
     roulettePreviewMemberId,
-    roulettePreviewSlotIndex,
-    rouletteOffset,
-    rouletteConfettiBurst,
+    finishRoulette,
+    cancelRoulette,
     rouletteCandidates,
-    rouletteMembers,
     runRandomFunAdjustment,
   } = useFunAdjustmentRoulette({
-    members,
+    active, members,
     exemptMemberId,
     onResult: handleRouletteResult,
   })
@@ -150,20 +147,12 @@ export function TableCheckout({
       return `${selectedFunTarget.display_name} が100円未満の端数を担当`
     }
     if (funAdjustment.type === "lucky_discount") {
-      return `${selectedFunTarget.display_name} が500円引き`
+      return `${selectedFunTarget.display_name}が最大500円引き`
     }
     if (funAdjustment.type === "full_burden_roulette") {
       return `${selectedFunTarget.display_name} が全額担当`
     }
-    return `${selectedFunTarget.display_name} が500円引き`
-  })()
-
-  const funAdjustmentResultLabel = (() => {
-    if (funAdjustment.type === "remainder_roulette") return "が100円未満の端数を担当"
-    if (funAdjustment.type === "lucky_discount") return "が500円引き"
-    if (funAdjustment.type === "organizer_bonus") return "が500円引き"
-    if (funAdjustment.type === "full_burden_roulette") return "が全額担当"
-    return ""
+    return `${selectedFunTarget.display_name}が最大500円引き`
   })()
 
   const spinningAdjustmentLabel = (() => {
@@ -374,104 +363,22 @@ export function TableCheckout({
         </div>
         {funAdjustment.type !== "none" && <button type="button" className="plain-action" disabled={!!spinningAdjustmentType}
           onClick={() => setFunAdjustment({ type: "none" })}><X size={16} />割引や抽選を解除</button>}
-        {spinningAdjustmentType && rouletteMembers.length > 0 && (
-          <div className="wm-roulette-stage space-y-3 rounded-lg p-3" aria-live="polite">
-            <div className="relative z-10 flex items-center justify-between gap-2 text-sm">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Sparkles className="h-4 w-4 text-[#F2C14E]" />
-                {spinningAdjustmentLabel}
-              </span>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {roulettePreviewMember && (
-                  <span className="hidden max-w-[8rem] truncate rounded-full border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-bold text-white/80 sm:inline-flex">
-                    {roulettePreviewMember.display_name}
-                  </span>
-                )}
-                <span className="rounded-full border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-bold text-white/80">
-                  抽選中
-                </span>
-              </div>
-            </div>
-            <div className="wm-roulette-window relative z-10 overflow-hidden rounded-lg py-8">
-              <div
-                className="wm-roulette-marker pointer-events-none absolute inset-y-2 left-1/2 z-30 w-[2px] -translate-x-1/2 rounded-full bg-[#F2C14E]"
-                style={{ boxShadow: "0 0 10px rgba(242, 193, 78, 0.85), 0 0 18px rgba(242, 193, 78, 0.45)" }}
-                aria-hidden="true"
-              />
-              <div
-                className="flex will-change-transform"
-                style={{ transform: `translateX(calc(50% - ${rouletteOffset}px))` }}
-              >
-                {rouletteMembers.map((member, index) => {
-                  const isPreview = roulettePreviewSlotIndex === index
-                  return (
-                    <span
-                      key={`${member.id}-${index}`}
-                      className={`wm-roulette-item mx-1 flex h-14 w-[120px] shrink-0 items-center justify-center truncate rounded-full border px-3 text-center text-sm font-black shadow-sm transition-transform duration-75 ${
-                        isPreview ? "is-active border-[#F2C14E] text-foreground" : "border-white/30 text-foreground"
-                      }`}
-                      style={{ backgroundColor: memberColorMap[member.id] || "var(--wm-card)" }}
-                    >
-                      {member.display_name}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
+        {spinningAdjustmentType ? <div className="mt-2">
+          <p role="status">{spinningAdjustmentLabel}を抽選中</p>
+          <p className="font-bold text-xl my-2" aria-hidden>{roulettePreviewMember?.display_name}</p>
+          <div className="flex flex-wrap gap-x-5">
+            <button type="button" className="action-link" onClick={finishRoulette}>すぐに結果を見る</button>
+            <button type="button" className="plain-action" onClick={cancelRoulette}>抽選をやめる</button>
           </div>
-        )}
-
-        {!spinningAdjustmentType && funAdjustmentSummary && (
-          <div className="wm-roulette-result relative flex flex-col gap-2 overflow-hidden rounded-lg bg-background px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-            {rouletteConfettiBurst && (
-              <div className="wm-roulette-confetti" aria-hidden="true">
-                {Array.from({ length: 22 }).map((_, index) => (
-                  <span
-                    key={index}
-                    style={{
-                      left: `${4 + ((index * 17) % 92)}%`,
-                      animationDelay: `${(index % 7) * 0.06}s`,
-                      backgroundColor: ["#F2C14E", "#E56B4D", "#78A161", "#6F8AAA"][index % 4],
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-            <span className="relative z-10 flex min-w-0 flex-wrap items-center gap-1.5 font-medium">
-              <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-              {selectedFunTarget && (
-                <span
-                  className="max-w-full rounded-full px-2.5 py-1 text-sm font-black text-foreground sm:max-w-[9rem] sm:truncate"
-                  style={{ backgroundColor: memberColorMap[selectedFunTarget.id] || "var(--wm-surface)" }}
-                >
-                  {selectedFunTarget.display_name}
-                </span>
-              )}
-              <span className="min-w-0 leading-relaxed">{funAdjustmentResultLabel}</span>
-            </span>
-            {(funAdjustment.type === "remainder_roulette" ||
-              funAdjustment.type === "lucky_discount" ||
-              funAdjustment.type === "full_burden_roulette") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="relative z-10 h-8 shrink-0"
-                onClick={() => {
-                  if (
-                    funAdjustment.type === "remainder_roulette" ||
-                    funAdjustment.type === "lucky_discount" ||
-                    funAdjustment.type === "full_burden_roulette"
-                  ) {
-                    runRandomFunAdjustment(funAdjustment.type)
-                  }
-                }}
-              >
-                やり直す
-              </Button>
-            )}
-          </div>
-        )}
+        </div> : funAdjustmentSummary && <div className="flex flex-wrap gap-x-3 justify-between items-center">
+          <p className="font-semibold" role="status">{funAdjustmentSummary}</p>
+          {funAdjustment.type !== "organizer_bonus" && funAdjustment.type !== "none" &&
+            <button type="button" className="action-link" onClick={() => {
+              if (funAdjustment.type === "remainder_roulette" || funAdjustment.type === "lucky_discount" || funAdjustment.type === "full_burden_roulette") {
+                runRandomFunAdjustment(funAdjustment.type)
+              }
+            }}>もう一度抽選</button>}
+        </div>}
       </fieldset>}
       {showDraft && settingsLoaded && <>
         {!hasItems && <p className="note">注文を追加すると会計できます。</p>}

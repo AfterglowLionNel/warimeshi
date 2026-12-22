@@ -52,6 +52,8 @@ export type FareDraft = Record<keyof FareSettings, string>
 type Adjustment = Omit<Modifier, "amount"> & { amount: string }
 export type Stop = { id: string; name: string; km: string; count: number }
 export type TaxiDraft = {
+  // Only the copy text uses the payer. Never include this field in the saved payload.
+  payee?: { id: string; name: string }
   multiple: boolean
   estimate: boolean
   vehicle: VehicleType

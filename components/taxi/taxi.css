@@ -13,11 +13,14 @@
 .taxi-tool #taxi-receipt { scroll-margin-top: 16px; }
 .taxi-tool #taxi-receipt:focus:not(:focus-visible) { outline: none; }
 .taxi-bar { position: fixed; inset: auto 0 var(--dock); z-index: 36; background: var(--paper); border-top: 1px solid var(--paper-rule); }
-.taxi-bar button { width: min(var(--fit), var(--column)); margin-inline: auto; display: flex; gap: 8px; min-height: 62px; align-items: center; text-align: left; line-height: 1.45; }
-.taxi-bar span:not(.sr-only) { flex: 1 1 0; min-width: 0; }
-.taxi-bar small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-ink); }
+.taxi-bar button { width: min(var(--fit), var(--column)); margin-inline: auto; display: flex; gap: 8px; min-height: 62px; padding-block: 8px; align-items: flex-start; text-align: left; line-height: 1.4; }
+.taxi-bar button > span:not(.sr-only) { flex: 1 1 0; min-width: 0; }
+.taxi-bar button > svg { align-self: center; }
+.taxi-bar b { display: block; }
+.taxi-bar b > span { margin-right: 5px; font-size: .875rem; font-weight: 500; }
+.taxi-bar small { display: block; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-ink); }
 .taxi-bar b { font-size: 1.05rem; }
-.taxi-tool:has(.taxi-bar) :is(input, button, select, summary) { scroll-margin-bottom: 66px; }
+.taxi-tool:has(.taxi-bar) :is(input, button, select, summary) { scroll-margin-bottom: 88px; }
 .taxi-tool .back-to-table { margin-block: -12px 12px; justify-content: start; text-align: left; }
 .taxi-tool fieldset:disabled { opacity: .65; }
 .taxi-tool #taxi-meter, .taxi-tool #taxi-km { text-align: right; }

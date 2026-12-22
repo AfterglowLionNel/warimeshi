@@ -66,6 +66,14 @@ describe("タクシーの入力と共有", () => {
     ])
   })
 
+  it("never sends the payer's display name or choice in a table save", () => {
+    const draft = stops()
+    const plain = taxiPayload(draft)!
+    draft.payee = { id: "selected-share", name: "立て替えた人" }
+    expect(taxiPayload(draft)!.payload).toEqual(plain.payload)
+    expect(restoreTaxi(plain.payload)?.payee).toBeUndefined()
+  })
+
   it("preserves the active vehicle, modifiers, and the distance estimate across a save", () => {
     const draft = stops()
     draft.estimate = true

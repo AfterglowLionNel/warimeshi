@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Plus, RotateCcw, Undo2 } from "lucide-react"
 import { SiteHeader } from "@/components/layout/site-header"
@@ -35,7 +35,11 @@ function resultHint(draft: TaxiDraft) {
 export function TaxiCalculator({ table }: TaxiCalculatorProps) {
   const [draft, setDraft] = useState(initialTaxi)
   const [undo, setUndo] = useState<TaxiDraft | null>(null)
-  const record = useTaxiRecord(table?.id, setDraft)
+  const load = useCallback((saved: TaxiDraft) => {
+    setUndo(null)
+    setDraft(saved)
+  }, [])
+  const record = useTaxiRecord(table?.id, load)
   const { estimate, multiple } = draft
   const calculation = taxiPayload(draft)
 
@@ -106,7 +110,8 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
             {undo ? <><Undo2 size={16} />元に戻す</> : <><RotateCcw size={16} />入力を消す</>}
           </button>
         </div>
-        <TaxiResults draft={draft} calculation={calculation} record={record} table={table} hint={calculation ? "" : resultHint(draft)} />
+        <TaxiResults draft={draft} calculation={calculation} record={record} table={table} onPayee={payee => update({ payee })}
+          hint={calculation ? "" : resultHint(draft)} />
       </div>
       <details className="calc-help">
         <summary>途中で降りるときの割り方</summary>

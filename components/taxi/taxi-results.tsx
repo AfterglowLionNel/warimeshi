@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { TaxiAmountsBar } from "./taxi-amounts-bar"
 import { formatYen } from "@/lib/utils/format"
 import { ConfirmAction, CopyAction, Yen } from "@/components/layout/controls"
@@ -12,19 +11,19 @@ interface ResultProps {
   table?: { name: string; archived: boolean }
   record: ReturnType<typeof useTaxiRecord>
   hint: string
+  onPayee: (payee: TaxiDraft["payee"]) => void
 }
 
-export function TaxiResults({ draft, calculation, table, record, hint }: ResultProps) {
+export function TaxiResults({ draft, calculation, table, record, hint, onPayee }: ResultProps) {
   const result = calculation?.result
-  const [payer, setPayer] = useState("")
-  const [payerName, setPayerName] = useState("")
+  const payerName = draft.payee?.name ?? ""
   const groups = result ? taxiGroups(result) : []
   const choices = groups.flatMap((group, i) => group.lines.map(line => ({
     id: JSON.stringify([i, group.label, line.amount, group.count]),
     label: group.label + "（" + formatYen(line.amount) + "）",
     amount: line.amount,
   })))
-  const selected = choices.find(item => item.id === payer)
+  const selected = choices.find(item => item.id === draft.payee?.id)
   const vehicle = draft.estimate && draft.vehicle === "daiko" ? "運転代行" : "タクシー"
   const people = result?.mode === "segments" ? result.totalPassengers : result?.personCount
   const { reading, saving, message, revision, latestTotal, conflict } = record
@@ -87,8 +86,7 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
       <div className="flex flex-wrap gap-2 items-center justify-between">
         <label className="font-semibold" htmlFor="taxi-paid">立て替えた人</label>
         <select className="straight-input" id="taxi-paid" value={selected?.id ?? ""} onChange={e => {
-          setPayer(e.target.value)
-          if (!e.target.value) setPayerName("")
+          onPayee(e.target.value ? { id: e.target.value, name: "" } : undefined)
         }}>
           <option value="">指定しない</option>
           {choices.map(choice => <option value={choice.id} key={choice.id}>{choice.label}</option>)}
@@ -97,7 +95,7 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
       {selected && <>
         <label className="line-note" htmlFor="taxi-payee">共有文に載せる名前（任意）</label>
         <input className="straight-input my-1" id="taxi-payee" value={payerName} maxLength={50}
-          onChange={e => setPayerName(e.target.value)} />
+          onChange={e => onPayee({ id: selected.id, name: e.target.value })} />
         <p className="receipt-row mt-2"><span>{payerName.trim() || "立て替えた人"}が受け取る額</span>
           <strong>{formatYen(result.totalFare - selected.amount)}</strong></p>
         <p className="line-note">ほかの{people - 1}人が、自分の分をそれぞれ返します。{table && "立替者は共有文だけに入ります。"}</p>

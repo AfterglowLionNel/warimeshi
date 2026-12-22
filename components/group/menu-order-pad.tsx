@@ -1,5 +1,7 @@
 "use client"
 
+import { AiOrderLauncher } from "./ai-order-launcher"
+
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Check, ChevronDown, Minus, Plus } from "lucide-react"
@@ -34,8 +36,11 @@ function readSaved(key: string): Saved | null {
 }
 
 /** メニューから、だれが・何を・いくつを選んで注文する（居酒屋のスマホ注文と同じ流れ）。 */
-export function MenuOrderPad({ tableId, userId, currentMemberId, members, billing, billingVersion, refreshTrigger, active, whoSlotId, onOrderSaved, onCartCountChange, onGoToOrders }: {
+export function MenuOrderPad({ tableId, tableName, eventDate, guest, userId, currentMemberId, members, billing, billingVersion, refreshTrigger, active, whoSlotId, onOrderSaved, onCartCountChange, onGoToOrders }: {
   tableId: string
+  tableName: string
+  eventDate?: string | null
+  guest: boolean
   userId: string
   currentMemberId: string
   members: TableMember[]
@@ -227,13 +232,13 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
       {error && !reviewOpen && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       {loading ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">メニューを読み込んでいます…</p> : items.length === 0 ? (
-        <div className="space-y-3 rounded-[14px] border border-dashed border-[var(--wm-line-strong)] bg-[var(--wm-surface)]/40 px-4 py-6">
-          <p className="text-[15px] font-semibold">メニューがまだありません</p>
-          <p className="text-[13px] leading-relaxed text-[var(--wm-ink-2)]">メニューを登録すると、商品をタッチするだけで注文を足せます。登録の方法は2つあります。</p>
-          <ol className="list-decimal space-y-1.5 pl-5 text-[13px] leading-relaxed text-[var(--wm-ink-2)]">
-            <li>AI アプリ（Claude・ChatGPT）に warimeshi をつなぎ、メニューの写真を送って「この会計にメニューを保存して」と頼む。</li>
-            <li>下の「メニューを編集」から、商品名と単価を手で入れる。</li>
-          </ol>
+        <div className="py-5">
+          <h3 className="title-2">メニューを作る</h3>
+          <p className="mt-2">店のメニューを写真に撮ってChatGPTかClaudeに送ると、品名と価格をまとめて登録できます。</p>
+          <div className="flex flex-wrap gap-3 items-center mt-4">
+            <AiOrderLauncher table={tableName} date={eventDate} guest={guest} menu />
+            <button type="button" className="plain-action" onClick={() => setEditorOpen(true)}>手入力で作る</button>
+          </div>
         </div>
       ) : (
         <>
@@ -283,7 +288,8 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
         </>
       )}
 
-      {!loading && (
+      {!loading && !!items.length && <AiOrderLauncher table={tableName} date={eventDate} guest={guest} menu className="action-link" />}
+      {!loading && (items.length > 0 || editorOpen) && (
         <div className="rounded-[14px] border border-[var(--wm-line)] bg-card">
           <button type="button" aria-expanded={editorOpen} onClick={() => setEditorOpen(value => !value)} className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 text-left text-[13.5px] font-semibold">
             メニューを編集
@@ -298,8 +304,8 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
       )}
 
       {count > 0 && active && (
-        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] z-40 px-4 md:bottom-5">
-          <button ref={reviewButton} type="button" onClick={() => { setError(""); setReviewOpen(true) }} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-[var(--wm-accent)] px-5 text-white transition active:scale-[0.99] active:bg-[var(--wm-accent-pressed)]" style={{ boxShadow: "0 8px 22px rgba(200, 85, 61, 0.32)" }}>
+        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-40 px-4 md:bottom-5">
+          <button ref={reviewButton} type="button" onClick={() => { setError(""); setReviewOpen(true) }} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-[var(--wm-accent)] px-5 text-white transition active:scale-[0.99] active:bg-[var(--wm-accent-pressed)]" >
             <span className="wm-num text-[15px] font-bold">{count}品 {formatYen(subtotal)}<span className="ml-1 text-[11px] font-medium opacity-80">（{priceLabel}）</span></span>
             <span className="text-[14px] font-semibold">確認して登録</span>
           </button>

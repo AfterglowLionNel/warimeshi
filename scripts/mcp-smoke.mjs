@@ -4,7 +4,7 @@
 import { setTimeout as delay } from "node:timers/promises"
 import assert from "node:assert/strict"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import postgres from "postgres"
 import { encode } from "next-auth/jwt"
@@ -110,9 +110,20 @@ try {
   check("mcp: initialize (2025-11-25 client)", init.status === 200 && init.data.result?.serverInfo?.name === "warimeshi" && /list_bills/.test(init.data.result?.instructions || "") , { protocolVersion: init.data.result?.protocolVersion })
   const list = await rpc(access, "tools/list", {})
   const names = (list.data.result?.tools ?? []).map(t => t.name)
-  // share_record は、記録ページを公開するまで出さない。
   const recordReady = names.includes("share_record")
-  check(`mcp: tools/list has ${recordReady ? 40 : 39} tools with annotations`, names.length === (recordReady ? 40 : 39) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  const photosEnabled = process.env.LINE_IMAGES_ENABLED === "1"
+  const expected = [
+    "list_bills", "get_bill", "get_menu", "list_orders", "get_settlement", "get_share_link", "calculate_taxi", "get_taxi_split",
+    "export_bill", "preview_settlement", "create_bill", "add_members", "remove_member", "save_menu", "set_payee_note", "share_record",
+    "prepare_orders", "commit_orders", "update_order", "delete_order", "update_shared_order", "open_order_pad", "submit_pad_orders",
+    "reassign_shared_order", "delete_shared_order", "rename_member", "edit_menu_item", "delete_menu_item", "update_bill_info",
+    "set_join_lock", "archive_bill", "preview_transfer_ownership", "transfer_ownership", "preview_delete_bill", "delete_bill",
+    "save_taxi_split", "preview_bill_settings", "update_bill_settings", "confirm_settlement", "mark_paid",
+    ...(photosEnabled ? ["list_line_images", "get_line_image", "finish_line_image"] : []),
+  ]
+  check(`mcp: tools/list has ${expected.length} named tools with annotations`,
+    names.length === expected.length && expected.every(name => names.includes(name)) &&
+    list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
   const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
@@ -409,6 +420,27 @@ try {
   const roList = await rpc(ro.tokens.access_token, "tools/list", {})
   check("read-only scope exposes only read tools", (roList.data.result?.tools ?? []).every(x => x.annotations.readOnlyHint === true))
 
+  if (photosEnabled) {
+    // A local fixture and two synthetic members without LINE accounts. No LINE request is made.
+    const icon = (await readFile("public/icon-192.png")).toString("base64")
+    const [image] = await sql`insert into line_images (user_id, mime_type, data, width, height, expires_at)
+      values (${owner.id}, 'image/png', ${icon}, 192, 192, now() + interval '10 minutes') returning id`
+    const imageId = image.id
+    const readTools = roList.data.result.tools.map(t => t.name)
+    const pending = await tool(ro.tokens.access_token, "list_line_images", {})
+    const picture = await rpc(ro.tokens.access_token, "tools/call", { name: "get_line_image", arguments: { imageId } })
+    check("photos: read scope lists and retrieves own image, does not expose deletion",
+      readTools.includes("list_line_images") && readTools.includes("get_line_image") && !readTools.includes("finish_line_image") &&
+      pending.data?.images?.some(i => i.imageId === imageId) && picture.data.result?.content?.some(i => i.type === "image" && i.data === icon))
+    const hiddenImage = await tool(otherToken, "get_line_image", { imageId })
+    const untouched = await tool(otherToken, "finish_line_image", { imageId })
+    check("photos: another member cannot read or remove the image", hiddenImage.isError && untouched.data?.deleted === false)
+    const finished = await tool(access, "finish_line_image", { imageId })
+    const after = await tool(access, "get_line_image", { imageId })
+    check("photos: finish removes only the owner's image without sending a notification",
+      finished.data?.deleted === true && finished.data.notifiedOnLine === false && after.isError)
+  }
+
   // refresh token のローテーションと再利用の検知
   const r1 = await fetch(origin + "/api/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: conn.tokens.refresh_token, client_id: conn.client.client_id }) })
   const r1b = await r1.json()
@@ -418,9 +450,11 @@ try {
 
   // 設定画面からの解除
   const grants = await (await fetch(origin + "/api/oauth/grants", { headers: { Cookie: owner.cookie } })).json()
-  const target = grants.grants.find(g => g.id)
+  const [readOnlyGrant] = await sql`select id from oauth_grants where user_id = ${owner.id} and client_id = ${ro.client.client_id}`
+  const target = grants.grants.find(g => g.id === readOnlyGrant?.id)
   const del = await fetch(origin + "/api/oauth/grants", { method: "DELETE", headers: { "Content-Type": "application/json", Origin: origin, Cookie: owner.cookie }, body: JSON.stringify({ grantId: target.id }) })
   check("settings: list and revoke a grant", grants.grants.length >= 1 && del.status === 200)
+  check("settings: grant revocation blocks subsequent MCP calls", (await rpc(ro.tokens.access_token, "tools/list", {})).status === 401)
   const audit = await sql`select tool, outcome from mcp_audit_log where user_id = ${owner.id}`
   check("audit log records tool calls without contents", audit.length > 10 && !JSON.stringify(audit).includes("生ビール"), { rows: audit.length })
 } catch (error) {

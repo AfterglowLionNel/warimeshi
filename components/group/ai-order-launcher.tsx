@@ -24,8 +24,8 @@ export function AiOrderLauncher({ table, date, guest, menu = false, className = 
       </div>
       <DialogDescription className="text-base text-foreground">記録先 <strong className="ml-2">{table}</strong></DialogDescription>
       {guest ? <>
-        <p>AIとの連携にはログインが必要です。ログイン後に、このテーブルが一覧にあるか確認してください。</p>
-        <Link href="/auth/login?redirect=%2Fguide%2Fai" className="main-action">ログインしてつなぐ</Link>
+        <p>AIとの連携にはログインが必要です。ログイン後に、設定でこの端末のゲストの記録を引き継げます。</p>
+        <Link href="/auth/login?redirect=%2Fsettings%23guest" className="main-action">ログインして設定を開く</Link>
       </> : <>
         <p className="note">{menu ? "依頼文とメニューの写真を" : "依頼文をコピーし、レシートの写真や注文内容と一緒に"}連携したAIに送ってください。</p>
         <p className="rounded-md bg-[var(--paper)] p-4 text-[.94rem]">{request}</p>

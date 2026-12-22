@@ -634,7 +634,7 @@ export function TableDetailClient({
 
         {table.is_archived
           ? view === "menu" && <p className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] px-4 py-6 text-sm text-[var(--wm-ink-2)]">アーカイブ済みの会計には注文を足せません。</p>
-          : <div hidden={view !== "menu"}><MenuOrderPad tableId={table.id} userId={currentUser.id} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => goToView("orders")} /></div>}
+          : <div hidden={view !== "menu"}><MenuOrderPad tableId={table.id} tableName={table.name} eventDate={table.event_date} guest={isGuestUser} userId={currentUser.id} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => goToView("orders")} /></div>}
         {view === "orders" && (<>
         <section className="table-actions" aria-label="注文の追加と参加者">
           <TotalCard bill={totals.bill} count={totals.orderCount} />

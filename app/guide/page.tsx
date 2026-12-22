@@ -1,87 +1,110 @@
 import Link from "next/link"
+import { ArrowRight } from "lucide-react"
+import { SiteHeader } from "@/components/layout/site-header"
+import { AiEntrance } from "@/components/landing/table-entrance"
+import { CheersArt, TaxiArt } from "@/components/layout/illustrations"
+import { publicPage } from "@/lib/page-metadata"
+import "./guide.css"
 
-export const metadata = { title: "使い方", description: "warimeshi を LINE で使う方法と、写真から注文を登録する方法", alternates: { canonical: "/guide" } }
+export const metadata = publicPage("/guide", "使い方・注文の記録からお会計まで",
+  "グループでの注文と精算、タクシー割り勘、LINEでのテーブル参加、ChatGPTやClaudeでレシートを読み取る手順を紹介します。")
 
-const LINE_ADD_URL = "https://line.me/R/ti/p/%40724rxwqu"
+const lineMenu = [
+  ["注文する", "保存したメニューを選ぶか、品名・単価・数量を入力します。"],
+  ["画像から追加", "写真を選ぶか撮影して、AIアプリに渡します。"],
+  ["注文履歴", "注文した人と品名、1人ずつの注文額、合計を確認します。"],
+  ["精算", "誰にいくら送るかを確認します。お金を渡したら「支払い済みにする」を押します。"],
+  ["招待する", "「友だちを選ぶ」で招待リンクを友だちやグループに送れます。"],
+  ["テーブル変更", "テーブルを選び直したり、新しく作ったりできます。幹事は編集や削除もできます。"],
+  ["その他", "AI連携の設定や、この使い方を開けます。"],
+]
 
-function Steps({ items }: { items: React.ReactNode[] }) {
-  return <ol className="list-decimal space-y-2 pl-6">{items.map((item, i) => <li key={i}>{item}</li>)}</ol>
-}
-
-// 使い方。LINE で使う人と、写真から AI で登録する人のための手順をまとめる。
 export default function GuidePage() {
-  return <main className="mx-auto max-w-2xl space-y-5 p-6">
-    <h1 className="text-2xl font-bold">使い方</h1>
-    <p>warimeshi は、飲み会の注文を記録して、割り勘を計算するサービスです。1回の飲み会ごとに「テーブル」を作り、参加した人が注文を入れます。最後に、だれがだれにいくら払うかを計算します。</p>
-    <nav aria-label="このページの内容" className="space-y-1">
-      <p><a className="underline underline-offset-4" href="#line">LINE で使う</a></p>
-      <p><a className="underline underline-offset-4" href="#photo">写真から注文を登録する</a></p>
-      <p><a className="underline underline-offset-4" href="#trouble">困ったとき</a></p>
-    </nav>
-
-    <section id="line" className="mt-8 scroll-mt-6 space-y-3">
-      <h2 className="text-xl font-bold">LINE で使う</h2>
-      <h3 className="pt-2 font-bold">はじめる</h3>
-      <Steps items={[
-        <>LINE で warimeshi を友だちに追加します。<a className="ml-1 underline underline-offset-4" href={LINE_ADD_URL}>友だちに追加する</a>（ID は @724rxwqu）</>,
-        <>トークに出たカードで「はじめて使う」を押します。</>,
-        <>サイトで作ったテーブルを LINE でも見るときは、「テーブル変更」→「テーブルを表示」を押し、開いたサイトでいつもどおりログインして「LINE にも表示する」を押します。トークに戻ると文が入っているので、そのまま送り、返ってきたカードの「表示する」を押します。</>,
-      ]} />
-      <h3 className="pt-4 font-bold">下のメニュー</h3>
-      <dl className="space-y-3">
-        <div><dt className="font-bold">注文する</dt><dd>LINE の中で注文の画面が開きます。保存したメニューから選ぶか、品名・金額・数量を入れて登録します。</dd></div>
-        <div><dt className="font-bold">画像から追加</dt><dd>端末の写真を選ぶか、その場で撮影して送ります。何枚でもまとめて送れます。送った写真は、あなたの ChatGPT か Claude で読み取って登録します（下の「写真から注文を登録する」）。</dd></div>
-        <div><dt className="font-bold">注文履歴</dt><dd>だれが何を頼んだかと、1人ずつの金額、合計を出します。</dd></div>
-        <div><dt className="font-bold">精算</dt><dd>だれがだれにいくら送るかを出します。払い終えたら「支払い済みにする」を押します。精算するのは幹事です。</dd></div>
-        <div><dt className="font-bold">招待する</dt><dd>テーブルの招待リンクを出します。「友だちを選ぶ」から、LINE の友だちやグループに直接送れます。</dd></div>
-        <div><dt className="font-bold">テーブル変更</dt><dd>見るテーブルを選び直します。テーブルの新規作成、編集、削除（幹事だけ）もここからできます。</dd></div>
-        <div><dt className="font-bold">その他</dt><dd>ChatGPT や Claude で使うための設定と、このページを開けます。</dd></div>
-      </dl>
-      <h3 className="pt-4 font-bold">グループで使う</h3>
-      <Steps items={[
-        <>飲み会の LINE グループに warimeshi を招待します。</>,
-        <>幹事がグループで「わりめし」と送り、出てきた一覧から、そのグループで使うテーブルを選びます。幹事は先に warimeshi を友だちに追加しておいてください。</>,
-        <>参加する人は、カードの「参加する」を押します。注文はカードの「注文する」から入れます。</>,
-      ]} />
-      <p>グループで使うと、だれが何を頼んだかがグループの全員に見えます。ふだんの会話には反応しません。もう一度カードを出すときは「わりめし」と送ります。</p>
-    </section>
-
-    <section id="photo" className="mt-8 scroll-mt-6 space-y-3">
-      <h2 className="text-xl font-bold">写真から注文を登録する</h2>
-      <p>メニューやレシートの写真を LINE に送ると、あなたの ChatGPT か Claude が写真を読んで登録します。読み取りには、あなたが使っている AI アプリを使います。warimeshi は写真を読みません。</p>
-      <h3 className="pt-2 font-bold">最初に1回だけ: AI アプリに warimeshi を追加する</h3>
-      <p className="font-bold">Claude の場合</p>
-      <Steps items={[
-        <>claude.ai を開き、左下の名前 →「設定」→「コネクタ」を開きます。</>,
-        <>「カスタムコネクタを追加」を押し、名前に warimeshi、URL に https://warimeshi.com/api/mcp と入れて追加します。</>,
-        <>warimeshi の行の「接続」を押します。warimeshi のログイン画面で、Google か LINE でログインし、「許可する」を押します。</>,
-      ]} />
-      <p className="font-bold">ChatGPT の場合</p>
-      <Steps items={[
-        <>chatgpt.com を開き、「設定」→「Plugins」（コネクタ）を開きます。</>,
-        <>「＋」から MCP サーバーを追加し、URL に https://warimeshi.com/api/mcp、認証に OAuth を選びます。</>,
-        <>warimeshi のログイン画面で、Google か LINE でログインし、「許可する」を押します。</>,
-      ]} />
-      <p className="text-sm text-muted-foreground">ChatGPT は、プランによっては書き込みのある連携を使えません。使えるかは ChatGPT の画面で確かめてください。</p>
-      <h3 className="pt-4 font-bold">写真を送ってから登録されるまで</h3>
-      <Steps items={[
-        <>下のメニューの「画像から追加」を押し、「写真を選ぶ」か「撮影する」で、メニューかレシートの写真を送ります。何枚でもまとめて送れます。グループでは、先にカードの「レシートを登録」を押してから送ります。</>,
-        <>出てきたカードの「ChatGPT で登録」か「Claude で登録」を押します。頼みの文が入った状態で AI アプリが開きます。</>,
-        <>AI が読み取った品名と金額を見せるので、合っていれば登録を頼みます。読めなかった金額は AI が尋ねます。</>,
-        <>登録が終わると、LINE のトークに注文履歴が届きます。</>,
-      ]} />
-      <p>預かった写真は、登録すると消え、登録しなくても24時間で消えます。1人20枚まで預かれます。</p>
-    </section>
-
-    <section id="trouble" className="mt-8 scroll-mt-6 space-y-3">
-      <h2 className="text-xl font-bold">困ったとき</h2>
-      <dl className="space-y-3">
-        <div><dt className="font-bold">LINE にサイトのテーブルが出ない</dt><dd>「テーブル変更」→「テーブルを表示」を押し、サイトでいつものログイン方法でログインしてから「LINE にも表示する」を押してください。トークに入った文を送り、「表示する」を押すと終わりです。</dd></div>
-        <div><dt className="font-bold">AI が warimeshi のツールを見つけられない</dt><dd>ChatGPT は、追加したときのツールの一覧を覚えたまま使います。「設定」→「Plugins」で warimeshi を開いて「Refresh」を押し、新しいチャットで頼み直してください。Claude は「設定」→「コネクタ」で warimeshi を一度切断してから、もう一度接続してください。</dd></div>
-        <div><dt className="font-bold">写真を送ったのに登録されない</dt><dd>AI アプリで、読み取った内容への了承を求められていないか確かめてください。写真は24時間で消えるので、それより前に登録してください。</dd></div>
-        <div><dt className="font-bold">AI アプリの連携を外したい</dt><dd>サイトの<Link className="underline underline-offset-4" href="/settings">設定</Link>の「連携中の AI アプリ」から外せます。</dd></div>
-      </dl>
-      <p><Link className="underline underline-offset-4" href="/contact">それでも解決しないときは、お問い合わせください。</Link></p>
-    </section>
-  </main>
+  return <>
+    <SiteHeader active="/menu" />
+    <main className="work-width wm-guide">
+      <div className="guide-pair">
+        <div>
+          <div className="page-heading"><h1>使い方</h1><CheersArt /></div>
+          <p>飲み会ごとに、みんなで注文を記録する「テーブル」を1つ作ります。参加者がそれぞれ入力すると、合計が全員の画面に反映されます。</p>
+          <nav className="topic-links" aria-label="使い方の目次">
+            <a href="#group">注文と会計</a><a href="#taxi">タクシー</a><a href="#line">LINE</a>
+            <a href="#photo">写真で登録</a><a href="#trouble">困ったとき</a>
+          </nav>
+        </div>
+        <AiEntrance />
+      </div>
+      <div className="guide-pair guide-section">
+        <section id="group">
+          <h2>注文からお会計まで</h2>
+          <ol className="guide-steps">
+            <li><Link href="/group/create">テーブルを作る</Link>を押し、会の名前、日付、自分の名前を入れます。店の税やお通しも設定できます。</li>
+            <li>右上の「招待」からリンクかQRコードを共有します。招待された人はリンクを開くか、<Link href="/group">グループ</Link>の「招待から参加」を使います。</li>
+            <li>「注文を追加」で、誰が何をいくらで頼んだかを記録します。1つの料理を分けたときは、食べた人を複数選びます。</li>
+            <li>幹事が「お会計」で、店に払う人と割り方を決めます。プレビューで金額を確認して「会計を確定」を押します。</li>
+            <li>自分の支払い先と金額を確認します。お金を渡したらチェックを付けます。幹事はLINEや画像でも内訳を共有できます。</li>
+          </ol>
+          <Link href="/group" className="action-link">テーブルを開く<ArrowRight size={16} /></Link>
+        </section>
+        <div>
+          <section id="taxi">
+            <div className="flex justify-between gap-4 items-center"><h2>タクシー割り勘</h2><div className="w-24"><TaxiArt /></div></div>
+            <p>同じ場所で降りるときは、メーター料金と人数を入力します。途中で降りる人がいるときは、降りる順番に「前の場所からの距離」と「降りる人数」を入れます。</p>
+            <p className="mt-3">1円の差が出たら、その場所で何人がいくら払うかを分けて表示します。「立て替えた人」を選ぶと、ほかの人から受け取る合計も分かります。</p>
+            <p className="mt-3">テーブルに残すときは「お会計」の「タクシー代を分ける」から開き、「この計算を保存」を押します。飲食代とは別の記録です。</p>
+            <Link href="/taxi" className="action-link">タクシー代を計算する<ArrowRight size={16} /></Link>
+          </section>
+          <section className="mt-6">
+            <h2>自分だけで使う</h2>
+            <p><Link className="guide-text-link" href="/calc">割り勘計算</Link>は、合計と人数が分かればすぐに使えます。自分が頼んだ分を記録するときは<Link className="guide-text-link" href="/solo">ソロ注文メモ</Link>を開きます。メモはこのブラウザーに保存されます。</p>
+          </section>
+        </div>
+      </div>
+      <section id="line" className="guide-section">
+        <h2>LINEで使う</h2>
+        <div className="guide-pair">
+          <div>
+            <h3>友だちに追加する</h3>
+            <p>warimeshi（@724rxwqu）を友だちに追加し、トークのカードで「はじめて使う」を押します。</p>
+            <a className="action-link" href="https://line.me/R/ti/p/%40724rxwqu" rel="noreferrer" target="_blank">友だちに追加する<ArrowRight size={16} /></a>
+            <h3 className="mt-4">いつものテーブルを表示する</h3>
+            <ol className="guide-steps">
+              <li>「テーブル変更」から「テーブルを表示」を選び、サイトでログインします。</li>
+              <li>「LINEにも表示する」を押し、トークに戻ったら入力された文をそのまま送ります。</li>
+              <li>届いたカードで「表示する」を押します。</li>
+            </ol>
+            <h3 className="mt-5">グループで使う</h3>
+            <p>LINEグループにwarimeshiを招待します。幹事が「わりめし」と送り、使うテーブルを選んでください。参加者はカードの「参加する」を押します。</p>
+            <p className="note mt-2">グループ全員に注文した人と品名が見えます。もう一度カードを出すときも「わりめし」と送ります。</p>
+          </div>
+          <div>
+            <h3>トーク下部のメニュー</h3>
+            <dl className="line-functions">{lineMenu.map(([name, description]) =>
+              <div key={name}><dt>{name}</dt><dd>{description}</dd></div>)}</dl>
+          </div>
+        </div>
+      </section>
+      <section id="photo" className="guide-section">
+        <h2>LINEの写真をAIで注文にする</h2>
+        <p>初回は、LINEで使うテーブルと同じアカウントで<Link className="guide-text-link" href="/guide/ai#connect">ChatGPTかClaudeをつないでください</Link>。</p>
+        <ol className="guide-steps max-w-2xl mt-4">
+          <li>「画像から追加」を押し、メニューやレシートを撮影するか、端末の写真を選んで送ります。グループでは先に「レシートを登録」を押します。</li>
+          <li>届いたカードで「ChatGPTで登録」か「Claudeで登録」を選び、AIアプリで依頼文を送ります。</li>
+          <li>品名、金額、注文した人とテーブルを確認し、合っていれば登録を頼みます。登録後はLINEやテーブルの注文履歴で確認できます。</li>
+        </ol>
+        <p className="note">warimeshiがLINEから預かる写真は1人20枚までです。登録完了の処理後か、預けてから24時間後に削除されます。AIアプリの履歴は各サービスで管理してください。</p>
+        <Link href="/guide/ai" className="action-link">画像付きの接続手順を見る<ArrowRight size={16} /></Link>
+      </section>
+      <section id="trouble" className="guide-section">
+        <h2>困ったとき</h2>
+        <dl className="guide-faq">
+          <dt>LINEにテーブルが出ない</dt><dd>「テーブル変更」で「テーブルを表示」を選んでください。<a href="#line" className="guide-text-link">アカウントをつなぐ手順</a>を確認できます。</dd>
+          <dt>写真を送っても登録されない</dt><dd>AIアプリで確認を求められていないか、写真を送ってから24時間が過ぎていないかを確認してください。</dd>
+          <dt>AIが注文を追加できない</dt><dd><Link href="/guide/ai#trouble" className="guide-text-link">AI連携の確認方法</Link>と、<Link href="/settings#apps" className="guide-text-link">許可した操作</Link>を確認してください。</dd>
+          <dt>AIの連携を外したい</dt><dd><Link href="/guide/ai#disconnect" className="guide-text-link">連携の解除方法</Link>に沿って、設定から解除できます。</dd>
+        </dl>
+        <Link href="/contact" className="action-link mt-4">問い合わせる<ArrowRight size={16} /></Link>
+      </section>
+    </main>
+  </>
 }

@@ -6,10 +6,13 @@ import { db } from "@/lib/db"
 import { accounts, users } from "@/lib/db/schema"
 import { loadAuthRequest } from "@/lib/oauth/server"
 import { SCOPE_LABELS, mcpEnabled, parseScopes, userAllowed } from "@/lib/oauth/config"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { LogoutButton } from "@/components/auth/logout-control"
+import { SiteHeader } from "@/components/layout/site-header"
+import { scopeTitle } from "@/lib/oauth/scope-labels"
+import { privatePage } from "@/lib/page-metadata"
 import { ConsentActions } from "@/components/oauth/consent-actions"
 
-export const metadata = { title: "AI アプリとの連携", robots: { index: false, follow: false } }
+export const metadata = privatePage("AIアプリの連携を確認")
 export const dynamic = "force-dynamic"
 
 const PROVIDER_LABELS: Record<string, string> = { google: "Google", line: "LINE" }
@@ -23,60 +26,55 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
   const userId = session?.user?.id ? await resolveDbUserId(session.user.id) : null
   if (!userId) redirect(`/auth/login?redirect=/oauth/consent/${requestId}`)
   const loaded = await loadAuthRequest(requestId)
-  const [user] = await db.select().from(users).where(eq(users.id, userId))
+  const [user] = await db.select({ id: users.id, nickname: users.nickname, name: users.name, email: users.email, isGuestUser: users.isGuestUser }).from(users).where(eq(users.id, userId))
   const providers = (await db.select({ provider: accounts.provider }).from(accounts).where(eq(accounts.userId, userId))).map(a => a.provider)
   const scopes = loaded ? parseScopes(loaded.request.scope) ?? [] : []
   const redirectHost = loaded ? new URL(loaded.request.redirectUri).host : ""
 
-  return (
-    <main className="min-h-screen flex flex-col">
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4">
-          <h1 className="text-xl font-semibold">AI アプリとの連携</h1>
-        </div>
-      </header>
-      <div className="flex-1 container mx-auto px-4 py-6">
-        <Card className="max-w-md mx-auto">
-          {!loaded ? (
-            <CardHeader>
-              <CardTitle>この依頼は使えません</CardTitle>
-              <CardDescription>期限が切れたか、すでに処理されています。AI アプリからもう一度接続してください。</CardDescription>
-            </CardHeader>
-          ) : !user || !userAllowed(user) ? (
-            <CardHeader>
-              <CardTitle>このアカウントでは連携できません</CardTitle>
-              <CardDescription>AI アプリとの連携は、いまは限られたアカウントだけで使えます。</CardDescription>
-              {user && (
-                <div className="space-y-3 pt-2 text-sm">
-                  <p className="break-all">ログイン中: {user.nickname || user.name || "名前なし"}（{providers.length ? providers.map(p => PROVIDER_LABELS[p] ?? p).join("・") : "ゲスト"}{user.email ? `、${user.email}` : ""}）</p>
-                  <p className="text-muted-foreground">別のアカウントで使う場合は、ログアウトして使えるアカウントでログインし直してから、AI アプリでもう一度「接続」を押してください。</p>
-                  <a href="/auth/logout" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">ログアウトする</a>
-                </div>
-              )}
-            </CardHeader>
-          ) : (
-            <>
-              <CardHeader>
-                <CardTitle>{loaded.client.name} に warimeshi の操作を許可しますか</CardTitle>
-                <CardDescription>
-                  許可すると、このアプリがあなたの代わりに次のことを行えます。アプリが受け取った内容（会計名・参加者の表示名・品名・金額など）は、そのアプリの提供元に送られます。
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <ul className="list-disc space-y-1.5 pl-5 text-sm">
-                  {scopes.map(scope => <li key={scope}>{SCOPE_LABELS[scope]}</li>)}
-                </ul>
-                <dl className="space-y-1 text-sm text-muted-foreground">
-                  <div className="flex gap-2"><dt className="shrink-0">ログイン中:</dt><dd className="break-all">{user.nickname || user.name || user.email}</dd></div>
-                  <div className="flex gap-2"><dt className="shrink-0">戻り先:</dt><dd className="break-all">{redirectHost}</dd></div>
-                </dl>
-                <p className="text-sm text-muted-foreground">注文の登録や精算の確定は、アプリが内容を見せてあなたが了承したあとに行う決まりです。連携は設定画面からいつでも解除できます。</p>
-                <ConsentActions requestId={requestId} />
-              </CardContent>
-            </>
-          )}
-        </Card>
-      </div>
+  const account = user && <div className="fine-rule py-3">
+    <dt className="note">ログイン中のアカウント</dt>
+    <dd className="font-semibold">
+      {user.nickname || user.name || user.email || "会員"}
+      {providers.length > 0 && `（${providers.map(p => PROVIDER_LABELS[p] ?? p).join("・")}）`}
+    </dd>
+    {user.email && <dd className="note">{user.email}</dd>}
+  </div>
+
+  return <>
+    <SiteHeader minimal />
+    <main className="reading-width">
+      <h1 className="page-title mb-4">AIアプリとの連携</h1>
+      {!loaded || !scopes.length ? <>
+        <p>この接続依頼は使えません。期限切れか、すでに処理されています。AIアプリからもう一度接続してください。</p>
+      </> : !user || !userAllowed(user) ? <>
+        <p>このアカウントでは連携できません。利用できるアカウントでログインし直し、AIアプリからもう一度接続してください。</p>
+        {account && <dl className="mt-4">{account}</dl>}
+        <LogoutButton variant="outline" className="min-h-11" />
+      </> : <>
+        <h2 className="title-2 mb-3"><bdi>{loaded.client.name}</bdi> に操作を許可しますか？</h2>
+        <dl>
+          <div className="fine-rule py-3">
+            <dt className="note">連携後の戻り先</dt>
+            <dd className="text-lg font-bold text-primary"><bdi dir="ltr">{redirectHost}</bdi></dd>
+            {loaded.client.kind === "dcr" && <dd className="note mt-1">アプリ名は接続元が登録したものです。自分で接続を始めたアプリか、戻り先も確認してください。</dd>}
+          </div>
+          {account}
+        </dl>
+        <h2 className="title-2 fine-rule pt-4">許可する操作</h2>
+        <p className="note mt-1">あなたの権限の範囲で、参加中のテーブルにアクセスできます。取得したデータはアプリの提供元に渡ります。</p>
+        <ul className="my-4 space-y-4">
+          {scopes.map(scope => <li key={scope}>
+            <h3 className="font-semibold">{scopeTitle(scope)}</h3>
+            <p className="note">{SCOPE_LABELS[scope]}</p>
+            {process.env.LINE_IMAGES_ENABLED === "1" && scope === "bills.read" &&
+              <p className="note">LINEでwarimeshiに預けた自分の写真も取得できます。</p>}
+            {process.env.LINE_IMAGES_ENABLED === "1" && scope === "bills.write" &&
+              <p className="note">LINEで預けた写真の削除も含みます。</p>}
+          </li>)}
+        </ul>
+        <ConsentActions requestId={requestId} />
+        <p className="line-note">連携は「設定」の「連携中のAIアプリ」でいつでも解除できます。</p>
+      </>}
     </main>
-  )
+  </>
 }

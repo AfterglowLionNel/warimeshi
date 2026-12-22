@@ -12,7 +12,7 @@ import { encode } from "next-auth/jwt"
 process.loadEnvFile(".env.local")
 const origin = process.env.REMEDIATION_URL || "http://127.0.0.1:3100"
 const database = new URL(process.env.DATABASE_URL)
-assert.equal(origin, "http://127.0.0.1:3100")
+assert.match(origin, /^http:\/\/127\.0\.0\.1:(?:3100|3112|3113)$/, "Only local development and build checks are allowed")
 assert.equal(database.hostname, "127.0.0.1")
 assert.equal(database.port, "55439")
 assert.equal(database.pathname, "/warimeshi_dev")
@@ -23,6 +23,7 @@ const output = process.env.REMEDIATION_PERMISSIONS_EVIDENCE || ".artifacts/permi
 const startedAt = new Date().toISOString()
 const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
 const sourceStatus = execFileSync("git", ["status", "--porcelain=v1"], { encoding: "utf8" })
+const operationsPerCase = 31
 const results = []
 const throttles = []
 const recovery = []
@@ -180,6 +181,10 @@ try {
         { name: "tables.list", path: "/api/tables", expected: actor.id ? 200 : 401, verify: data => !actor.id || data.tables.some(table => table.id === f.id) === readAllowed },
         ...["orders", "payments", "table-members", "taxi-records"].map(name => ({ name: `${name}.read`, path: `/api/${name}?tableId=${f.id}`, expected: status(readAllowed) })),
         { name: "table.read", path: `/api/tables/${f.id}`, expected: status(readAllowed) },
+        { name: "table.view", path: `/api/tables/${f.id}/view`, expected: status(readAllowed), unchanged: true,
+          verify: data => !readAllowed ? !data.table && !data.members && !data.orders
+            : data.table.id === f.id && data.memberId === f.ownMember && data.members.length === 5 && data.orders.length === 4
+              && !("invite_password" in data.table) && !("password" in data) && data.members.every(m => !("email" in m) && !("guest_token" in m)) },
         { name: "events.read", path: `/api/tables/${f.id}/events`, stream: true, expected: status(readAllowed), verify: data => !readAllowed || data.connected },
         { name: "orders.create", path: "/api/orders", method: "POST", body: { requestId: randomUUID(), orders: [{ table_id: f.id, member_id: f.ownerMember, item_name: "追加", unit_price: 700, quantity: 1 }] }, expected: status(writeAllowed), changed: true },
         { name: "orders.edit-own", path: `/api/orders/${f.memberOrderId}`, method: "PATCH", body: { unit_price: 800, expected_updated_at: stamp(f.memberOrderId) }, expected: status(writeAllowed), changed: true },
@@ -187,6 +192,11 @@ try {
         { name: "orders.delete-own", path: `/api/orders/${f.memberOrderId}`, method: "DELETE", expected: status(writeAllowed), changed: true },
         { name: "orders.delete-other", path: `/api/orders/${f.orderId}`, method: "DELETE", expected: status(writeAllowed), changed: true },
         { name: "orders.edit-shared", path: "/api/orders", method: "PATCH", body: { tableId: f.id, sharedGroupId: f.sharedId, expected: sharedExpected, itemName: "共有変更", totalAmount: 601 }, expected: status(writeAllowed), changed: true },
+        { name: "payments.preview", path: "/api/payments/preview", method: "POST",
+          body: { tableId: f.id, payerId: f.roster[1].id, splitMode: "equal" }, expected: status(writeAllowed && isOwner), unchanged: true,
+          verify: data => !(writeAllowed && isOwner) ? !data.memberAmounts && !data.transfers :
+            data.preview && data.payerId === f.roster[1].id && data.totalAmount === 2200 && data.transfers.length === 4 &&
+            Object.values(data.memberAmounts).every(amount => amount === 440) },
         { name: "payments.calculate", path: "/api/payments", method: "POST", body: { tableId: f.id, payerId: f.ownerMember, splitMode: "equal" }, expected: status(writeAllowed && isOwner), verify: data => !(writeAllowed && isOwner) || Object.values(data.memberAmounts).every(amount => Number.isSafeInteger(amount) && amount >= 0) && Object.values(data.memberAmounts).reduce((sum, amount) => sum + amount, 0) === 2200 },
         { name: "payments.mark-paid", path: `/api/payments/${f.paymentId}`, method: "PATCH", body: { isPaid: true }, expected: status(writeAllowed && paymentParty), changed: true },
         { name: "taxi.save", path: "/api/taxi-records", method: "POST", body: { tableId: f.id, baseRevision: null, vehicleType: "taxi", mode: "total", settings: { baseKm: 1, basePrice: 500, perKmPrice: 300, pickupFee: 0 }, input: { totalAmount: "1000", totalPersonCount: 4 } }, expected: status(writeAllowed), changed: true },
@@ -197,19 +207,32 @@ try {
         { name: "members.remove-proxy-with-paid-record", path: `/api/table-members?memberId=${f.proxyId}`, method: "DELETE", paidSetup: "proxy", expected: writeAllowed && (isOwner || actor.id === f.proxyCreator) ? 409 : status(false) },
         { name: "members.leave-or-remove-other", path: `/api/table-members?memberId=${isOwner ? f.roster[1].id : f.ownMember}`, method: "DELETE", expected: writeAllowed ? 409 : status(false) },
         { name: "members.remove-owner", path: `/api/table-members?memberId=${f.ownerMember}`, method: "DELETE", expected: status(false) },
+        ...[1, 2].map(index => ({
+          name: index === 1 ? "table.transfer-to-guest" : "table.transfer-to-member", path: `/api/tables/${f.id}/owner`, method: "POST",
+          body: { newOwnerMemberId: f.roster[index].id }, expected: status(writeAllowed && isOwner), changed: true,
+          verify: (data, result) => !(writeAllowed && isOwner) || (data.newOwnerMemberId === f.roster[index].id &&
+            result.tables[0].owner_user_id === f.roster[index].userId &&
+            result.table_members.filter(m => m.is_master).length === 1 &&
+            result.table_members.find(m => m.is_master)?.id === f.roster[index].id &&
+            digest(result.payments) === digest(initial.payments) && digest(result.orders) === digest(initial.orders)),
+        })),
+        { name: "table.transfer-to-proxy", path: `/api/tables/${f.id}/owner`, method: "POST",
+          body: { newOwnerMemberId: f.proxyId }, expected: writeAllowed && isOwner ? 400 : status(false), unchanged: true },
         { name: "table.settings", path: `/api/tables/${f.id}`, method: "PATCH", body: { isLocked: state !== "locked" }, expected: status(writeAllowed && isOwner), changed: true },
         { name: "table.archive-or-restore", path: "/api/tables/archive", method: "POST", body: { tableId: f.id, archive: state !== "archived" }, expected: status(isOwner), changed: true },
         { name: "table.delete", path: `/api/tables/${f.id}`, method: "DELETE", expected: status(isOwner), changed: true },
       ]
+      assert.equal(operations.length, operationsPerCase)
       for (const op of operations) {
         await reset(f.id, initial)
         if (op.paidSetup) await sql`update payments set is_paid = true, paid_at = now() where table_id = ${f.id} and from_member_id = ${f.proxyId}`
         const before = op.paidSetup ? digest(await snapshot(f.id)) : baseline
         const response = await api(op.path, actor, op.method, op.body, op.stream)
-        const after = digest(await snapshot(f.id))
+        const result = await snapshot(f.id)
+        const after = digest(result)
         const deniedUnchanged = op.expected >= 400 || response.status >= 400 ? after === before : true
-        const allowedEffect = op.expected === 200 && op.changed ? after !== before : true
-        const passed = response.status === op.expected && deniedUnchanged && allowedEffect && (!op.verify || op.verify(response.data))
+        const allowedEffect = op.unchanged ? after === before : op.expected === 200 && op.changed ? after !== before : true
+        const passed = response.status === op.expected && deniedUnchanged && allowedEffect && (!op.verify || op.verify(response.data, result))
         results.push({ owner: owner.label, state, role: actor.role, operation: op.name, method: op.method || "GET", expected: op.expected, actual: response.status, beforeHash: before, afterHash: after, deniedUnchanged, allowedEffect, passed, ...(passed ? {} : { response: response.data }) })
         if (!passed) console.log(`FAIL ${owner.label}/${state}/${actor.role}/${op.name}: expected ${op.expected}, actual ${response.status}, unchanged=${deniedUnchanged}`)
       }
@@ -289,9 +312,9 @@ try {
   for (const person of people) await sql`delete from users where id = ${person.id} and nickname like ${prefix + "%"}`
   await sql.end()
   await mkdir(dirname(output), { recursive: true })
-  await writeFile(output, JSON.stringify({ run, startedAt, finishedAt: new Date().toISOString(), sourceCommit, sourceStatus, origin, database: "127.0.0.1:55439/warimeshi_dev", fixtureSetup: "synthetic users and independent database state; real HTTP for every access decision; not OAuth or browser E2E", operationsPerCase: 26, rolesPerOwner: 8, ownerTypes: 2, states: 3, throttles, recovery, results }, null, 2) + "\n")
+  await writeFile(output, JSON.stringify({ run, startedAt, finishedAt: new Date().toISOString(), sourceCommit, sourceStatus, origin, database: "127.0.0.1:55439/warimeshi_dev", fixtureSetup: "synthetic users and independent database state; real HTTP for every access decision; not OAuth or browser E2E", operationsPerCase, rolesPerOwner: 8, ownerTypes: 2, states: 3, throttles, recovery, results }, null, 2) + "\n")
 }
-assert.equal(results.length, 1248)
+assert.equal(results.length, operationsPerCase * 8 * 2 * 3)
 assert.ok(results.every(result => result.passed), "Permission matrix failed; inspect recorded cells")
 assert.ok(recovery.length === 2 && recovery.every(result => result.passed), "Interrupted settlement recovery failed")
 console.log(`PASS: ${results.length} permission cells including unchanged data after denied requests`)

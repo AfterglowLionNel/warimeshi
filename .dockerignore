@@ -1,0 +1,24 @@
+# Inject runtime configuration at deployment. Keep local keys out of the build context.
+**/.env
+**/.env.*
+**/client_secret*.json
+**/cookies.txt
+**/ecosystem.config.js
+**/ecosystem.local.config.js
+**/*.dump
+**/*.sql.gz
+**/*.bak
+**/*.log
+
+.git
+.github
+.artifacts
+.attic
+_attic
+.design-extracted
+.design-motion-knowledge
+.next
+.next-*
+node_modules
+coverage
+tsconfig.tsbuildinfo

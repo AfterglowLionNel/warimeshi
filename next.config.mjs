@@ -20,6 +20,9 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // NextRequest normally converts 127.0.0.1 to localhost. Auth.js needs the
+  // exact callback host registered with the provider and used for PKCE cookies.
+  skipProxyUrlNormalize: URL.parse(process.env.AUTH_URL || process.env.NEXTAUTH_URL || "")?.hostname === "127.0.0.1",
   distDir: process.env.WARIMESHI_BUILD_DIR || ".next",
   // A local table flow revisits its APIs after one-minute rate-limit windows.
   // Keep webpack's dev entries warm across these waits, without caching responses.

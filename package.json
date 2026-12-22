@@ -25,6 +25,7 @@
     "release:check": "pnpm verify && pnpm build && pnpm audit && pnpm knowledge:release",
     "assets:brand": "node scripts/export-brand.mjs",
     "test:http": "node scripts/remediation-http.mjs",
+    "test:login": "node scripts/check-login.mjs",
     "test:permissions": "node scripts/remediation-permissions.mjs",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },

@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { SITE_URL } from "@/lib/site"
 import { headers } from "next/headers"
 import { ChevronRight, ArrowRight, UserRound } from "lucide-react"
 import { SiteHeader } from "@/components/layout/site-header"
@@ -33,17 +34,17 @@ export default async function HomePage() {
     "@graph": [
       {
         "@type": "WebSite",
-        "@id": "https://warimeshi.com/#website",
-        url: "https://warimeshi.com",
+        "@id": SITE_URL + "/#website",
+        url: SITE_URL,
         name: "warimeshi",
         description: "注文の記録とグループの精算、タクシーの割り勘ができる無料アプリ",
         inLanguage: "ja",
       },
       {
         "@type": "WebApplication",
-        "@id": "https://warimeshi.com/#app",
+        "@id": SITE_URL + "/#app",
         name: "warimeshi",
-        url: "https://warimeshi.com",
+        url: SITE_URL,
         applicationCategory: "UtilityApplication",
         operatingSystem: "All",
         offers: {
@@ -55,7 +56,6 @@ export default async function HomePage() {
       },
     ],
   }
-
 
   return <>
     {!user && <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}

@@ -7,15 +7,16 @@ const light = "#fffefa"
 const red = "#c5472b"
 const blue = "#233b56"
 
-function Drawing({ children, viewBox = "0 0 136 80", className = "" }: {
-  children: ReactNode; viewBox?: string; className?: string
+function Drawing({ children, viewBox = "0 0 136 80", className = "", size }: {
+  children: ReactNode; viewBox?: string; className?: string; size?: { width: number; height: number }
 }) {
-  return <svg viewBox={viewBox} aria-hidden="true" className={className} fill="none"
+  return <svg {...size} viewBox={viewBox} aria-hidden="true" className={className} fill="none"
     stroke={ink} strokeWidth="2.35" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 }
 
-export function TaxiArt() {
-  return <Drawing viewBox="0 0 148 68">
+export function TaxiArt({ width }: { width?: number } = {}) {
+  const size = width ? { width, height: Math.round(width * 68 / 148) } : undefined
+  return <Drawing viewBox="0 0 148 68" size={size}>
     <path d="M4 61h136m-7-29h11m-6 9h8m-15 9h6" strokeWidth="1.8" />
     <path d="m65 13 1-7q0-2 3-2h11q3 0 3 2l2 7" fill={light}/>
     <path d="M71 8h7" stroke={amber} strokeWidth="3"/>

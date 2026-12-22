@@ -1,4 +1,4 @@
-import { Check, UserPlus } from "lucide-react"
+import { Check, ListFilter, UserPlus } from "lucide-react"
 import type { TableMember } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
 
@@ -22,14 +22,15 @@ export function MemberList({ entries, current, onAdd, readOnly, extras, colors, 
         const active = selected === member.id
         return <li key={member.id}>
           <button type="button" aria-pressed={active} aria-controls="order-results"
+            title={active ? "絞り込みを解除" : member.display_name + "の注文で絞り込む"}
             onClick={() => onSelect(active ? null : member.id)}>
             <span className="member-ink" style={{ backgroundColor: colors[member.id] }}>
               {active && <Check size={14} aria-hidden />}<bdi>{member.display_name}</bdi>
             </span>
             {member.id === current && <small>自分</small>}
-            <span className="member-count">{count}件</span>
+            <span className="member-count"><ListFilter size={15} aria-hidden />{count}件</span>
             <strong>{formatYen(amount)}</strong>
-            <span className="sr-only">の注文で絞り込む</span>
+            <span className="sr-only">{active ? "の絞り込みを解除" : "の注文で絞り込む"}</span>
           </button>
         </li>
       })}

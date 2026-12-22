@@ -12,7 +12,7 @@ export function OrderEntry({ entry, readOnly, onEdit, colors, selected }: {
   const { source, orders, memberNames, totalAmount, isGrouped } = entry
   const title = entry.itemName || "品名なし"
   const line = <>
-    <span className="order-person">
+    <span className="order-person" data-long-name={(!isGrouped && memberNames[0].length >= 5) || undefined}>
       {isGrouped
         ? <span className="member-ink shared-ink"><UsersRound size={15} aria-hidden /><span>{orders.length}人<span className="shared-word">でシェア</span></span></span>
         : <span className="member-ink" style={{ backgroundColor: colors[orders[0].member_id] }}><bdi>{memberNames[0]}</bdi></span>}

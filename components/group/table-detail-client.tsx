@@ -336,7 +336,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           : <div hidden={view !== "menu"}><MenuOrderPad registered={totals.bill.totalAmount} colors={memberColorMap} tableId={table.id} tableName={table.name} eventDate={table.event_date} guest={isGuestUser} userId={currentUserId} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => { changeFilter(null); goToView("orders") }} /></div>}
         {view === "orders" && (<>
         <section className="table-actions" aria-label="注文の追加と参加者">
-          <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} />
+          <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} onJump={focusOrders} />
           {!table.is_archived && <div className="order-dock"><div className="quick-order">
             <button ref={addOrderButtonRef} disabled={!interactive} type="button" className="main-action" onClick={() => setAddOrderOpen(true)}>
               <Plus size={19} />注文を追加

@@ -1,0 +1,19 @@
+.data-columns, .data-columns nav { display: grid; align-items: start; }
+.data-columns { margin-top: 20px; gap: 20px; line-height: 1.85; }
+.data-columns nav { grid-template-columns: 1fr 1fr; gap: 0 12px; color: var(--primary); font-weight: 600; font-size: .9rem; }
+.data-columns nav a { display: flex; min-height: 46px; padding: 5px 0; align-items: center; border-top: 1px solid var(--border); }
+.data-columns nav a:hover { text-decoration: underline; }
+.data-guide h2 { font-weight: 700; font-size: 1.25rem; line-height: 1.55; margin-bottom: .75rem; }
+.data-guide h3 { font-weight: 700; font-size: 1.05rem; margin: 1.1rem 0 .4rem; }
+.data-guide section { border-top: 1px solid var(--border); padding-top: 1.25rem; }
+.data-guide section + section { margin-top: 1.75rem; }
+.data-guide p + p { margin-top: .8rem; }
+@media (min-width: 900px) {
+  .data-columns { grid-template-columns: 220px minmax(0, 1fr); gap: 68px; margin-top: 32px; }
+  .data-columns nav { grid-template-columns: 1fr; }
+  .data-guide section:first-child { padding-top: 0; border-top: none; }
+  .data-guide section + section { padding-top: 2rem; margin-top: 2.5rem; }
+}
+@media (min-width: 900px) and (min-height: 440px) {
+  .data-columns nav { position: sticky; top: 24px; }
+}

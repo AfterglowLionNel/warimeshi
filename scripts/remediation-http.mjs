@@ -101,7 +101,12 @@ try {
   check("changed paid obligation explicitly conflicts", (await calculate()).status === 409)
   check("member deletion cannot erase paid records", (await api(`/api/table-members?memberId=${roster.find(m => m.userId === second.id).id}`, second.headers, "DELETE")).status === 409)
   must(await api(`/api/payments/${payment.id}`, owner.headers, "PATCH", { isPaid: false }))
-  must(await calculate())
+  const changed = must(await calculate())
+  const newer = changed.data.find(p => p.fromMemberId === unpaid.fromMemberId && p.toMemberId === unpaid.toMemberId)
+  const oldButton = await api(`/api/payments/${unpaid.id}`, owner.headers, "PATCH", { isPaid: true })
+  const refreshed = must(await api(`/api/payments?tableId=${id}`, owner.headers))
+  check("old button cannot mark a changed transfer paid", newer && newer.amount !== unpaid.amount &&
+    newer.id !== unpaid.id && oldButton.status === 404 && refreshed.data.every(p => !p.isPaid && !p.paidAt))
   check("cross-origin state change denied", (await api("/api/tables/archive", { ...owner.headers, Origin: "https://example.invalid" }, "POST", { tableId: id, archive: true })).status === 403)
   check("forged forwarded host does not authorize origin", (await api("/api/tables/archive", { ...owner.headers, Origin: "https://example.invalid", "X-Forwarded-Host": "example.invalid", "X-Forwarded-Proto": "https" }, "POST", { tableId: id, archive: true })).status === 403)
   check("cookie-only guest recovery", (await api("/api/auth/guest", { Cookie: `wm_guest_token=${owner.token}` })).data.userId === owner.id && (await api("/api/tables", { Cookie: `wm_guest_token=${owner.token}` })).status === 200)

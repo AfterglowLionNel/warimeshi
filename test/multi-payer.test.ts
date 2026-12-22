@@ -86,6 +86,32 @@ describe("several people paid the restaurant", () => {
     expect(changed.status).toBe(409)
     expect(await pairs()).toEqual(["c>a:5000", "d>a:2000", "d>b:3000"])
   })
+  it("rejects an old payment button after an unpaid transfer changes amount", async () => {
+    const split = (amount: number) => settle(apiRequest("POST", body({
+      payers: [{ memberId: a, amount }, { memberId: b, amount: 20000 - amount }],
+    })))
+    expect((await split(12000)).status).toBe(200)
+    const before = await rows()
+    const prior = before.find(r => r.from === d && r.to === a)!
+    expect(prior.amount).toBe(2000)
+    expect((await split(13000)).status).toBe(200)
+    const stale = await setPaymentPaid(owner, prior.id, true)
+    expect(stale.status).toBe(404)
+    const after = await rows()
+    expect(after.find(r => r.from === d && r.to === a)).toMatchObject({ amount: 3000, isPaid: false, paidAt: null })
+    // A different member's unchanged 5,000 yen transfer still has the same ID.
+    expect(after.find(r => r.from === c)).toEqual(before.find(r => r.from === c))
+  })
+  it("keeps transfer rows in member order after checking the first payment", async () => {
+    expect((await settle(apiRequest("POST", body()))).status).toBe(200)
+    const token = (await (await setRecordSharing(owner, tableId, true)).json()).record_token
+    const first = (await rows()).find(r => r.from === b)!
+    expect((await setPaymentPaid(owner, first.id, true)).status).toBe(200)
+    const current = await (await getPayments(apiRequest("GET", undefined, `?tableId=${tableId}`))).json()
+    expect(current.data.map((p: { fromName: string }) => p.fromName)).toEqual(["B", "C", "D"])
+    const record = await getRecordByToken(token)
+    expect(record?.transfers.map(p => p.from)).toEqual(["B", "C", "D"])
+  })
   it("does not let a person who paid the restaurant be removed", async () => {
     // B は店に 5,000 円払い、負担も 5,000 円なので送金の行が無い。それでも外せない。
     expect((await settle(apiRequest("POST", body({ payers: [{ memberId: a, amount: 15000 }, { memberId: b, amount: 5000 }] })))).status).toBe(200)

@@ -47,6 +47,7 @@ export function PaymentTracker({
         headers: { "Content-Type": "application/json", ...(token ? { "X-Guest-Token": token } : {}) },
         body: JSON.stringify({ isPaid }),
       })
+      if (res.status === 404) throw new Error("この支払いは変更されました。最新の金額と支払い先を確認してください。")
       if (!res.ok) throw new Error((await res.json()).error || "更新に失敗しました")
       toast.success(isPaid ? "支払い済みにしました" : "未払いに戻しました")
     } catch (error) {

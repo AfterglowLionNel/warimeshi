@@ -1,6 +1,7 @@
 import "server-only"
 import { and, eq, isNull } from "drizzle-orm"
-import { db } from "@/lib/db"
+import { tableRead, type TableReader } from "@/lib/db/table-read"
+import { byMemberOrder } from "@/lib/utils/settlement-transfers"
 import { orders, payments, tableMembers, tables } from "@/lib/db/schema"
 import { calculateBill, type Bill } from "@/lib/utils/billing"
 import { matchesSettlementSnapshot } from "@/lib/utils/settlement-snapshot"
@@ -99,32 +100,39 @@ function itemTotals(rows: ItemRow[]) {
 
 export async function getRecordByToken(token: string): Promise<BillRecord | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null
-  const [table] = await db.select().from(tables).where(eq(tables.recordToken, token)).limit(1)
-  return table ? buildRecord(table) : null
+  return tableRead(async db => {
+    const [table] = await db.select().from(tables).where(eq(tables.recordToken, token)).limit(1)
+    return table ? buildRecord(db, table) : null
+  })
 }
 
 /** LINE のグループにつないだ会計の内容。幹事がグループにつないだことを確かめてから呼ぶ。アーカイブ済みは null。 */
 export async function getRecordForLinkedTable(tableId: string): Promise<BillRecord | null> {
-  const [table] = await db.select().from(tables).where(eq(tables.id, tableId)).limit(1)
-  return table && !table.isArchived ? buildRecord(table) : null
+  return tableRead(async db => {
+    const [table] = await db.select().from(tables).where(eq(tables.id, tableId)).limit(1)
+    return table && !table.isArchived ? buildRecord(db, table) : null
+  })
 }
 
 /** 会計の参加者が、自分の参加している会計を書き出すときの内容。参加していない会計と、幹事以外から見たアーカイブ済みの会計は null。 */
 export async function getRecordForMember(userId: string, tableId: string): Promise<BillRecord | null> {
-  const [row] = await db.select({ table: tables }).from(tables)
-    .innerJoin(tableMembers, and(eq(tableMembers.tableId, tables.id), eq(tableMembers.userId, userId)))
-    .where(eq(tables.id, tableId)).limit(1)
-  if (!row || (row.table.isArchived && row.table.ownerUserId !== userId)) return null
-  return buildRecord(row.table)
+  return tableRead(async db => {
+    const [row] = await db.select({ table: tables }).from(tables)
+      .innerJoin(tableMembers, and(eq(tableMembers.tableId, tables.id), eq(tableMembers.userId, userId)))
+      .where(eq(tables.id, tableId)).limit(1)
+    if (!row || (row.table.isArchived && row.table.ownerUserId !== userId)) return null
+    return buildRecord(db, row.table)
+  })
 }
 
-async function buildRecord(table: typeof tables.$inferSelect): Promise<BillRecord> {
+async function buildRecord(db: TableReader, table: typeof tables.$inferSelect): Promise<BillRecord> {
   const members = await db.select({ id: tableMembers.id, displayName: tableMembers.displayName }).from(tableMembers)
     .where(eq(tableMembers.tableId, table.id)).orderBy(tableMembers.joinedAt, tableMembers.id)
   const activeOrders = await db.select({ id: orders.id, memberId: orders.memberId, itemName: orders.itemName, unitPrice: orders.unitPrice, quantity: orders.quantity, lineTotal: orders.lineTotal, sharedGroupId: orders.sharedGroupId, sourceUnitPrice: orders.sourceUnitPrice, sourceQuantity: orders.sourceQuantity, updatedAt: orders.updatedAt, createdAt: orders.createdAt })
     .from(orders).where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
   const paymentRows = await db.select({ fromMemberId: payments.fromMemberId, toMemberId: payments.toMemberId, amount: payments.amount, isPaid: payments.isPaid })
     .from(payments).where(eq(payments.tableId, table.id))
+  paymentRows.sort(byMemberOrder(members))
 
   const settings = (table.settlementSettings as Settings | null) ?? {}
   const names = new Map(members.map(m => [m.id, m.displayName]))

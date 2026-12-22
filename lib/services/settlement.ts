@@ -5,12 +5,13 @@ import { z } from "zod"
 import { eq, and, isNull } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { orders, tableMembers, payments, tables } from "@/lib/db/schema"
+import { tableRead, type TableReader } from "@/lib/db/table-read"
 import { tableWrite } from "@/lib/db/table-write"
 import { MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
 import { WEIGHT_MULTIPLIERS, FUN_ADJUSTMENT_TYPES, applyMemberExemption, applyFunAdjustment, type FunAdjustment } from "@/lib/utils/bill-adjustments"
 import { calculateBill, splitBill, type Bill } from "@/lib/utils/billing"
 import { matchesSettlementSnapshot, settlementSnapshot } from "@/lib/utils/settlement-snapshot"
-import { netTransfers } from "@/lib/utils/settlement-transfers"
+import { byMemberOrder, netTransfers } from "@/lib/utils/settlement-transfers"
 import { canManageMember } from "@/lib/auth/table-policy"
 
 // Web の精算 API と MCP の精算ツールが同じ計算と保存を使うための処理。
@@ -154,6 +155,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     // 各自の差額（負担額 − 払った額）から送金を決める。払った人が1人なら、全員がその人へ自分の負担額を送る。
     const transfers = netTransfers(memberIds, memberAmounts, Object.fromEntries(payers.map(p => [p.memberId, p.amount])))
     const paymentValues = transfers.map((t) => ({ tableId, fromMemberId: t.from, toMemberId: t.to, amount: t.amount, splitMode }))
+      .sort(byMemberOrder(members))
 
     // 払う人と受け取る人の組ごとに1行。
     const pairKey = (p: { fromMemberId: string; toMemberId: string }) => `${p.fromMemberId}|${p.toMemberId}`
@@ -164,7 +166,8 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     const paidConflicts = existing.filter(p => p.isPaid && nextByPair.get(pairKey(p))?.amount !== p.amount)
     if (options.dryRun) {
       return NextResponse.json({
-        preview: true, memberAmounts, totalAmount, bill, memberCount: members.length, payerId: mainPayerId, payerName: payer.displayName, payers, transfers, splitMode,
+        preview: true, memberAmounts, totalAmount, bill, memberCount: members.length, payerId: mainPayerId, payerName: payer.displayName, payers, splitMode,
+        transfers: paymentValues.map(p => ({ from: p.fromMemberId, to: p.toMemberId, amount: p.amount })),
         exemptMemberId, snapshot,
         members: members.map(m => ({ id: m.id, displayName: m.displayName })),
         paidConflicts: paidConflicts.map(p => ({ fromMemberId: p.fromMemberId, toMemberId: p.toMemberId, paidAmount: p.amount, nextAmount: nextByPair.get(pairKey(p))?.amount ?? 0 })),
@@ -175,7 +178,12 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     }
     // Preserve record IDs and paid timestamps for unchanged obligations.
     for (const old of existing) {
-      if (!nextByPair.has(pairKey(old))) await db.delete(payments).where(eq(payments.id, old.id))
+      // A stale Web, LINE or MCP action includes only the previous payment ID. It must
+      // never be able to confirm a different amount, even for the same two people.
+      const key = pairKey(old)
+      if (nextByPair.get(key)?.amount === old.amount) continue
+      await db.delete(payments).where(eq(payments.id, old.id))
+      byPair.delete(key)
     }
     const inserted: (typeof payments.$inferSelect)[] = []
     for (const value of paymentValues) {
@@ -203,6 +211,10 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
 }
 
 export async function getSettlement(userId: string, tableId: string) {
+  return tableRead(tx => readSettlement(tx, userId, tableId))
+}
+
+async function readSettlement(db: TableReader, userId: string, tableId: string) {
   // Verify membership
   const [member] = await db
     .select({ id: tableMembers.id })
@@ -258,6 +270,8 @@ export async function getSettlement(userId: string, tableId: string) {
     .select({ id: tableMembers.id, displayName: tableMembers.displayName })
     .from(tableMembers)
     .where(eq(tableMembers.tableId, tableId))
+    .orderBy(tableMembers.joinedAt, tableMembers.id)
+  paymentsData.sort(byMemberOrder(memberNames))
 
   const nameMap = Object.fromEntries(memberNames.map((m) => [m.id, m.displayName]))
 

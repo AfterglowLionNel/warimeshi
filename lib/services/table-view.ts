@@ -1,6 +1,6 @@
 import "server-only"
 import { and, asc, desc, eq, isNull } from "drizzle-orm"
-import { db } from "@/lib/db"
+import { tableRead } from "@/lib/db/table-read"
 import { orders, tables, tableMembers, users } from "@/lib/db/schema"
 import { decryptInvitePassword, isEncryptedInvitePassword } from "@/lib/crypto/invite-password"
 import type { Order, Table, TableMember } from "@/lib/types/group"
@@ -25,7 +25,7 @@ function ownerPassword(value: string | null) {
 // Read one consistent snapshot for the first render and subsequent event refreshes.
 // Keep the invitation password out of the refresh DTO, including for the owner.
 export async function readTableView(userId: string, lookup: Lookup): Promise<Result> {
-  return db.transaction(async (tx): Promise<Result> => {
+  return tableRead(async (tx): Promise<Result> => {
     const [table] = await tx.select().from(tables).where("token" in lookup
       ? eq(tables.inviteToken, lookup.token) : eq(tables.id, lookup.id)).limit(1)
     if (!table) return { status: "missing" }
@@ -72,5 +72,5 @@ export async function readTableView(userId: string, lookup: Lookup): Promise<Res
         })),
       },
     }
-  }, { isolationLevel: "repeatable read", accessMode: "read only" })
+  })
 }

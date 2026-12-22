@@ -20,7 +20,10 @@ export async function generateMetadata() {
 
 type Params = { searchParams: Promise<{ error?: string }> }
 
-export default function GroupPage(props: Params) {
+export default async function GroupPage(props: Params) {
+  const { accountId, guestCookie } = await indexIdentity()
+  // The public guide should be readable before React can replace a streamed fallback.
+  if (!accountId && !guestCookie) return <TableIndex {...props} />
   return <Suspense fallback={<TableIndexLoading />}><TableIndex {...props} /></Suspense>
 }
 

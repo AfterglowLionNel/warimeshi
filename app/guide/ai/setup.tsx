@@ -7,9 +7,10 @@ import { CopyAction } from "@/components/layout/controls"
 
 const endpoint = "https://warimeshi.com/api/mcp"
 
+type Provider = "ChatGPT" | "Claude"
+
 export function AiSetup() {
-  const [app, setApp] = useState<"ChatGPT" | "Claude">("ChatGPT")
-  const gpt = app === "ChatGPT"
+  const [app, setApp] = useState<Provider>("ChatGPT")
   return <section id="connect" aria-labelledby="connect-title" className="guide-section">
     <h2 id="connect-title">AIアプリとつなぐ</h2>
     <p>テーブルに参加したアカウントで<Link className="guide-text-link" href="/auth/login?redirect=%2Fguide%2Fai%23connect">ログイン</Link>します。ゲストで参加した場合は、同じブラウザーで<Link className="guide-text-link" href="/settings#guest">ゲストの記録を引き継いで</Link>から接続してください。</p>
@@ -17,6 +18,15 @@ export function AiSetup() {
       {(["ChatGPT", "Claude"] as const).map(name =>
         <button type="button" key={name} aria-pressed={app === name} onClick={() => setApp(name)}>{name}</button>)}
     </div>
+    <SetupSteps app={app} />
+    <noscript><SetupSteps app="Claude" /></noscript>
+    <div aria-live="polite" className="sr-only">{app}の接続手順を表示中</div>
+  </section>
+}
+
+function SetupSteps({ app }: { app: Provider }) {
+  const gpt = app === "ChatGPT"
+  return <>
     <div className="guide-pair setup-pair">
       <div>
         <h3>1. {app}で追加画面を開く</h3>
@@ -44,8 +54,7 @@ export function AiSetup() {
         : "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"}
         target="_blank" rel="noreferrer">{app}の公式ヘルプを確認する</a>
     </p>
-    <div aria-live="polite" className="sr-only">{app}の接続手順を表示中</div>
-  </section>
+  </>
 }
 
 export function FirstCheck() {

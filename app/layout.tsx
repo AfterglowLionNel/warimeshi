@@ -68,6 +68,7 @@ export default async function RootLayout({
     <html lang="ja" className={inter.variable}>
       <body className="font-sans antialiased">
         <div className="site-body">
+          <noscript><p className="site-width note py-3">注文の記録、割り勘の計算、ログインにはJavaScriptを有効にしてください。</p></noscript>
           {children}
           {enableAnalytics ? <AnalyticsConsent /> : null}
           <SiteFooter />

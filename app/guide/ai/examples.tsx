@@ -35,6 +35,10 @@ export function Examples() {
     <h3 className="mt-5">{title}</h3>
     <p className="guide-speech">{message}</p>
     <CopyAction text={message} label="この文をコピー" className="outline-action w-full mt-4" />
+    <noscript>{prompts.slice(1).map(([id, heading, example]) => <div key={id}>
+      <h3 className="mt-5">{heading}</h3>
+      <p className="guide-speech">{example}</p>
+    </div>)}</noscript>
     <p className="note mt-4">精算の確定は原則として幹事が行います。支払い済みのチェックは記録用です。実際の送金は別途行ってください。</p>
   </div>
 }

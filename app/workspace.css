@@ -19,6 +19,9 @@ button, a, input, select, textarea, summary { touch-action: manipulation; }
   outline: 3px solid #24608b;
   outline-offset: 3px;
 }
+@media (scripting: none) {
+  .site-body [role=status], .site-body .copy-action, .ai-guide .text-tabs, .ai-guide .prompt-tabs { display: none; }
+}
 .site-body { padding-bottom: var(--dock); }
 .site-body:not(:has(~ .mobile-tabs)) { padding-bottom: 0; }
 .site-width, .reading-width, .work-width { width: min(var(--fit), var(--column)); margin-inline: auto; }

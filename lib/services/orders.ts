@@ -372,6 +372,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
     if (options.expectedLineTotal !== undefined && options.expectedLineTotal !== order.lineTotal) {
       return NextResponse.json({ error: "注文の金額が確認した内容と違います。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
     }
+    if (remove && order.sharedGroupId) return NextResponse.json({ error: "シェアした料理は全員分をまとめて削除してください。" }, { status: 409 })
     if (remove) {
       await tx.update(orders).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(orders.id, id))
       return NextResponse.json({ success: true })

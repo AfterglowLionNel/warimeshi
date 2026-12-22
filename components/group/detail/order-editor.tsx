@@ -18,7 +18,8 @@ function sharedKey(tableId: string, entry: DisplayOrder) {
 async function removeOrder(tableId: string, entry: DisplayOrder, refresh: () => Promise<void>) {
   try {
     const res = await fetch(entry.isGrouped ? "/api/orders" : `/api/orders/${entry.key}`, {
-      method: "DELETE", headers: menuHeaders(), signal: AbortSignal.timeout(15000),
+      method: "DELETE", headers: entry.isGrouped ? menuHeaders() : { ...menuHeaders(), "X-Order-Updated-At": entry.orders[0].updated_at },
+      signal: AbortSignal.timeout(15000),
       ...(entry.isGrouped ? { body: JSON.stringify(sharedKey(tableId, entry)) } : {}),
     })
     if (!res.ok) {

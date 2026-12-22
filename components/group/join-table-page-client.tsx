@@ -1,355 +1,116 @@
-"use client";
+"use client"
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ArrowLeft, Users, Calendar, Loader2, Lock, Archive } from "lucide-react";
-import { toast } from "sonner";
-import { fetchClientUser } from "@/lib/auth/client-user";
-import { getGuestToken, setGuestSession } from "@/lib/guest/guest-session";
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { ArrowLeft, ArrowRight } from "lucide-react"
+import { SiteHeader } from "@/components/layout/site-header"
+import { CheersArt } from "@/components/layout/illustrations"
+import { getGuestToken, getOrCreateGuestSession, validateGuestToken } from "@/lib/guest/guest-session"
+import { formatEventDate } from "@/lib/utils/format-settlement"
+import { menuHeaders } from "@/lib/menu/client"
 
-interface TableData {
-  id: string;
-  owner_user_id: string | null;
-  name: string;
-  event_date: string;
-  invite_token: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  is_locked: boolean;
-  auto_lock_at: string | null;
-  created_at: string;
-  updated_at: string;
+const unavailable = {
+  invalid_invite: ["招待リンクが無効です", "幹事に新しい招待リンクを送ってもらってください。"],
+  invite_expired: ["招待の期限が切れています", "幹事に新しい招待リンクを送ってもらってください。"],
+  locked: ["参加を締め切りました", "参加したいときは、幹事に締め切りの解除をお願いしてください。"],
 }
+type Invite = { id: string; token: string; name: string; date: string; requiresPassword: boolean; count: number; ownerName: string | null }
+type Props = { error: keyof typeof unavailable; invite?: never; profile?: never }
+  | { invite: Invite; error?: never; profile?: { nickname: string | null; guest: boolean } }
 
-interface JoinTablePageClientProps {
-  table: TableData | null;
-  token: string;
-  memberCount?: number;
-  ownerName?: string;
-  requiresPassword?: boolean;
-  error?: string;
-}
-
-interface MemberLookup {
-  userId: string | null;
-}
-
-export function JoinTablePageClient({ table, token, memberCount = 0, ownerName = "作成者", requiresPassword = false, error }: JoinTablePageClientProps) {
-  const [displayName, setDisplayName] = useState("");
-  const [invitePassword, setInvitePassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [authError, setAuthError] = useState(false);
-  const [authAttempt, setAuthAttempt] = useState(0);
-  const router = useRouter();
+export function JoinTablePageClient({ invite, error, profile }: Props) {
+  const router = useRouter()
+  const [displayName, setDisplayName] = useState(profile?.nickname?.slice(0, 50) ?? "")
+  const [password, setPassword] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState("")
+  const sending = useRef(false)
 
   useEffect(() => {
-    const checkAuth = async () => {
-      setIsCheckingAuth(true);
-      setAuthError(false);
-      if (!table) {
-        setIsCheckingAuth(false);
-        return;
-      }
+    const token = getGuestToken()
+    if (profile || !token) return
+    let active = true
+    // Older devices may have only the local credential. Reuse it before starting another session.
+    void validateGuestToken(token).then(result => {
+      if (!active) return
+      if (result.valid) router.refresh()
+      else if (result.retryable) setFailure("ゲスト情報を確認できません。通信が戻ったら再読み込みしてください。")
+    })
+    return () => { active = false }
+  }, [profile, router])
 
-      try {
-        const identity = await fetchClientUser();
-        if (identity) {
-          setIsAuthenticated(true);
-          setDisplayName(value => value || identity.nickname || "");
-          const guestToken = getGuestToken();
-          const membersRes = await fetch(`/api/table-members?tableId=${table.id}`, { headers: guestToken ? { "X-Guest-Token": guestToken } : {} });
-          if (membersRes.ok) {
-            const membersData = await membersRes.json() as { data?: MemberLookup[] };
-            if (membersData.data?.some(m => m.userId === identity.id)) router.push(`/group/table/${token}`);
-          }
-        }
-      } catch { setAuthError(true); }
-      setIsCheckingAuth(false);
-    };
-
-    checkAuth();
-  }, [table, token, router, authAttempt]);
-
-  if (error === "invalid_invite" || error === "invite_expired" || !table) {
-    const errorMessage = error === "invite_expired"
-      ? "この招待リンクは有効期限切れです"
-      : "無効な招待リンクです";
-    return (
-      <main className="min-h-screen flex flex-col">
-        <header className="border-b bg-card">
-          <div className="container mx-auto px-4 py-4">
-            <Link
-              href="/group"
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-2"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              グループ一覧に戻る
-            </Link>
-            <h1 className="text-xl font-bold text-primary">テーブルに参加</h1>
-          </div>
-        </header>
-
-        <div className="flex-1 container mx-auto px-4 py-8">
-          <Card className="max-w-md mx-auto">
-            <CardContent className="py-12 text-center">
-              <p className="text-muted-foreground mb-4">{errorMessage}</p>
-              <Button asChild>
-                <Link href="/group">グループ一覧へ</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-    );
-  }
-
-  const isAutoLocked = table.auto_lock_at && new Date(table.auto_lock_at) < new Date();
-  const isLocked = table.is_locked || isAutoLocked;
-
-  if (table.is_archived) {
-    return (
-      <main className="min-h-screen flex flex-col">
-        <header className="border-b bg-card">
-          <div className="container mx-auto px-4 py-4">
-            <Link
-              href="/group"
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-2"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              グループ一覧に戻る
-            </Link>
-          </div>
-        </header>
-
-        <div className="flex-1 container mx-auto px-4 py-8">
-          <Card className="max-w-md mx-auto">
-            <CardContent className="py-12 text-center">
-              <Archive className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-              <h2 className="text-lg font-semibold mb-2">アーカイブ済み</h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                「{table.name}」はアーカイブされています
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {ownerName}さんがアーカイブを解除するまで参加できません
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-    );
-  }
-
-  if (isLocked) {
-    return (
-      <main className="min-h-screen flex flex-col">
-        <header className="border-b bg-card">
-          <div className="container mx-auto px-4 py-4">
-            <Link
-              href="/group"
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-2"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              グループ一覧に戻る
-            </Link>
-          </div>
-        </header>
-
-        <div className="flex-1 container mx-auto px-4 py-8">
-          <Card className="max-w-md mx-auto">
-            <CardContent className="py-12 text-center">
-              <Lock className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-              <h2 className="text-lg font-semibold mb-2">参加締め切り</h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                「{table.name}」は参加を締め切りました
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {ownerName}さんがロックを解除するまで参加できません
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-    );
-  }
-
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!displayName.trim()) {
-      toast.error("表示名を入力してください");
-      return;
-    }
-    if (requiresPassword && !invitePassword.trim()) {
-      toast.error("招待パスワードを入力してください");
-      return;
-    }
-
-    setIsLoading(true);
-
+  async function join(event: FormEvent) {
+    event.preventDefault()
+    if (!invite || sending.current) return
+    const name = displayName.trim()
+    if (!name) { setFailure("参加者に表示する名前を入力してください。"); return }
+    if (invite.requiresPassword && !password.trim()) { setFailure("招待パスワードを入力してください。"); return }
+    sending.current = true
+    setBusy(true)
+    setFailure("")
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      let guestToken = getGuestToken();
-
-      if (!isAuthenticated) {
-        const guestRes = await fetch("/api/auth/guest", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ displayName: displayName.trim() }),
-        });
-
-        if (!guestRes.ok) {
-          toast.error("セッションの作成に失敗しました");
-          setIsLoading(false);
-          return;
-        }
-
-        const guestData = await guestRes.json();
-        setGuestSession(guestData.guestToken, guestData.userId);
-        guestToken = guestData.guestToken;
+      if (!profile) await getOrCreateGuestSession(name)
+      const result = await fetch("/api/table-members", {
+        method: "POST", headers: menuHeaders(), signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ tableId: invite.id, inviteToken: invite.token, displayName: name,
+          invitePassword: invite.requiresPassword ? password.trim() : undefined }),
+      })
+      if (result.ok) {
+        router.replace(`/group/table/${encodeURIComponent(invite.token)}#orders`)
+        return
       }
-
-      if (guestToken) {
-        headers["X-Guest-Token"] = guestToken;
-      }
-
-      const res = await fetch("/api/table-members", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          tableId: table.id,
-          inviteToken: token,
-          displayName: displayName.trim(),
-          invitePassword: requiresPassword ? invitePassword.trim() : undefined,
-        }),
-      });
-
-      if (res.status === 401) {
-        router.push(`/auth/login?redirect=/group/join/${token}`);
-        return;
-      }
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        if (data.error === "既にこのテーブルのメンバーです") {
-          window.location.href = `/group/table/${token}`;
-          return;
-        }
-        throw new Error(data.error || "Failed to join table");
-      }
-
-      toast.success("テーブルに参加しました");
-      window.location.href = `/group/table/${token}`;
-    } catch (error) {
-      console.error("Error joining table:", error);
-      const message = error instanceof Error ? error.message : "テーブルへの参加に失敗しました";
-      toast.error(message);
-    } finally {
-      setIsLoading(false);
+      const data = await result.json().catch(() => null)
+      setFailure(result.status === 401 ? "ログイン状態が変わりました。再読み込みしてから参加してください。"
+        : data?.error || "参加できませんでした。招待リンクを確認してください。")
+    } catch {
+      setFailure("参加できたか確認できません。通信が戻ったら、もう一度「参加する」を押してください。")
     }
-  };
-
-  if (isCheckingAuth) {
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </main>
-    );
+    sending.current = false
+    setBusy(false)
   }
 
-  return (
-    <main className="min-h-screen flex flex-col">
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4">
-          <Link
-            href="/group"
-            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-2"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            グループ一覧に戻る
-          </Link>
-          <h1 className="text-xl font-bold text-primary">テーブルに参加</h1>
+  return <>
+    <SiteHeader minimal>
+      <Link href="/group"><ArrowLeft size={16} aria-hidden />テーブル一覧</Link>
+    </SiteHeader>
+    <main className="reading-width">
+      {invite ? <>
+        <div className="page-heading">
+          <div>
+            <p className="note mb-1">テーブルに参加</p>
+            <h1>{invite.name}</h1>
+          </div>
+          <CheersArt />
         </div>
-      </header>
-
-      <div className="flex-1 container mx-auto px-4 py-4">
-        <Card className="max-w-md mx-auto">
-          <CardHeader>
-            <CardTitle>{table.name}</CardTitle>
-            <CardDescription className="space-y-1">
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                {new Date(table.event_date).toLocaleDateString("ja-JP")}
-              </span>
-              <span className="flex items-center gap-1">
-                <Users className="h-3 w-3" />
-                {memberCount}人が参加中
-              </span>
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {authError ? <div role="alert" className="space-y-3"><p>認証状態を確認できません。通信が戻ってから再試行してください。</p><Button onClick={() => setAuthAttempt(value => value + 1)}>認証を再確認</Button></div> : <form onSubmit={handleJoin} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="displayName">あなたの表示名 *</Label>
-                <Input
-                  id="displayName"
-                  placeholder="例: 田中"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">このテーブルでの表示名です</p>
-              </div>
-
-              {requiresPassword && (
-                <div className="space-y-2">
-                  <Label htmlFor="invitePassword">招待パスワード *</Label>
-                  <Input
-                    id="invitePassword"
-                    placeholder="4桁の英数字"
-                    required
-                    maxLength={4}
-                    value={invitePassword}
-                    onChange={(e) => setInvitePassword(e.target.value.toUpperCase())}
-                    className="font-mono tracking-widest text-center text-lg uppercase"
-                  />
-                  <p className="text-xs text-muted-foreground">オーナーから共有されたパスワードを入力してください</p>
-                </div>
-              )}
-
-              <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    参加中...
-                  </>
-                ) : (
-                  "参加する"
-                )}
-              </Button>
-
-              {!isAuthenticated && (
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground mb-2">
-                    または
-                  </p>
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/auth/login?redirect=/group/join/${token}`}>
-                      ログインして参加
-                    </Link>
-                  </Button>
-                </div>
-              )}
-            </form>}
-          </CardContent>
-        </Card>
-      </div>
+        <p className="note pb-4">{formatEventDate(invite.date)} ・ {invite.count}人が参加中{invite.ownerName && ` ・ 幹事 ${invite.ownerName}`}</p>
+        <form onSubmit={join} className="fine-rule pt-5 space-y-5">
+          <div>
+            <label className="block font-semibold mb-1.5" htmlFor="displayName">あなたの名前</label>
+            <input id="displayName" autoComplete="nickname" maxLength={50} className="straight-input" placeholder="例　はるか"
+              value={displayName} onChange={e => setDisplayName(e.target.value)} disabled={busy} aria-describedby="join-note" required />
+            <p id="join-note" className="line-note">一緒に注文する人に表示されます。</p>
+          </div>
+          {invite.requiresPassword && <div>
+            <label className="block font-semibold mb-1.5" htmlFor="invitePassword">招待パスワード</label>
+            <input id="invitePassword" type="text" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false}
+              maxLength={64} className="straight-input" placeholder="幹事から届いたパスワード"
+              value={password} onChange={e => setPassword(e.target.value)} disabled={busy} required />
+          </div>}
+          {failure && <p className="form-error" role="alert">{failure}</p>}
+          <button type="submit" className="main-action w-full" disabled={busy}>
+            {busy ? "参加しています…" : "参加する"}<ArrowRight size={18} aria-hidden />
+          </button>
+        </form>
+        {!profile && <div className="mt-5 text-center">
+          <p className="note">ゲストのまま参加できます。</p>
+          <Link className="action-link" href={`/auth/login?redirect=${encodeURIComponent("/group/join/" + invite.token)}`}>ログインして参加</Link>
+        </div>}
+      </> : <>
+        <h1 className="page-title">{unavailable[error][0]}</h1>
+        <p className="mt-3">{unavailable[error][1]}</p>
+        <Link className="outline-action mt-6" href="/group">テーブル一覧へ</Link>
+      </>}
     </main>
-  );
+  </>
 }

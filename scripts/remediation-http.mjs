@@ -35,11 +35,15 @@ async function guest(name) {
   const data = must(await api("/api/auth/guest", {}, "POST", { displayName: `開発検証 ${name} ${run}` }))
   return { id: data.userId, headers: { "X-Guest-Token": data.guestToken }, token: data.guestToken }
 }
+const invitations = new Map()
 async function table(owner, suffix) {
-  must(await api("/api/tables", owner.headers, "POST", { tableName: `開発検証 ${run} ${suffix}`, eventDate: "2026-09-09", displayName: "幹事" }))
+  const { inviteToken } = must(await api("/api/tables", owner.headers, "POST", { tableName: `開発検証 ${run} ${suffix}`, eventDate: "2026-09-09", displayName: "幹事" }))
   const list = must(await api("/api/tables", owner.headers)).tables
-  return list.find(t => t.name === `開発検証 ${run} ${suffix}`).id
+  const { id } = list.find(t => t.invite_token === inviteToken)
+  invitations.set(id, inviteToken)
+  return id
 }
+const invitation = (tableId, displayName) => ({ tableId, inviteToken: invitations.get(tableId), displayName })
 async function members(id, owner) { return must(await api(`/api/table-members?tableId=${id}`, owner.headers)).data }
 async function add(id, owner, memberId, price, extra = {}) {
   return api("/api/orders", owner.headers, "POST", { orders: [{ table_id: id, member_id: memberId, unit_price: price, quantity: 1, ...extra }] })
@@ -50,12 +54,17 @@ try {
   check("ten guests on one IP", people.length === 10)
   const [owner, second, third, outsider] = people
   const id = await table(owner, "会計")
-  const joined = await Promise.all(Array.from({ length: 10 }, () => api("/api/table-members", second.headers, "POST", { tableId: id, displayName: "参加者2" })))
-  must(await api("/api/table-members", third.headers, "POST", { tableId: id, displayName: "参加者3" }))
+  check("ID alone cannot grant participation", (await api("/api/table-members", second.headers, "POST", { tableId: id, displayName: "未招待" })).status === 403)
+  const joined = await Promise.all(Array.from({ length: 10 }, () => api("/api/table-members", second.headers, "POST", invitation(id, "参加者2"))))
+  must(await api("/api/table-members", third.headers, "POST", invitation(id, "参加者3")))
   const roster = await members(id, owner)
   check("concurrent joins are idempotent", joined.every(r => r.status === 200) && roster.length === 3)
   const payer = roster.find(m => m.userId === owner.id).id
   check("nonmember cannot read table DTO", (await api(`/api/tables/${id}`, outsider.headers)).status === 403)
+  check("table view checks identity and membership",
+    (await api(`/api/tables/${id}/view`, {})).status === 401 &&
+    (await api(`/api/tables/${id}/view`, outsider.headers)).status === 403 &&
+    must(await api(`/api/tables/${id}/view`, second.headers)).members.length === 3)
   const storedTable = (await sql`select invite_token from tables where id = ${id}`)[0]
   const privatePage = await fetch(`${origin}/group/table/${storedTable.invite_token}`, { redirect: "manual" })
   const privateHtml = await privatePage.text()
@@ -70,9 +79,11 @@ try {
   const calculate = () => api("/api/payments", owner.headers, "POST", { tableId: id, payerId: payer, splitMode: "equal" })
   const tiny = must(await calculate())
   check("one yen / three conserves nonnegative yen", Object.values(tiny.memberAmounts).every(v => Number.isInteger(v) && v >= 0) && Object.values(tiny.memberAmounts).reduce((a, b) => a + b, 0) === 1)
-  must(await api(`/api/orders/${created.data[0].id}`, owner.headers, "PATCH", { unit_price: 3200 }))
+  const adjusted = must(await api(`/api/orders/${created.data[0].id}`, owner.headers, "PATCH", { unit_price: 3200, expected_updated_at: created.data[0].updatedAt })).data
+  check("stale delete cannot remove an updated item", (await api(`/api/orders/${adjusted.id}`,
+    { ...owner.headers, "X-Order-Updated-At": created.data[0].updatedAt }, "DELETE")).status === 409)
   const first = must(await calculate())
-  const payment = first.data[0]
+  const payment = first.data.find(p => p.fromMemberId === roster.find(m => m.userId === second.id).id)
   const paid = must(await api(`/api/payments/${payment.id}`, second.headers, "PATCH", { isPaid: true })).data
   const repeatedPaid = must(await api(`/api/payments/${payment.id}`, second.headers, "PATCH", { isPaid: true })).data
   check("repeated paid does not rewrite timestamp", paid.paidAt === repeatedPaid.paidAt)
@@ -82,7 +93,7 @@ try {
   const concurrent = await Promise.all([calculate(), calculate(), calculate()])
   const final = must(await api(`/api/payments?tableId=${id}`, owner.headers))
   check("concurrent settlement produces two unique payments", concurrent.every(r => r.status === 200) && final.data.length === 2 && new Set(final.data.map(p => p.fromMemberId)).size === 2)
-  must(await api(`/api/orders/${created.data[0].id}`, owner.headers, "PATCH", { item_name: "同額の内容変更" }))
+  must(await api(`/api/orders/${created.data[0].id}`, owner.headers, "PATCH", { item_name: "同額の内容変更", expected_updated_at: adjusted.updatedAt }))
   check("same-total change invalidates snapshot", must(await api(`/api/payments?tableId=${id}`, owner.headers)).needsRecalculation)
   const unpaid = final.data.find(p => !p.isPaid)
   check("stale amount cannot be marked paid", (await api(`/api/payments/${unpaid.id}`, owner.headers, "PATCH", { isPaid: true })).status === 409)
@@ -135,7 +146,7 @@ try {
   check("archived table removed from participant list", !must(await api("/api/tables", second.headers)).tables.some(t => t.id === id))
   check("archived settings cannot change", (await api(`/api/tables/${id}`, owner.headers, "PATCH", { isLocked: false })).status === 403)
 
-  for (const route of [`/api/payments?tableId=${id}`, `/api/taxi-records?tableId=${id}`, `/api/orders?tableId=${id}`, `/api/table-members?tableId=${id}`, `/api/tables/${id}`]) {
+  for (const route of [`/api/payments?tableId=${id}`, `/api/taxi-records?tableId=${id}`, `/api/orders?tableId=${id}`, `/api/table-members?tableId=${id}`, `/api/tables/${id}`, `/api/tables/${id}/view`]) {
     check(`archived member read denied ${route.split("?")[0]}`, (await api(route, second.headers)).status === 403)
   }
   check("archived owner reads receipt", (await api(`/api/payments?tableId=${id}`, owner.headers)).status === 200)
@@ -150,15 +161,21 @@ try {
   check("changed payload cannot reuse an operation", (await api("/api/orders", owner.headers, "POST", { ...retryPayload, orders: [{ ...retryPayload.orders[0], unit_price: 124 }] })).status === 409)
   must(await api(`/api/orders/${retryOrder.id}`, owner.headers, "DELETE"))
   check("delayed retry cannot resurrect a deleted order", (await api("/api/orders", owner.headers, "POST", retryPayload)).status === 409 && must(await api(`/api/orders?tableId=${leaveId}`, owner.headers)).data.length === 0)
-  must(await api("/api/table-members", second.headers, "POST", { tableId: leaveId, displayName: "退出する人" }))
+  must(await api("/api/table-members", second.headers, "POST", invitation(leaveId, "退出する人")))
   const sharedRoster = await members(leaveId, owner)
   const shared = must(await add(leaveId, owner, sharedRoster[0].id, 1001, { member_ids: sharedRoster.map(m => m.id), is_shared: true })).data
+  check("individual delete cannot split a shared dish", (await api(`/api/orders/${shared[0].id}`, owner.headers, "DELETE")).status === 409)
   const sharedRequest = { tableId: leaveId, sharedGroupId: shared[0].sharedGroupId, expected: shared.map(o => ({ id: o.id, updatedAt: o.updatedAt })), itemName: "共有料理", totalAmount: 999 }
-  check("shared edit rejects unauthorized partial ownership", (await api("/api/orders", second.headers, "PATCH", sharedRequest)).status === 403)
-  const sharedUpdated = must(await api("/api/orders", owner.headers, "PATCH", sharedRequest)).data
+  check("shared edit rejects nonmembers", (await api("/api/orders", outsider.headers, "PATCH", sharedRequest)).status === 403)
+  const sharedUpdated = must(await api("/api/orders", second.headers, "PATCH", sharedRequest)).data
+  const summary = must(await api("/api/tables", owner.headers)).tables.find(t => t.id === leaveId)
+  check("count a shared dish once with every share included", summary.order_count === 1 && summary.total_amount === 999)
   check("shared dish updates atomically with exact sum", sharedUpdated.length === 2 && sharedUpdated.reduce((sum, o) => sum + o.lineTotal, 0) === 999 && sharedUpdated.every(o => o.itemName === "共有料理"))
   check("stale shared edit cannot overwrite current rows", (await api("/api/orders", owner.headers, "PATCH", sharedRequest)).status === 409)
   const leaveMember = (await members(leaveId, owner)).find(m => m.userId === second.id)
+  check("cannot remove an allocated member", (await api(`/api/table-members?memberId=${leaveMember.id}`, second.headers, "DELETE")).status === 409)
+  must(await api("/api/orders", owner.headers, "DELETE", { tableId: leaveId, sharedGroupId: sharedRequest.sharedGroupId,
+    expected: sharedUpdated.map(row => ({ id: row.id, updatedAt: row.updatedAt })) }))
   const retainedOrder = must(await add(leaveId, second, (await members(leaveId, owner)).find(m => m.userId === owner.id).id, 100)).data[0]
   check("guest self-exit", (await api(`/api/table-members?memberId=${leaveMember.id}`, second.headers, "DELETE")).status === 200)
   check("departed creator cannot change another member's order", (await api(`/api/orders/${retainedOrder.id}`, second.headers, "PATCH", { item_name: "退出後" })).status === 403)
@@ -169,7 +186,7 @@ try {
   const jwt = await encode({ secret: process.env.AUTH_SECRET, salt, token: { sub: accountId, id: accountId, name: "開発認証fixture" }, maxAge: 3600 })
   const authHeaders = { Cookie: `${salt}=${jwt}` }
   const mergeId = await table(outsider, "統合")
-  must(await api("/api/table-members", authHeaders, "POST", { tableId: mergeId, displayName: "ログイン参加者" }))
+  must(await api("/api/table-members", authHeaders, "POST", invitation(mergeId, "ログイン参加者")))
   const mergeRoster = await members(mergeId, outsider)
   const originalOrder = must(await add(mergeId, outsider, mergeRoster.find(m => m.userId === outsider.id).id, 1234)).data[0]
   check("guest link requires matching ownership cookie", (await api("/api/auth/link-guest", authHeaders, "POST", { guestToken: outsider.token })).status === 403)
@@ -180,7 +197,7 @@ try {
   check("linked guest token cannot authenticate", (await api("/api/auth/guest", outsider.headers)).status === 401)
   const conflictingGuest = people[4]
   const conflictTable = await table(conflictingGuest, "支払済み統合")
-  must(await api("/api/table-members", authHeaders, "POST", { tableId: conflictTable, displayName: "会員" }))
+  must(await api("/api/table-members", authHeaders, "POST", invitation(conflictTable, "会員")))
   const conflictRoster = await members(conflictTable, conflictingGuest)
   const conflictPayer = conflictRoster.find(m => m.userId === conflictingGuest.id).id
   const conflictOrder = must(await add(conflictTable, conflictingGuest, conflictPayer, 1234)).data[0]
@@ -198,12 +215,12 @@ try {
   const passwordId = passwordTable.id
   const password = passwordCreated.invitePassword
   check("generated password is encrypted at rest", typeof password === "string" && password.length === 4 && passwordTable.invite_password !== password && passwordTable.invite_password.startsWith("enc:"))
-  const passwordJoin = identity => ({ tableId: passwordId, displayName: identity, invitePassword: password })
+  const passwordJoin = identity => ({ tableId: passwordId, inviteToken: passwordCreated.inviteToken, displayName: identity, invitePassword: password })
   const readHtml = async (path, headers = {}) => (await fetch(origin + path, { headers, redirect: "manual", signal: AbortSignal.timeout(45000) })).text()
-  const exposesPassword = (html, value) => {
-    const field = `"invite_password":"${value}"`
+  const exposesPassword = (html, value) => ["invite_password", "password"].some(key => {
+    const field = `"${key}":"${value}"`
     return html.includes(field) || html.includes(JSON.stringify(field).slice(1, -1))
-  }
+  })
   const detailPath = `/group/table/${passwordCreated.inviteToken}`
   const guestCookie = person => ({ Cookie: `wm_guest_token=${person.token}` })
   const ownerFirst = await readHtml(detailPath, guestCookie(owner))
@@ -211,7 +228,7 @@ try {
   check("guest owner password survives first render and reload", exposesPassword(ownerFirst, password) && exposesPassword(ownerAgain, password))
   const preview = await readHtml(`/group/join/${passwordCreated.inviteToken}`)
   check("invitation preview omits password and owner UUID", !exposesPassword(preview, password) && !preview.includes(owner.id) && !preview.includes(passwordTable.invite_password))
-  check("missing invitation password denied", (await api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "未入力" })).status === 403)
+  check("missing invitation password denied", (await api("/api/table-members", second.headers, "POST", { tableId: passwordId, inviteToken: passwordCreated.inviteToken, displayName: "未入力" })).status === 403)
   check("wrong invitation password denied", (await api("/api/table-members", second.headers, "POST", { ...passwordJoin("誤入力"), invitePassword: "WRONG" })).status === 403)
   check("proxy guest flag cannot bypass membership", (await api("/api/table-members", people[6].headers, "POST", { tableId: passwordId, displayName: "偽の代理追加", isGuest: true })).status === 403)
   check("guest joins with normalized valid password", (await api("/api/table-members", second.headers, "POST", { ...passwordJoin("本人ゲスト"), invitePassword: ` ${password.toLowerCase()} ` })).status === 200)
@@ -219,18 +236,23 @@ try {
   const participantPage = await readHtml(detailPath, guestCookie(second))
   const outsiderPage = await readHtml(detailPath, guestCookie(people[6]))
   check("participant and outsider never receive password", !exposesPassword(participantPage, password) && !exposesPassword(outsiderPage, password) && !participantPage.includes(passwordTable.invite_password) && !outsiderPage.includes(passwordTable.invite_password))
+  const memberView = must(await api(`/api/tables/${passwordId}/view`, second.headers))
+  const ownerView = must(await api(`/api/tables/${passwordId}/view`, owner.headers))
+  check("sync never serializes credentials", [memberView, ownerView].every(view =>
+    !exposesPassword(JSON.stringify(view), password) && !JSON.stringify(view).includes(passwordTable.invite_password)))
   const remainingAttempts = []
-  for (let i = 0; i < 6; i++) remainingAttempts.push(await api("/api/table-members", people[6].headers, "POST", { ...passwordJoin("上限確認"), invitePassword: "WRONG" }))
-  const limitedJoin = await api("/api/table-members", people[6].headers, "POST", passwordJoin("待機確認"))
-  check("ten password attempts lead to 429 with retry time", remainingAttempts.every(r => r.status === 403) && limitedJoin.status === 429 && Number(limitedJoin.retryAfter) > 0)
+  for (let i = 0; i < 15; i++) remainingAttempts.push(await api("/api/table-members", people[7].headers, "POST", { ...passwordJoin("上限確認"), invitePassword: "WRONG" }))
+  const limitedJoin = await api("/api/table-members", people[7].headers, "POST", passwordJoin("待機確認"))
+  check("fifteen attempts per person lead to 429 with retry time", remainingAttempts.every(r => r.status === 403) && limitedJoin.status === 429 && Number(limitedJoin.retryAfter) > 0)
+  const joinedMember = (await members(passwordId, owner)).find(m => m.userId === second.id)
   const replays = await Promise.all(Array.from({ length: 10 }, () => api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "本人の再参加" })))
-  check("existing membership can resume during password limit", replays.every(r => r.status === 200 && r.data.alreadyMember) && (await members(passwordId, owner)).length === 3)
+  check("existing membership can resume during password limit", replays.every(r => r.status === 200 && r.data.success && r.data.memberId === joinedMember.id) && (await members(passwordId, owner)).length === 3)
   must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { isLocked: true }))
   check("locked invitation rejects new guest and keeps existing join", (await api("/api/table-members", third.headers, "POST", { tableId: passwordId, displayName: "追加", isGuest: true })).status === 403 && (await api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "再開" })).status === 200)
   const lockedRoster = await members(passwordId, owner)
   const lockedOrder = await add(passwordId, second, lockedRoster.find(m => m.userId === second.id).id, 123)
   check("participation lock preserves existing member ordering", lockedOrder.status === 200)
-  check("participant cannot unlock or regenerate invitation", (await api(`/api/tables/${passwordId}`, second.headers, "PATCH", { isLocked: false, regenerateInviteToken: true })).status === 403)
+  check("participant cannot unlock or regenerate invitation", (await api(`/api/tables/${passwordId}`, third.headers, "PATCH", { isLocked: false, regenerateInviteToken: true })).status === 403)
   must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { isLocked: false }))
   const renewed = must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { regenerateInviteToken: true }))
   check("invitation regeneration invalidates old preview", renewed.inviteToken !== passwordCreated.inviteToken && (await readHtml(`/group/join/${passwordCreated.inviteToken}`)).includes("invalid_invite"))

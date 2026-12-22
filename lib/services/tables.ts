@@ -198,7 +198,7 @@ export async function getTableSummaries(userId: string, latestOnly = false) {
       .from(tableMembers).where(inArray(tableMembers.tableId, ids)).groupBy(tableMembers.tableId),
     db.select({
       tableId: orders.tableId,
-      count: sql<number>`count(*)::int`,
+      count: sql<number>`count(distinct coalesce(${orders.sharedGroupId}, ${orders.id}))::int`,
       total: sql<string>`sum(${orders.lineTotal})`,
     }).from(orders).where(and(inArray(orders.tableId, ids), isNull(orders.deletedAt))).groupBy(orders.tableId),
   ])
@@ -301,7 +301,7 @@ export async function getTable(userId: string, tableId: string) {
   }
 }
 
-export const updateTableSchema = z.object({ name: z.string().trim().min(1).max(100).optional(), eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional(), payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional() }).strict().refine(value => Object.keys(value).length > 0)
+export const updateTableSchema = z.object({ expectedUpdatedAt: z.string().datetime({ offset: true }).optional(), name: z.string().trim().min(1).max(100).optional(), eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional(), payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional() }).strict().refine(value => Object.keys(value).some(k => k !== "expectedUpdatedAt" && k !== "expectedBillingVersion"))
 
 export async function updateTable(userId: string, tableId: string, body: z.infer<typeof updateTableSchema>) {
   return tableWrite(tableId, "table:updated", async (db) => {
@@ -313,6 +313,9 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
     }
 
     try {
+      if (body.expectedUpdatedAt && current.updatedAt.getTime() !== new Date(body.expectedUpdatedAt).getTime()) {
+        return NextResponse.json({ error: "設定が更新されています。最新の情報を確認してください。" }, { status: 409 });
+      }
       const updates: Record<string, unknown> = {};
       if (body.billingSettings) {
         if (body.expectedBillingVersion !== current.billingVersion) return NextResponse.json({ error: "税・お通しの設定が更新されています。最新の設定を確認してください。" }, { status: 409 });

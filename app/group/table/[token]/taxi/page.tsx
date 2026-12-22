@@ -29,7 +29,7 @@ export default async function TableTaxiPage({
 
   const userId = await requestUserId();
   if (!userId) redirect(`/group/join/${token}`);
-  if (table.isArchived && table.ownerUserId !== userId) return <ArchivedTableNotice tableName="この会計" eventDate="" ownerName="幹事" />;
+  if (table.isArchived && table.ownerUserId !== userId) return <ArchivedTableNotice />;
 
   // Check if user is a member
   const [membership] = await db

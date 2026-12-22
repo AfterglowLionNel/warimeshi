@@ -17,7 +17,11 @@ async function mutate(request: Request, context: Context, remove: boolean) {
   const body = remove ? {} : await readJson(request)
   const parsed = orderUpdatesSchema.safeParse(body && typeof body === "object" && "updates" in body ? body.updates : body)
   if (!parsed.success) return NextResponse.json({ error: "品名・単価・数量を確認してください" }, { status: 400 })
-  return mutateOrder(userId, id, remove ? null : parsed.data)
+  const expected = request.headers.get("X-Order-Updated-At")
+  if (remove && expected !== null && !z.string().datetime({ offset: true }).safeParse(expected).success) {
+    return NextResponse.json({ error: "更新時刻を確認できません。注文を開き直してください。" }, { status: 400 })
+  }
+  return mutateOrder(userId, id, remove ? null : parsed.data, { expectedUpdatedAt: remove && expected ? expected : undefined })
 }
 
 export const PATCH = (request: Request, context: Context) => mutate(request, context, false)

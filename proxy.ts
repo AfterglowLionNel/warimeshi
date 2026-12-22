@@ -39,8 +39,26 @@ export const proxy = auth((req) => {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = buildCsp(nonce);
   const isProtected = PROTECTED_PREFIXES.some((p) => pathname.startsWith(p));
-  const isNoStore = NO_STORE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const isNoStore = pathname === "/" || NO_STORE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const isAuthenticated = !!req.auth?.user?.id;
+
+  const personal = (pathname === "/" || pathname === "/group") &&
+    (isAuthenticated || req.cookies.has("wm_guest_token"));
+  const privateRoute = personal || pathname === "/privacy" ||
+    pathname.startsWith("/group/") || pathname.startsWith("/solo/") ||
+    ["/record", "/oauth", "/auth", "/settings", "/liff", "/line"].some(p => pathname === p || pathname.startsWith(p + "/"));
+
+  function applyHeaders(response: NextResponse) {
+    response.headers.set("Content-Security-Policy", csp);
+    response.headers.set("x-nonce", nonce);
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    if (isNoStore || privateRoute) response.headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+    if (privateRoute) {
+      response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      response.headers.set("Referrer-Policy", "no-referrer");
+    }
+    return response;
+  }
 
   if (isProtected && !isAuthenticated) {
     const base = process.env.AUTH_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://warimeshi.com";
@@ -48,33 +66,14 @@ export const proxy = auth((req) => {
     url.pathname = "/auth/login";
     url.searchParams.set("redirect", pathname);
 
-    const redirectRes = NextResponse.redirect(url.toString());
-    redirectRes.headers.set("Content-Security-Policy", csp);
-    redirectRes.headers.set("x-nonce", nonce);
-    if (isNoStore) {
-      redirectRes.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
-    }
-    return redirectRes;
+    return applyHeaders(NextResponse.redirect(url.toString()));
   }
 
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  const res = NextResponse.next({
-    request: { headers: requestHeaders },
-  });
-  res.headers.set("Content-Security-Policy", csp);
-  res.headers.set("x-nonce", nonce);
-  if (isNoStore) {
-    res.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
-  }
-  // 会計の記録はリンクそのものが鍵になる。検索に載せず、リンク先へ参照元を渡さない。
-  if (pathname.startsWith("/record/")) {
-    res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
-    res.headers.set("Referrer-Policy", "no-referrer");
-  }
-  return res;
+  return applyHeaders(NextResponse.next({ request: { headers: requestHeaders } }));
 });
 
 export const config = {

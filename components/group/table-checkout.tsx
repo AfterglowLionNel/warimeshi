@@ -348,7 +348,7 @@ export function TableCheckout({
           <p className="line-note">保存すると、共有文と記録ページに表示されます。</p>
         </div>}
       </fieldset>}
-      <RecordSharing url={recordUrl} onChange={isTableOwner && !table.is_archived ? changeRecordSharing : undefined} />
+      <RecordSharing url={recordUrl} onChange={isTableOwner ? changeRecordSharing : undefined} />
       <Link href={`/group/table/${table.invite_token}/taxi`} className="checkout-taxi fine-rule">
         <TaxiArt />
         <div><strong>タクシー代を分ける</strong><span className="note block">飲食代と別に記録</span></div>

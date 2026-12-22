@@ -38,8 +38,8 @@ export default function GuidePage() {
         <section id="group">
           <h2>注文からお会計まで</h2>
           <ol className="guide-steps">
-            <li>「<Link href="/group/create">テーブルを作る</Link>」で、会の名前、日付、自分の名前を入れます。税率やお通しも設定できます。</li>
-            <li>右上の「招待」からリンクかQRコードを共有します。招待された人はリンクを開くか、<Link href="/group">グループ</Link>の「招待から参加」を使います。</li>
+            <li>「<Link href="/group/create">テーブルを作る</Link>」で、会の名前、日付、自分の名前を入れます。お通しとテーブルチャージは1人分の金額を入れます。途中参加の人にも自動で加算されます。</li>
+            <li>「招待」か「参加者を追加」を押し、QRコードを見せるかリンクを送ります。招待された人はリンクを開くか、<Link href="/group">グループ</Link>の「招待から参加」を使います。端末を使わない人は「名前で追加」を選びます。</li>
             <li>「注文を追加」で品名、単価、数量を入れます。料理を分けたときは「シェア」を押し、食べた人を選びます。</li>
             <li>幹事は「お会計」で店に払う人と割り方を決めます。各自の負担額を確認し、「会計を確定」を押します。</li>
             <li>自分の支払い先と金額を確認します。お金を渡したらチェックを付けます。幹事はLINEや画像でも内訳を共有できます。</li>
@@ -49,9 +49,9 @@ export default function GuidePage() {
         <div>
           <section id="taxi">
             <div className="flex justify-between gap-4 items-center"><h2>タクシー割り勘</h2><div className="w-24"><TaxiArt /></div></div>
-            <p>同じ場所で降りるときは、メーター料金と人数を入力します。途中で降りる人がいるときは、降りる順番に「前の場所からの距離」と「降りる人数」を入れます。</p>
+            <p>途中で降りる人がいるときは、降りる順に「前の場所からの距離」と「降りる人数」を入れます。各区間の料金を、その区間に乗っていた人で割ります。同じ場所で降りるときはメーター料金と人数だけで計算できます。</p>
             <p className="mt-3">1円の差が出たら、その場所で何人がいくら払うかを分けて表示します。「立て替えた人」を選ぶと、ほかの人から受け取る合計も分かります。</p>
-            <p className="mt-3">テーブルに残すときは「お会計」の「タクシー代を分ける」から開き、「この計算を保存」を押します。飲食代とは別の記録です。</p>
+            <p className="mt-3">テーブルに残すときは「お会計」の「タクシー代を記録」から開き、「この計算を保存」を押します。飲食代とは別の記録です。</p>
             <Link href="/taxi" className="action-link">タクシー代を計算する<ArrowRight size={16} /></Link>
           </section>
           <section className="mt-6">
@@ -93,7 +93,7 @@ export default function GuidePage() {
           <li>品名、金額、注文した人とテーブルを確認し、合っていれば登録を頼みます。登録後はLINEやテーブルの注文履歴で確認できます。</li>
         </ol>
         <p className="note">warimeshiがLINEから預かる写真は1人20枚までです。登録完了後に削除されます。未登録でも24時間を過ぎると読み出せなくなり、順次削除されます。AIアプリの履歴は各サービスで管理してください。</p>
-        <Link href="/guide/ai" className="action-link">画像付きの接続手順を見る<ArrowRight size={16} /></Link>
+        <Link href="/guide/ai#connect" className="action-link">画像付きの接続手順を見る<ArrowRight size={16} /></Link>
       </section>
       <section id="trouble" className="guide-section">
         <h2>困ったとき</h2>

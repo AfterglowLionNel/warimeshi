@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto"
+import { cookies } from "next/headers"
+import { indexIdentity } from "@/lib/services/table-index"
+import { hasActiveAiConnection } from "@/lib/oauth/server"
+import { AiNotice } from "./ai-notice"
 import Link from "next/link"
 import { ChevronRight, Plus } from "lucide-react"
 import { PhotoArt } from "@/components/layout/illustrations"
@@ -12,16 +17,27 @@ export function TableEntrance({ compact = false }: { compact?: boolean }) {
   </div>
 }
 
-export function AiEntrance() {
-  return <Link href="/guide/ai" className="ai-entrance">
-    <div className="ai-example">
-      <PhotoArt />
-      <div>
-        <strong>写真や会話から記録</strong>
-        <span>「健太に450円のハイボールを2杯」</span>
-        <span>健太 ハイボール × 2 <b className="ml-2">900円</b></span>
+export async function AiEntrance() {
+  const { accountId } = await indexIdentity()
+  const key = accountId ? createHash("sha256").update("ai-notice:" + accountId).digest("hex").slice(0, 16) : "guest"
+  const preference = "wm_hide_ai_" + key
+  if ((await cookies()).get(preference)?.value === "1") return null
+  let connected = false
+  if (accountId) {
+    try { connected = await hasActiveAiConnection(accountId) }
+    catch { return null } // A nonessential prompt must never block the table list.
+  }
+  return <AiNotice key={key} signedIn={!!accountId} preference={preference}>
+    {!connected && <Link href="/guide/ai#connect" className="ai-entrance">
+      <div className="ai-example">
+        <PhotoArt />
+        <div>
+          <strong>写真や会話から記録</strong>
+          <span>「健太に450円のハイボールを2杯」</span>
+          <span>健太 ハイボール × 2 <b className="ml-2">900円</b></span>
+        </div>
       </div>
-    </div>
-    <div className="ai-connect">ChatGPT・Claudeをつなぐ<ChevronRight size={17} aria-hidden /></div>
-  </Link>
+      <div className="ai-connect">ChatGPT・Claudeをつなぐ<ChevronRight size={17} aria-hidden /></div>
+    </Link>}
+  </AiNotice>
 }

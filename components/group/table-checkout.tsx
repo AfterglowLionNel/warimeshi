@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { ChevronRight, X } from "lucide-react"
+import type { Bill, BillingSettings } from "@/lib/utils/billing"
+import { BillBreakdown } from "./bill-breakdown"
+import { BillingEditor } from "./billing-editor"
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogHeader, DialogTrigger, DialogClose } from "@/components/ui/dialog"
+import { ChevronRight, X, SlidersHorizontal, Link2, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { TaxiArt } from "@/components/layout/illustrations"
 import { normalizeNumber } from "@/components/layout/controls"
 import type { Table, TableMember, Order } from "@/lib/types/group"
@@ -26,7 +29,10 @@ interface CheckoutProps {
   members: TableMember[]
   orders: Order[]
   memberColorMap: Record<string, string>
-  totalAmount: number
+  bill: Bill
+  billing: BillingSettings
+  onOrder: () => void
+  onInvite: (button: HTMLButtonElement) => void
   hasItems: boolean
   payeeNote: string | null
   recordToken: string | null
@@ -38,9 +44,12 @@ interface CheckoutProps {
 }
 
 export function TableCheckout({
-  active, table, currentUserId, currentMemberId, members, orders, memberColorMap, totalAmount, hasItems,
+  active, table, currentUserId, currentMemberId, members, orders, memberColorMap, bill, billing, onInvite, onOrder, hasItems,
   payeeNote, recordToken, setPayeeNote, setRecordToken, syncFailed, paymentRefresh, refresh,
 }: CheckoutProps) {
+  const totalAmount = bill.totalAmount
+  const [editing, setEditing] = useState(false)
+  const [adjusting, setAdjusting] = useState(false)
   const isTableOwner = table.owner_user_id === currentUserId
   const canSettle = (isTableOwner || !table.owner_user_id) && !table.is_archived
   const [payeeInput, setPayeeDraft] = useState<string | null>(null)
@@ -197,7 +206,7 @@ export function TableCheckout({
   }
 
   const [isCalculating, setIsCalculating] = useState(false)
-  const showDraft = canSettle && (!hasSettlement || dirty || !!saved?.needsRecalculation || changed)
+  const showDraft = canSettle && (!hasSettlement || editing || dirty || !!saved?.needsRecalculation || changed)
   const valid = hasItems && members.length >= 2 && (!multiPayer || (!!paidEntries.length && !invalidPayment && paidRemaining === 0))
   const body = active && settingsLoaded && showDraft && valid && !syncFailed && !changed && !spinningAdjustmentType
     ? JSON.stringify({ tableId: table.id, payerId: mainPayer, splitMode, memberWeights: splitMode === "weighted" ? memberWeights : {},
@@ -205,7 +214,9 @@ export function TableCheckout({
     : null
   const { preview, error, pending } = useSettlementPreview(body, saved?.revision, paymentRefresh)
   const conflicts = !!preview?.paidConflicts.length
-  const saveReady = !!preview && !conflicts && !isCalculating && !!body
+  const outOfSync = !!preview && (preview.totalAmount !== totalAmount || preview.members.length !== members.length ||
+    preview.members.some((m, index) => m.id !== members[index]?.id))
+  const saveReady = !!preview && !outOfSync && !conflicts && !isCalculating && !!body
   const recordUrl = recordToken && typeof window !== "undefined" ? `${window.location.origin}/record/${recordToken}` : null
 
   async function calculatePayments() {
@@ -218,6 +229,7 @@ export function TableCheckout({
       })
       if (!res.ok) throw new Error((await res.json()).error || "会計を更新できませんでした")
       setBaseline(draftKey)
+      setEditing(false)
       reload()
       toast.success(hasSettlement ? "会計を更新しました" : "会計を確定しました")
       requestAnimationFrame(() => document.getElementById("payments-panel")?.scrollIntoView({ block: "start" }))
@@ -230,39 +242,64 @@ export function TableCheckout({
   }
 
   if (!active) return null
-  const single = !hasSettlement && canSettle
+  const readyToSplit = hasItems && members.length >= 2
+  const locked = !settingsLoaded || isCalculating || changed
+  const closed = hasSettlement && !showDraft && !saved.needsRecalculation
+  const receipt = closed ? saved.bill : bill
+  const exempt = members.find(member => member.id === exemptMemberId)
+  const cancelEdit = () => {
+    reset()
+    setEditing(false)
+  }
   return <>
     <div className="payment-panel" id="payments-panel">
       {failed ? <p role="alert">会計を取得できませんでした。<button className="action-link" onClick={refresh}>再試行</button></p>
         : loading ? <p role="status" className="note">会計を確認中…</p>
-        : saved && <PaymentTracker
-            settlement={saved} preview={preview} showDraft={showDraft || syncFailed || !!spinningAdjustmentType}
+        : saved && (showDraft && (!hasItems || members.length < 2) ? <div className="checkout-empty">
+            <h2 className="title-2">{members.length < 2 ? "参加者を招待しましょう" : "まだ注文がありません"}</h2>
+            {members.length < 2 ? <button type="button" className="outline-action" onClick={e => onInvite(e.currentTarget)}>参加者を追加</button> :
+              <button type="button" className="outline-action" onClick={onOrder}>注文画面へ</button>}
+          </div> : <PaymentTracker
+            settlement={saved} preview={preview} showDraft={showDraft} shareBlocked={syncFailed}
+            weighted={splitMode === "weighted"} weights={memberWeights} exemptId={exemptMemberId}
+            setWeight={(id, weight) => setMemberWeights(prev => ({ ...prev, [id]: weight }))}
             readOnly={table.is_archived || syncFailed || isCalculating} isOwner={isTableOwner} currentUserId={currentUserId}
             tableName={table.name} eventDate={table.event_date} currentMemberId={currentMemberId}
             memberColorMap={memberColorMap} members={members} orders={orders} canSettle={canSettle}
-            payeeNote={payeeNote} recordUrl={recordUrl} refresh={refresh} />}
+            payeeNote={payeeNote} recordUrl={recordUrl} refresh={refresh} />)}
     </div>
-    <section className={`split-settings${single ? " first-settlement" : ""}`} id="split-settings" aria-label="割り勘の設定">
-      {!canSettle && !table.is_archived && <p className="note">割り方は幹事が設定します。自分が払った分と受け取った分にチェックを付けられます。</p>}
-      {canSettle && <fieldset disabled={!settingsLoaded || isCalculating || changed} className="min-w-0 grid grid-cols-1 gap-4">
-        <legend className="title-2 mb-3">割り勘の設定</legend>
-        {single && <div className="receipt-row"><span>合計</span><strong>{formatYen(totalAmount)}</strong></div>}
-        <div>
-          <div className="flex flex-wrap gap-2 items-center justify-between">
-            <label className="font-semibold" htmlFor="payer">{multiPayer ? "店に払った人" : "店に払う人"}</label>
-            {!multiPayer && <select id="payer" className="straight-input" value={payerId} onChange={e => setPayerId(e.target.value)}>
-              {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
-            </select>}
-          </div>
-          <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
-            複数人で立て替えた
-            <Switch checked={multiPayer} onCheckedChange={value => {
-              setMultiPayer(value)
-              if (value && !Object.values(paidAmounts).some(Boolean)) setPaidAmounts({ [payerId]: String(totalAmount) })
-            }} />
-          </label>
+    <section className="split-settings" id="split-settings" aria-label="お会計" data-draft={showDraft}>
+      <div className="checkout-total">
+        <div className="receipt-row">
+          <h2 className="font-semibold">{closed ? "確定した合計" : "お会計"}<small>{members.length}人</small></h2>
+          {isTableOwner && !table.is_archived && !closed && <BillingEditor compact
+            tableId={table.id} version={table.billing_version ?? 0} value={billing} orderSubtotal={bill.orderSubtotal}
+            memberCount={members.length} onSaved={refresh} />}
+        </div>
+        <strong className="yen">{receipt.totalAmount.toLocaleString("ja-JP")}<small>円</small></strong>
+        {(receipt.coverSubtotal > 0 || receipt.chargeSubtotal > 0 || receipt.taxMode === "excluded") &&
+          <BillBreakdown bill={receipt} hideTotal />}
+      </div>
+
+      {showDraft && saved?.needsRecalculation && <p role="status" className="line-note">
+        前回の確定額は{formatYen(saved.totalAmount)}です。変更後の負担額を確認してください。
+      </p>}
+      {showDraft && readyToSplit && <fieldset className="checkout-fields" disabled={locked}>
+        <legend className="sr-only">割り勘の設定</legend>
+        <div className="payer-line">
+          <label htmlFor="payer">立て替えた人</label>
+          <select className="straight-input" id="payer" value={multiPayer ? "multiple" : payerId}
+            onChange={e => {
+              const id = e.target.value
+              setMultiPayer(id === "multiple")
+              if (id !== "multiple") setPayerId(id)
+            }}>
+            {members.map(m => <option key={m.id} value={m.id}>{m.display_name}{m.id === currentMemberId ? "（自分）" : ""}</option>)}
+            <option value="multiple">複数人で立て替え</option>
+          </select>
+        </div>
           {multiPayer && (
-            <div className="space-y-2 py-2">
+            <div className="space-y-2">
               <p className="note">立て替えた人だけ、店に払った額を入力してください。</p>
               {members.map((m) => (
                 <div key={m.id} className="flex items-center gap-2">
@@ -272,6 +309,7 @@ export function TableCheckout({
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
+                    maxLength={10}
                     autoComplete="off"
                     placeholder="0"
                     value={paidAmounts[m.id] ?? ""}
@@ -292,29 +330,21 @@ export function TableCheckout({
               </p>
             </div>
           )}
-        </div>
 
-        <div>
-          <h3 className="font-semibold mb-2">割り方</h3>
-          <div className="text-tabs" role="group" aria-label="割り方">
-            <button type="button" aria-pressed={splitMode === "equal"} onClick={() => setSplitMode("equal")}>均等に割る</button>
-            <button type="button" aria-pressed={splitMode === "weighted"} onClick={() => setSplitMode("weighted")}>差をつける</button>
-          </div>
-          {splitMode === "weighted" && <>
-            <p className="line-note">少なめは普通の半分、多めは1.5倍です。</p>
-            {members.map(member => <div key={member.id} className="split-row">
-              <span>{member.display_name}</span>
-              {exemptMemberId === member.id ? <span>0円</span> : <div role="group" aria-label={member.display_name + "の負担"}>
-                {(["less", "normal", "more"] as const).map(tier => (
-                  <button key={tier} type="button" aria-pressed={(memberWeights[member.id] ?? "normal") === tier}
-                    onClick={() => setMemberWeights(prev => ({ ...prev, [member.id]: tier }))}>
-                    {tier === "more" ? "多め" : tier === "less" ? "少なめ" : "普通"}
-                  </button>
-                ))}
-              </div>}
-            </div>)}
-          </>}
+        <div className="text-tabs" role="group" aria-label="割り方">
+          <button type="button" aria-pressed={splitMode === "equal"} onClick={() => setSplitMode("equal")}>均等に割る</button>
+          <button type="button" aria-pressed={splitMode === "weighted"} onClick={() => setSplitMode("weighted")}>差をつける</button>
         </div>
+        <Dialog open={adjusting} onOpenChange={open => { if (!open) cancelRoulette(); setAdjusting(open) }}>
+          <DialogTrigger asChild>
+            <button type="button" className="plain-action adjustment-button"><SlidersHorizontal size={16} aria-hidden />免除・割引・ルーレット</button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader className="text-left">
+              <DialogTitle>免除・割引・ルーレット</DialogTitle>
+              <DialogDescription>結果は確定前の負担額に反映されます。</DialogDescription>
+            </DialogHeader>
+            <fieldset className="min-w-0" disabled={locked}>
         <div className="flex gap-2 flex-wrap justify-between items-center">
           <label htmlFor="exempt">支払いを0円にする人</label>
           <select className="straight-input" id="exempt" value={exemptMemberId ?? ""}
@@ -323,28 +353,6 @@ export function TableCheckout({
             {members.map(member => <option key={member.id} value={member.id}>{member.display_name}</option>)}
           </select>
         </div>
-        {isTableOwner && <div className="fine-rule pt-3">
-          <label htmlFor="payee-note" className="font-semibold">受け取り先（任意）</label>
-          <div className="flex gap-2 mt-2">
-            <input id="payee-note" placeholder="振込先や送金先のID" maxLength={200} value={payeeDraft} disabled={payeeSaving}
-              onChange={e => setPayeeDraft(e.target.value)} className="straight-input" />
-            <button type="button" className="outline-action shrink-0" disabled={payeeSaving || payeeDraft.trim() === (payeeNote ?? "")}
-              onClick={() => savePayeeNote(payeeDraft)}>保存</button>
-          </div>
-          {!payeeDraft && !payeeNote && lastPayeeNote && <button type="button" className="action-link" onClick={() => setPayeeDraft(lastPayeeNote)}>
-            前回の受け取り先を使う
-          </button>}
-          <p className="line-note">保存すると、共有文と記録ページに表示されます。</p>
-        </div>}
-      </fieldset>}
-      <RecordSharing url={recordUrl} onChange={isTableOwner ? changeRecordSharing : undefined} />
-      <Link href={`/group/table/${table.invite_token}/taxi`} className="checkout-taxi fine-rule">
-        <TaxiArt />
-        <div><strong>タクシー代を分ける</strong><span className="note block">飲食代と別に記録</span></div>
-        <ChevronRight size={17} aria-hidden />
-      </Link>
-      {canSettle && <fieldset className="fine-rule min-w-0 pt-3" disabled={!settingsLoaded || isCalculating || changed}>
-        <h3 className="font-semibold">ルーレット・割引</h3>
         <div className="fun-actions">
           {([
             ["remainder_roulette", "端数を1人に", "100円未満を抽選"],
@@ -379,27 +387,70 @@ export function TableCheckout({
               }
             }}>もう一度抽選</button>}
         </div>}
+            </fieldset>
+            <DialogClose asChild><button type="button" className="outline-action" disabled={!!spinningAdjustmentType}>負担額を確認</button></DialogClose>
+          </DialogContent>
+        </Dialog>
+        {(exempt || funAdjustmentSummary) && <p className="line-note">
+          {[exempt && exempt.display_name + "は支払い0円", funAdjustmentSummary].filter(Boolean).join(" ・ ")}
+        </p>}
       </fieldset>}
+
       {showDraft && settingsLoaded && <>
-        {!hasItems && <p className="note">注文を追加すると会計できます。</p>}
-        {members.length < 2 && <p className="note">参加者が2人以上になると割り勘できます。</p>}
         {changed && <p className="form-error" role="alert">別の画面で割り方が変わりました。最新の会計を確認してください。</p>}
-        {error && <p className="form-error" role="alert">{error} <button className="action-link" onClick={refresh}>再試行</button></p>}
+        {(error || outOfSync) && <p className="form-error" role="alert">{error || "注文や参加者が変わりました。"}
+          <button className="action-link" onClick={refresh}>再読み込み</button></p>}
         {valid && <div className="checkout-dock">
           <div className="confirm-row">
-            {(dirty || changed) && <button type="button" className="plain-action" disabled={isCalculating} onClick={reset}>
-              {changed ? "最新の設定を読む" : "変更を戻す"}</button>}
-            {changed || conflicts ? <a className="outline-action" href="#payments-panel" onClick={e => {
-              e.preventDefault()
-              document.getElementById("payments-panel")?.scrollIntoView()
-            }}>金額を確認</a> :
+            {(editing || dirty || changed) && <button type="button" className="plain-action" disabled={isCalculating} onClick={cancelEdit}>
+              {changed ? "最新の設定を読む" : editing ? "キャンセル" : "変更を戻す"}</button>}
+            {conflicts ? <button type="button" className="outline-action" onClick={() => document.querySelector(".payment-warning")?.scrollIntoView({ block: "center" })}>支払い済みの金額を確認</button> :
               <button type="button" className="main-action" onClick={calculatePayments} disabled={!saveReady}>
                 {isCalculating ? "保存中…" : pending ? "計算中…" : hasSettlement ? "変更を確定" : "会計を確定"}
               </button>}
           </div>
         </div>}
-        {!valid && (dirty || changed) && <button type="button" className="action-link" onClick={reset}>変更を戻す</button>}
+        {!valid && (editing || dirty || changed) && <button type="button" className="action-link" onClick={cancelEdit}>{editing ? "キャンセル" : "変更を戻す"}</button>}
       </>}
+
+      {closed && <div className="saved-summary">
+        <div className="receipt-row"><span>割り方</span><strong>{saved.splitMode === "weighted" ? "差をつける" : "均等割り"}</strong></div>
+        {saved.payers.map(p => <div className="receipt-row" key={p.memberId}><span><bdi>{p.name}</bdi>の立替額</span><strong>{formatYen(p.amount)}</strong></div>)}
+        {canSettle && <button type="button" className="outline-action w-full" onClick={() => {
+          setEditing(true)
+          requestAnimationFrame(() => document.getElementById("payer")?.focus())
+        }}><Pencil size={15} aria-hidden />割り方を変更</button>}
+      </div>}
+      {!canSettle && !table.is_archived && !hasSettlement && <p className="note">幹事が会計を確定すると、自分の支払いを確認できます。</p>}
+
+      {(isTableOwner || recordUrl) && <Dialog>
+        <DialogTrigger asChild><button type="button" className="checkout-secondary">
+          <Link2 size={18} aria-hidden /><span>{isTableOwner ? "受け取り先・記録の共有" : "記録のリンク"}</span><ChevronRight size={16} aria-hidden />
+        </button></DialogTrigger>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader className="text-left"><DialogTitle>記録の共有</DialogTitle>
+            <DialogDescription>{table.name}</DialogDescription></DialogHeader>
+        {isTableOwner && !table.is_archived && <div className="pt-2">
+          <label htmlFor="payee-note" className="font-semibold">受け取り先（任意）</label>
+          <div className="flex gap-2 mt-2">
+            <input id="payee-note" placeholder="振込先や送金先のID" maxLength={200} value={payeeDraft} disabled={payeeSaving}
+              onChange={e => setPayeeDraft(e.target.value)} className="straight-input" />
+            <button type="button" className="outline-action shrink-0" disabled={payeeSaving || payeeDraft.trim() === (payeeNote ?? "")}
+              onClick={() => savePayeeNote(payeeDraft)}>保存</button>
+          </div>
+          {!payeeDraft && !payeeNote && lastPayeeNote && <button type="button" className="action-link" onClick={() => setPayeeDraft(lastPayeeNote)}>
+            前回の受け取り先を使う
+          </button>}
+          <p className="line-note">保存すると、共有文と記録ページに表示されます。</p>
+        </div>}
+          <RecordSharing url={recordUrl} onChange={isTableOwner ? changeRecordSharing : undefined} />
+        </DialogContent>
+      </Dialog>}
+      <Link href={`/group/table/${table.invite_token}/taxi`} className="checkout-taxi fine-rule">
+        <TaxiArt />
+        <strong>タクシー代を記録</strong>
+        <ChevronRight size={17} aria-hidden />
+      </Link>
     </section>
   </>
 }

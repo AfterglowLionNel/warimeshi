@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { Archive, ArchiveRestore, ChevronRight, Ellipsis, FileText, Trash2 } from "lucide-react"
+import { Archive, ArchiveRestore, EllipsisVertical, FileText, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmAction } from "@/components/layout/controls"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -66,7 +66,7 @@ function TableMenu({ table }: { table: TableSummary }) {
   if (!table.is_owner && !table.record_token) return null
   return <Dialog open={open} onOpenChange={value => { if (!busy) { setOpen(value); setError("") } }}>
     <DialogTrigger asChild>
-      <button type="button" disabled={!interactive} className="plain-action w-11" aria-label={table.name + "のメニュー"}><Ellipsis size={20} /></button>
+      <button type="button" disabled={!interactive} className="plain-action w-11" aria-label={table.name + "のメニュー"}><EllipsisVertical size={20} aria-hidden /></button>
     </DialogTrigger>
     <DialogContent className="sm:max-w-md">
       <DialogTitle className="pr-8">{table.name}</DialogTitle>
@@ -120,7 +120,6 @@ export function GroupPageClient({ tables }: { tables: TableSummary[] }) {
           <span className="note">注文 {table.order_count}件{!showArchive && table.is_locked && " ・ 参加締切"}</span>
           <strong>{formatYen(table.total_amount)}</strong>
         </div>
-        <ChevronRight size={18} aria-hidden />
       </Link>
       <TableMenu table={table} />
     </li>)}</ul>

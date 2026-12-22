@@ -2,100 +2,178 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowRight, Download } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
-import { CopyAction } from "@/components/layout/controls"
+import type { ReactNode } from "react"
+import { ArrowRight, ArrowUp, Car, ChevronDown, CirclePlus, Expand, MessagesSquare, Mic, Plus, ReceiptText, Search, Users } from "lucide-react"
+import { ImageViewer } from "./image-viewer"
+import { PracticePad, sampleMenu } from "./practice-pad"
+import { OrderDemo } from "./walkthrough"
 
-const prompts = [
-  ["receipt", "レシートから注文を入れる", "warimeshiで選んだテーブルに、このレシートの注文を入れたい。品名・単価・数量・合計を見せて。誰の注文かは私に聞いて。まだ登録しないで。"],
-  ["talk", "会話から追加する", "warimeshiで、今選んだテーブルに、みなとの焼きおにぎりを1個300円で2個、あおいのだし巻き卵を650円で1つ追加したい。登録前に合計と内訳を見せて。"],
-  ["menu", "店のメニューを写真から作る", "warimeshiで、今選んだテーブルに、この写真のメニューを保存したい。まず品名と単価を一覧にして。私が確認したらメニューだけを保存して。注文はまだ入れないで。"],
-  ["settle", "支払いを確認する", "warimeshiで、今選んだテーブルを均等に割ったら、誰が誰にいくら払う？ 立て替えた人と金額を私に確認してから計算して。まだ確定しないで。"],
-  ["taxi", "途中で降りる人の分を計算する", "warimeshiでタクシー代3,200円を2人で分けて。1人は出発から2km、もう1人はそこから3km乗った。乗った距離の割合で計算して、結果だけ教えて。"],
+const examples = [
+  ["receipt", "レシートを読む", ReceiptText],
+  ["talk", "会話で記録する", MessagesSquare],
+  ["menu", "メニューを調べる", Search],
+  ["pad", "ボタンで追加する", CirclePlus],
+  ["settle", "精算額を出す", Users],
+  ["taxi", "タクシー代を割る", Car],
 ] as const
 
-const labels = ["レシート", "会話", "メニュー", "精算", "タクシー"]
+export type ExampleId = (typeof examples)[number][0]
+export function findExample(anchor: string) {
+  return examples.find(([id]) => id === anchor)?.[0]
+}
 
-export function Examples({ orders }: { orders: ReactNode }) {
-  const [active, setActive] = useState(0)
-  useEffect(() => {
-    function sync() {
-      const index = prompts.findIndex(([id]) => location.hash === "#" + id)
-      if (index >= 0) setActive(index)
-    }
-    sync()
-    window.addEventListener("hashchange", sync)
-    return () => window.removeEventListener("hashchange", sync)
-  }, [])
-  const [kind, title, message] = prompts[active]
-  return <div className="guide-pair prompt-pair">
-    <div className="prompt-list">
-      <div className="prompt-tabs" role="group" aria-label="お願いしたいこと">
-        {prompts.map(([id], i) => <button id={id} key={id} type="button" aria-pressed={active === i} onClick={() => {
-          setActive(i)
-          window.history.replaceState(null, "", "#" + id)
-        }}>{labels[i]}</button>)}
-      </div>
-      <h3 className="mt-5" aria-live="polite">{title}</h3>
-      <p className="guide-speech">{message}</p>
-      <CopyAction text={message} label="この文をコピー" className="outline-action w-full mt-4" />
-      <noscript>{prompts.slice(1).map(([id, heading, example]) => <div key={id}>
-        <h3 className="mt-5">{heading}</h3>
-        <p className="guide-speech">{example}</p>
-      </div>)}</noscript>
-      {kind === "receipt" && <div className="prompt-hints">
-        <div className="receipt-practice">
-          <a href="/guide/receipt-sample.png" target="_blank" rel="noreferrer">
-            <Image src="/guide/receipt-sample.png" width={1056} height={1080} unoptimized
-              alt="練習用レシートを拡大。焼きおにぎり300円が2点、だし巻き卵650円が1点。" />
-          </a>
-          <div>
-            <h4>見本で試す</h4>
-            <p>この画像をAIに添付し、上の文を送ります。2品で合計<strong>1,250円</strong>と読めたら、練習はここまでです。</p>
-            <a className="action-link" href="/guide/receipt-sample.png" download="warimeshi-receipt.png">
-              <Download size={16} aria-hidden />見本を保存
-            </a>
-          </div>
-        </div>
-        <h4>自分のレシートで登録するとき</h4>
-        <p>カード番号や個人情報を隠し、品名から合計まで写します。誰が何を頼んだかを伝え、金額と重複がないかを確かめてから「登録して」と送ります。</p>
-        <Link href="/guide#photo" className="action-link">LINEから写真を渡す方法<ArrowRight size={16} aria-hidden /></Link>
-      </div>}
-      {kind === "talk" && <div className="prompt-hints">
-        <h4>AIからの返答例</h4>
-        <p>みなとが600円、あおいが650円。合計 <strong>1,250円</strong> で「金曜のごはん」に登録しますか？</p>
-        <p className="guide-speech">うん、その内容で登録して。</p>
-        <Link href="/group" className="action-link">テーブル一覧で注文を確認する<ArrowRight size={16} aria-hidden /></Link>
-      </div>}
-      {kind === "menu" && <div className="prompt-hints">
-        <h4>メニューの写真を送るとき</h4>
-        <p>品名と値段が対応するように写します。税込か税抜かを確かめ、読めなかった値段は保存前に伝えます。</p>
-      </div>}
-      {kind === "settle" && <p className="mt-5">精算の確定は幹事が行います。支払い済みのチェックは記録用です。実際の送金は別途行ってください。</p>}
-      {kind === "taxi" && <Link href="/taxi" className="action-link mt-4">タクシー割り勘で試す<ArrowRight size={16} aria-hidden /></Link>}
+function Receipt() {
+  return <ImageViewer title="練習用レシート" src="/guide/receipt-sample.png" width={1056} height={1080} className="chat-attachment"
+    alt="焼きおにぎり300円が2点、だし巻き卵650円が1点。合計1,250円。">
+    <Image src="/guide/receipt-sample.png" width={1056} height={1080} alt="" unoptimized />
+    <Expand size={14} aria-hidden />
+  </ImageViewer>
+}
+
+type Turn = [speaker: "あなた" | "AI", message: ReactNode]
+const conversations: Record<ExampleId, { title: string; turns: Turn[] }> = {
+  receipt: {
+    title: "写真から品名・単価・個数を読み取る",
+    turns: [
+      ["あなた", <><Receipt />このレシートを読んで。誰の分かはあとで伝えるね。</>],
+      ["AI", <>焼きおにぎりが<span>300円</span>で<span>2個</span>、だし巻き卵が<span>650円</span>で<span>1つ</span>。合計は<strong>1,250円</strong>です。誰の分ですか？</>],
+      ["あなた", "おにぎりはみなと、だし巻きはあおい。登録前に内訳を見せて。"],
+      ["AI", <>みなとさんが<span>600円</span>、あおいさんが<span>650円</span>です。「金曜のごはん」に登録しますか？</>],
+    ],
+  },
+  talk: {
+    title: "何人分かの注文をまとめて伝える",
+    turns: [
+      ["あなた", <>みなとに<span>300円</span>の焼きおにぎりを<span>2個</span>。あおいに<span>650円</span>のだし巻き卵を<span>1つ</span>。</>],
+      ["AI", <>みなとさんが<span>600円</span>、あおいさんが<span>650円</span>。合計<strong>1,250円</strong>です。「金曜のごはん」に追加しますか？</>],
+      ["あなた", "うん、お願い。"],
+      ["AI", <>注文を<span>2件</span>、登録しました。</>],
+    ],
+  },
+  menu: {
+    title: "お店のメニューを調べてテーブルに保存する",
+    turns: [
+      ["あなた", "「食堂わりめし 駅前店」の公式サイトで、一品料理の税込価格を調べて。"],
+      ["AI", <>焼きおにぎりが<span>300円</span>、だし巻き卵が<span>650円</span>、枝豆が<span>380円</span>です。手元のメニューと合っていますか？</>],
+      ["あなた", <>合ってるよ。その<span>3品</span>をメニューに保存して。</>],
+      ["AI", <><span>3品</span>を保存しました。参加者もこのメニューから選べます。注文はまだ<span>0件</span>です。</>],
+    ],
+  },
+  pad: {
+    title: "チャットの中で、ボタンを押して注文を記録する",
+    turns: [
+      ["あなた", "今保存したメニューから、ボタンで選べる注文画面を開いて。"],
+      ["AI", "「金曜のごはん」の注文画面を開きました。名前を選び、商品ごとに「＋」で数量を増やせます。"],
+    ],
+  },
+  settle: {
+    title: "立て替えた人と、誰がいくら払うかを確認する",
+    turns: [
+      ["あなた", <>「金曜のごはん」を<span>2人</span>で均等に割ったらいくら？ まだ確定しないで。</>],
+      ["AI", <>合計<span>1,250円</span>なので<span>1人</span><span>625円</span>です。お店では誰がいくら払いましたか？</>],
+      ["あなた", "みなとが全額まとめて払ったよ。"],
+      ["AI", <>あおいさんがみなとさんに<strong>625円</strong>払います。精算はまだ確定していません。</>],
+    ],
+  },
+  taxi: {
+    title: "降りる場所が違う人のタクシー代を計算する",
+    turns: [
+      ["あなた", <>タクシー代は<span>3,200円</span>。<span>2人</span>で乗って、みなとは<span>2km</span>で降りたよ。あおいはそこからあと<span>3km</span>。</>],
+      ["AI", <>最初の<span>2km</span>は<span>1,280円</span>を<span>2人</span>で分けて、<span>1人</span><span>640円</span>。残りの<span>3km</span>はあおいさんが<span>1,920円</span>を負担します。</>],
+      ["あなた", "それぞれの合計は？"],
+      ["AI", <>みなとさんは<strong>640円</strong>、あおいさんは<strong>2,560円</strong>です。</>],
+    ],
+  },
+}
+
+function Conversation({ kind }: { kind: ExampleId }) {
+  return <div className="example-window">
+    <div className="example-window-head">
+      <strong>ChatGPT<ChevronDown size={16} aria-hidden /></strong>
+      <span>会話例</span>
     </div>
-    {(kind === "receipt" || kind === "talk") && orders}
-    {kind === "menu" && <figure className="trial-example">
-      <figcaption className="note">AIが読み取ったメニューの例</figcaption>
-      <ul>
-        <li>焼きおにぎり<strong>300円</strong></li>
-        <li>だし巻き卵<strong>650円</strong></li>
-        <li>枝豆<strong>金額を確認</strong></li>
-      </ul>
-      <p className="guide-speech">枝豆は380円。3品とも税込です。メニューに保存して。</p>
-      <p>保存した品はテーブルの「メニュー」に並びます。注文の件数や合計は変わりません。</p>
-    </figure>}
-    {kind === "settle" && <figure className="trial-example">
-      <figcaption className="note">2人で均等に割る場合の会話例</figcaption>
-      <p className="guide-speech">みなとが1,250円をまとめて払ったよ。</p>
-      <p>1人あたり625円です。<strong>あおいがみなとに625円</strong>を払います。精算はまだ確定していません。</p>
-    </figure>}
-    {kind === "taxi" && <figure className="trial-example">
-      <figcaption className="note">乗った距離で分けた場合の返答例</figcaption>
-      <p>2人目が乗った距離は、最初の2kmと次の3kmを合わせて5kmです。</p>
-      <ul><li>1か所目で降りた人（2km）<strong>914円</strong></li>
-        <li>2か所目で降りた人（5km）<strong>2,286円</strong></li>
-        <li>合計<strong>3,200円</strong></li></ul>
-    </figure>}
+    <ol className="example-chat" role="list" aria-label="会話例">
+      {conversations[kind].turns.map(([speaker, message], i) =>
+        <li key={i} data-speaker={speaker}>
+          <span>{speaker}</span>
+          <div>{message}</div>
+        </li>)}
+    </ol>
+    <div className="example-compose" aria-hidden="true">
+      <Plus size={20} /><span>メッセージを入力</span><Mic size={18} />
+      <span className="example-send"><ArrowUp size={18} strokeWidth={2.5} /></span>
+    </div>
   </div>
+}
+
+function Result({ title, rows, children }: { title: string; rows: [string, string][]; children: ReactNode }) {
+  return <div className="example-result">
+    <h4>{title}</h4>
+    <dl>{rows.map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{amount}</dd></div>)}</dl>
+    {children}
+  </div>
+}
+
+function Outcome({ kind }: { kind: ExampleId }) {
+  if (kind === "pad") return <PracticePad />
+  if (kind === "menu") return <Result title="保存したメニュー（税込）" rows={sampleMenu.map(({ name, price }) => [name, price + "円"])}>
+    <p>Web検索が使えるAIに、店名と支店名を伝えます。検索できないときや価格が違うときは、お店のメニューの写真を送ります。</p>
+    <p>注文を記録するには、続けて「ボタンで選べる注文画面を開いて」と頼みます。</p>
+    <a href="#pad" className="action-link">ボタンで追加を試す<ArrowRight size={16} aria-hidden /></a>
+  </Result>
+  if (kind === "settle") return <Result title="精算の試算" rows={[["お店への支払い", "1,250円"], ["1人あたり", "625円"], ["あおい → みなと", "625円"]]}>
+    <p>幹事が精算を確定すると、テーブルで支払い済みのチェックができます。送金は各自で行います。</p>
+    <Link href="/group" className="action-link">テーブルを確認する<ArrowRight size={16} aria-hidden /></Link>
+  </Result>
+  if (kind === "taxi") return <Result title="降りる場所ごとの支払額" rows={[["みなと（2km）", "640円"], ["あおい（5km）", "2,560円"], ["合計", "3,200円"]]}>
+    <p>合計金額と、どこで何人降りたかを伝えます。各区間の料金を、そのときに乗っていた人だけで分けます。</p>
+    <Link href="/taxi" className="action-link">タクシー割り勘で試す<ArrowRight size={16} aria-hidden /></Link>
+  </Result>
+  const receipt = kind === "receipt"
+  return <div className="example-order">
+    <Result title="登録後の注文" rows={[["みなと ・ 焼きおにぎり × 2", "600円"], ["あおい ・ だし巻き卵", "650円"], ["合計", "1,250円"]]}>
+      <ImageViewer title="登録後の注文画面" src="/guide/orders.png" width={700} height={1500} className="action-link"
+        alt="みなとの焼きおにぎりが600円、あおいのだし巻き卵が650円。注文2件で合計1,250円。">
+        <Expand size={15} aria-hidden />登録後の注文画面を拡大
+      </ImageViewer>
+    </Result>
+    <OrderDemo receipt={receipt} />
+    {receipt ? <div className="example-note">
+      <p>写真を送る前にカード番号などを隠します。金額と重複を確かめてから「登録して」と伝えます。</p>
+      <Link href="/guide#photo" className="action-link">LINEから写真を渡す方法<ArrowRight size={16} aria-hidden /></Link>
+    </div> : <div className="example-note">
+      <p>名前・品名・単価・個数を伝えます。間違えたら、テーブルの注文一覧で明細を押すと修正できます。</p>
+      <Link href="/group" className="action-link">テーブルで注文を確認する<ArrowRight size={16} aria-hidden /></Link>
+    </div>}
+  </div>
+}
+
+export function Examples({ kind, onSelect }: { kind: ExampleId; onSelect: (id: ExampleId) => void }) {
+  return <>
+    <h2>AIでできること</h2>
+    <div className="example-picker" role="group" aria-label="やりたいこと">
+      {examples.map(([id, label, Icon]) => <button type="button" key={id} data-example={id}
+        aria-pressed={kind === id} aria-controls="example-content" onClick={() => onSelect(id)}>
+        <Icon size={18} aria-hidden />{label}
+      </button>)}
+    </div>
+    <div id="example-content">
+      <h3 aria-live="polite">{conversations[kind].title}</h3>
+      <div className="chapter-pair example-pair">
+        <div>
+          <Conversation kind={kind} />
+          {kind === "pad" && <div className="example-note">
+            <p>「確認して登録」で内訳を見て、「注文を登録」で割り勘に反映します。お店への注文は別途行います。</p>
+            <p>AIにボタンが出ないときは、テーブルの「メニュー」から選べます。</p>
+            <a href="#menu" className="action-link">メニューの作り方を見る<ArrowRight size={16} aria-hidden /></a>
+          </div>}
+        </div>
+        <Outcome kind={kind} />
+      </div>
+    </div>
+    <noscript>{examples.filter(([id]) => id !== kind).map(([id]) => <div key={id}>
+      <h3>{conversations[id].title}</h3>
+      <Conversation kind={id} />
+    </div>)}</noscript>
+  </>
 }

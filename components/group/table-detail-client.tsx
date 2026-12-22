@@ -19,8 +19,6 @@ import { filterOrders, groupOrderLines, type DisplayOrder, type OrderSort } from
 
 import { useRouter } from "next/navigation"
 
-import type React from "react"
-
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import type { TableView } from "@/lib/services/table-view"
@@ -36,14 +34,12 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   ArrowLeft,
-  SlidersHorizontal,
   Plus,
   Search,
   Settings,
   Share2,
   X,
 } from "lucide-react"
-import { toast } from "sonner"
 import { getGuestToken } from "@/lib/guest/guest-session"
 
 
@@ -73,7 +69,9 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
   const { members, guest: isGuestUser } = snapshot
   const currentMembership = members.find(member => member.id === snapshot.memberId)!
   const currentUserId = currentMembership.user_id!
-  const table = useMemo(() => ({ ...snapshot.table, invite_password: password }), [snapshot.table, password])
+  // A refresh never contains credentials. Hide any stale code while the owner render catches up.
+  const currentPassword = initial.table.updated_at === snapshot.table.updated_at ? password : null
+  const table = useMemo(() => ({ ...snapshot.table, invite_password: currentPassword }), [snapshot.table, currentPassword])
   const isTableOwner = table.owner_user_id === currentUserId
   const orders = useMemo(() => {
     const byId = new Map(members.map(member => [member.id, member]))
@@ -107,7 +105,6 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
   const [view, setView] = useState<GroupView>("orders")
   const [cartCount, setCartCount] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [showOrderFilters, setShowOrderFilters] = useState(false)
   const settingsButtonRef = useRef<HTMLButtonElement>(null)
   const viewKey = `wm-view:${table.id}`
   useEffect(() => {
@@ -130,11 +127,6 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
     setView(next)
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior })
   }, [viewKey])
-
-  // Guest member state
-  const [showGuestForm, setShowGuestForm] = useState(false)
-  const [guestName, setGuestName] = useState("")
-  const [isAddingGuest, setIsAddingGuest] = useState(false)
 
   // Payment refresh trigger
   const [paymentRefresh, setPaymentRefresh] = useState(0)
@@ -180,6 +172,8 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
         router.refresh()
         return
       }
+      if (next.table.owner_user_id === currentUserId && next.table.has_invite_password &&
+          next.table.updated_at !== initial.table.updated_at) router.refresh()
       setSnapshot(next)
       setPayeeNote(next.table.payee_note)
       setRecordToken(next.table.record_token)
@@ -189,7 +183,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
     } finally {
       if (pending.current === controller) pending.current = null
     }
-  }, [table.id, table.owner_user_id, table.is_archived, table.invite_token, currentMembership.id, isGuestUser, router])
+  }, [table.id, table.owner_user_id, table.is_archived, table.invite_token, currentMembership.id, currentUserId, initial.table.updated_at, isGuestUser, router])
 
   const { disconnected } = useTableEvents({
     tableId: table.id,
@@ -202,6 +196,10 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
 
   const addOrderButtonRef = useRef<HTMLButtonElement>(null)
   const inviteButtonRef = useRef<HTMLElement | null>(null)
+  function openInvite(button: HTMLButtonElement) {
+    inviteButtonRef.current = button
+    setInviteOpen(true)
+  }
   const refreshOrders = async () => {
     setEditing(null)
     setPaymentRefresh(value => value + 1)
@@ -234,49 +232,9 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
     if (currentPage > totalPages) setCurrentPage(totalPages)
   }, [currentPage, totalPages])
 
-  const handleAddGuest = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!guestName.trim()) {
-      toast.error("名前を入力してください")
-      return
-    }
-
-    setIsAddingGuest(true)
-    try {
-      const res = await fetch("/api/table-members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...getApiHeaders() },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          tableId: table.id,
-          displayName: guestName.trim(),
-          isGuest: true,
-        }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || "名前を追加できませんでした。")
-      }
-
-      setGuestName("")
-      setShowGuestForm(false)
-      toast.success("ゲストメンバーを追加しました")
-
-      setPaymentRefresh(v => v + 1)
-      await fetchUpdates()
-    } catch (error) {
-      console.error("Error adding guest:", error)
-      const message = error instanceof Error ? error.message : "ゲストの追加に失敗しました"
-      toast.error(message)
-    } finally {
-      setIsAddingGuest(false)
-    }
-  }
-
   const totals = useMemo(() => {
     const orderSubtotal = orders.reduce((sum, o) => sum + o.line_total, 0)
-    const bill = calculateBill(orderSubtotal, billing)
+    const bill = calculateBill(orderSubtotal, billing, members.length)
     const totalAmount = bill.totalAmount
 
     const byMember = members.map((member) => {
@@ -299,10 +257,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           <Link href="/group" className="plain-action"><ArrowLeft size={17} aria-hidden />テーブル一覧</Link>
           <Link href="/" className="table-brand" aria-label="warimeshi ホーム"><BrandMark size={29} /></Link>
           <div className="table-tools">
-            {!table.is_archived && <button type="button" className="action-link" disabled={!interactive} onClick={e => {
-              inviteButtonRef.current = e.currentTarget
-              setInviteOpen(true)
-            }}><Share2 size={16} aria-hidden />招待</button>}
+            {!table.is_archived && <button type="button" className="action-link" disabled={!interactive} aria-haspopup="dialog" onClick={e => openInvite(e.currentTarget)}><Share2 size={16} aria-hidden />招待</button>}
             <button ref={settingsButtonRef} disabled={!interactive} className="plain-action" type="button" aria-label="設定" onClick={() => setSettingsOpen(true)}>
               <Settings size={20} aria-hidden /></button>
           </div>
@@ -340,27 +295,12 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} onJump={focusOrders} />
           <MemberList entries={totals.byMember} current={currentMembership.id} readOnly={table.is_archived}
             colors={memberColorMap} selected={filterMember} onSelect={id => {
-              changeFilter(id)
+              changeFilter(id, searchQuery)
               const top = ledgerRef.current?.getBoundingClientRect().top
               if (top != null && (top < 48 || top > window.innerHeight - 220)) focusOrders()
             }}
-            extras={totals.bill.taxMode === "excluded" || totals.bill.coverSubtotal > 0}
-            onAdd={() => setShowGuestForm(true)} />
-
-          {showGuestForm && (
-            <form onSubmit={handleAddGuest} className="grid gap-2 py-3">
-              <label htmlFor="guest-name" className="font-semibold">名前だけで参加者を追加</label>
-              <div className="flex gap-2">
-                <input id="guest-name" autoFocus maxLength={50} className="straight-input" value={guestName}
-                  onChange={e => setGuestName(e.target.value)} />
-                <button type="submit" className="outline-action shrink-0" disabled={isAddingGuest || !guestName.trim()}>追加</button>
-                <button type="button" className="plain-action min-w-11" aria-label="入力を閉じる"
-                  onClick={() => { setShowGuestForm(false); setGuestName("") }}>
-                  <X size={18} />
-                </button>
-              </div>
-            </form>
-          )}
+            extras={totals.bill.taxMode === "excluded" || totals.bill.coverSubtotal > 0 || totals.bill.chargeSubtotal > 0}
+            onAdd={openInvite} />
           {!table.is_archived && <div className="order-dock"><div className="quick-order">
             <button ref={addOrderButtonRef} disabled={!interactive} type="button" className="main-action" onClick={() => setAddOrderOpen(true)}>
               <Plus size={19} />注文を追加
@@ -373,21 +313,17 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           data-large={paginatedDisplayOrders.some(entry => entry.totalAmount >= 1000000) || undefined} tabIndex={-1}>
           <div className="ledger-heading">
             <h2 id="orders-heading" className="title-2">注文一覧</h2>
-            {orders.length > 0 && <button type="button" aria-expanded={showOrderFilters} aria-controls="order-filters"
-              onClick={() => setShowOrderFilters(v => !v)} className="plain-action filter-switch">
-              <SlidersHorizontal size={16} aria-hidden />絞り込み・並べ替え
-            </button>}
-            {orders.length > 0 && <div className="order-filters" id="order-filters" data-open={showOrderFilters}>
-              <select className="straight-input mobile-member" value={filterMember || ""} aria-label="注文した人で絞り込む"
-                onChange={e => changeFilter(e.target.value || null, searchQuery)}>
-                <option value="">全員</option>
-                {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
-              </select>
+            {orders.length > 0 && <div className="order-filters" id="order-filters">
               <label className="order-search">
                 <Search size={17} aria-hidden />
                 <input type="search" className="straight-input" aria-label="品名・参加者を検索" placeholder="品名・参加者を検索"
                   value={searchQuery} onChange={e => changeFilter(filterMember, e.target.value)} />
               </label>
+              <select className="straight-input order-member" value={filterMember || ""} aria-label="注文した人で絞り込む"
+                onChange={e => changeFilter(e.target.value || null, searchQuery)}>
+                <option value="">注文者全員</option>
+                {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+              </select>
               <select className="straight-input order-sort" aria-label="並べ替えの基準"
                 value={SORTS.findIndex(([field, direction]) => field === sortField && direction === sortDirection)}
                 onChange={e => {
@@ -470,7 +406,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
 
         <TableCheckout active={view === "checkout"} table={table} currentUserId={currentUserId}
           currentMemberId={currentMembership.id} members={members} orders={orders} memberColorMap={memberColorMap}
-          totalAmount={totals.totalAmount} hasItems={orders.length > 0 || totals.bill.coverSubtotal > 0}
+          bill={totals.bill} billing={billing} onInvite={openInvite} onOrder={() => goToView("orders")} hasItems={orders.length > 0 || totals.bill.coverSubtotal > 0 || totals.bill.chargeSubtotal > 0}
           payeeNote={payeeNote} recordToken={recordToken} setPayeeNote={setPayeeNote} setRecordToken={setRecordToken}
           syncFailed={syncFailed} paymentRefresh={paymentRefresh}
           refresh={() => { setPaymentRefresh(value => value + 1); void fetchUpdates() }} />
@@ -503,10 +439,14 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           if (inviteButtonRef.current?.isConnected) { event.preventDefault(); inviteButtonRef.current.focus() }
         }}>
           <DialogHeader className="text-left">
-            <DialogTitle>メンバーを招待</DialogTitle>
+            <DialogTitle>参加者を追加</DialogTitle>
             <DialogDescription>{table.name}</DialogDescription>
           </DialogHeader>
-          {inviteOpen && <InviteMembers table={table} owner={isTableOwner} />}
+          {inviteOpen && <InviteMembers table={table} owner={isTableOwner} onAdded={() => {
+            setInviteOpen(false)
+            setPaymentRefresh(v => v + 1)
+            void fetchUpdates()
+          }} />}
         </DialogContent>
       </Dialog>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
@@ -515,7 +455,7 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
         }}>
           <DialogHeader className="text-left">
             <DialogTitle>設定</DialogTitle>
-            <DialogDescription className="sr-only">テーブル情報、参加の受付、税とお通し、メンバー</DialogDescription>
+            <DialogDescription className="sr-only">テーブル情報、参加の受付、税・お通し・チャージ、メンバー</DialogDescription>
           </DialogHeader>
           <TableSettings table={table} members={members} currentUserId={currentUserId} bill={totals.bill} billing={billing}
             refresh={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} />

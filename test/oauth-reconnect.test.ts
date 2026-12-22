@@ -10,13 +10,13 @@ import { createTestDatabase, type TestDatabase } from "./helpers/pglite"
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock("@/lib/db", () => ({ get db() { return state.db } }))
 
-import { decideAuthRequest } from "@/lib/oauth/server"
+import { decideAuthRequest, hasActiveAiConnection, revokeGrant } from "@/lib/oauth/server"
 
 let pg: PGlite
 let database: TestDatabase
 beforeAll(async () => { ({ pg, database } = await createTestDatabase()); state.db = database }, 30000)
 afterAll(async () => { await pg?.close() })
-beforeEach(() => { vi.stubEnv("MCP_ALLOWED_EMAILS", ""); vi.stubEnv("MCP_ALLOWED_USER_IDS", "") })
+beforeEach(() => { vi.stubEnv("AUTH_URL", "https://warimeshi.com"); vi.stubEnv("MCP_ALLOWED_EMAILS", ""); vi.stubEnv("MCP_ALLOWED_USER_IDS", "") })
 
 async function request(userId: string, clientId: string) {
   const id = randomUUID()
@@ -25,6 +25,27 @@ async function request(userId: string, clientId: string) {
 }
 
 describe("reconnecting the same AI app", () => {
+  it("hides setup only for the connected account and only until its last usable grant ends", async () => {
+    const user = randomUUID()
+    await database.insert(schema.users).values({ id: user, nickname: "接続確認" })
+    const clientId = "test-" + randomUUID()
+    await database.insert(schema.oauthClients).values({ clientId, kind: "dcr", name: "接続確認", redirectUris: ["https://example.org/complete"] })
+    const [grant] = await database.insert(schema.oauthGrants)
+      .values({ userId: user, clientId, scope: "bills.read", resource: "https://warimeshi.com/api/mcp" }).returning()
+    expect(await hasActiveAiConnection(user)).toBe(false)
+    const valid = new Date(Date.now() + 3600_000)
+    await database.insert(schema.oauthTokens).values([
+      { tokenHash: randomUUID(), grantId: grant.id, kind: "access", expiresAt: new Date(Date.now() - 60_000) },
+      { tokenHash: randomUUID(), grantId: grant.id, kind: "refresh", expiresAt: valid, replacedAt: new Date() },
+    ])
+    expect(await hasActiveAiConnection(user)).toBe(false)
+    await database.insert(schema.oauthTokens).values({ tokenHash: randomUUID(), grantId: grant.id, kind: "refresh", expiresAt: valid })
+    expect(await hasActiveAiConnection(user)).toBe(true)
+    expect(await hasActiveAiConnection(randomUUID())).toBe(false)
+    await revokeGrant(user, grant.id)
+    expect(await hasActiveAiConnection(user)).toBe(false)
+  })
+
   it("keeps one active grant per app and leaves other apps alone", async () => {
     const user = randomUUID()
     await database.insert(schema.users).values({ id: user, nickname: "持ち主", email: `${user}@example.invalid` })

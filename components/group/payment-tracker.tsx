@@ -9,13 +9,19 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ConfirmAction, Yen } from "@/components/layout/controls"
 import { SettlementShareButton } from "./settlement-share-button"
 import type { Order, TableMember } from "@/lib/types/group"
-import { BillBreakdown } from "./bill-breakdown"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { ArrowRight } from "lucide-react"
 import type { Preview, SavedPayment, Settlement } from "./use-settlement"
 
 interface PaymentTrackerProps {
   settlement: Settlement
   preview?: Preview
   showDraft: boolean
+  shareBlocked: boolean
+  weighted: boolean
+  weights: Record<string, "more" | "normal" | "less">
+  exemptId: string | null
+  setWeight: (id: string, weight: "more" | "normal" | "less") => void
   readOnly: boolean
   isOwner: boolean
   currentUserId: string
@@ -32,7 +38,7 @@ interface PaymentTrackerProps {
 }
 
 export function PaymentTracker({
-  settlement, preview, showDraft, readOnly, isOwner, currentUserId,
+  settlement, preview, showDraft, shareBlocked, weighted, weights, exemptId, setWeight, readOnly, isOwner, currentUserId,
   tableName, eventDate, currentMemberId, memberColorMap, members,
   orders, canSettle, payeeNote, recordUrl, refresh,
 }: PaymentTrackerProps) {
@@ -59,7 +65,7 @@ export function PaymentTracker({
   }
   const { settings: saved, needsRecalculation, payerName } = settlement
   const { memberAmounts, totalAmount, bill, payers } = preview ?? settlement
-  const stale = !preview && (showDraft || needsRecalculation)
+  const stale = !showDraft && needsRecalculation
   const nameMap = new Map(members.map(m => [m.id, m.display_name]))
   for (const m of preview?.members ?? []) nameMap.set(m.id, m.displayName)
   const name = (id: string) => nameMap.get(id) ?? "不明"
@@ -71,7 +77,6 @@ export function PaymentTracker({
   const canMark = (p: SavedPayment) => !readOnly && (isOwner || p.fromMemberId === currentMemberId || p.toMemberId === currentMemberId ||
     members.some(m => (m.id === p.fromMemberId || m.id === p.toMemberId) && !m.user_id && m.added_by_user_id === currentUserId))
   const mine = myPayment(payments, currentMemberId)
-  const direct = payments.filter(p => p.fromMemberId === currentMemberId && !p.isPaid)
   const paid = payments.filter(payment => payment.isPaid).length
   const paidByMember = new Map(payers.map(p => [p.memberId, p.amount]))
   const multiPayer = payers.length > 1
@@ -113,26 +118,76 @@ export function PaymentTracker({
     }
   })
 
-  const canShare = !preview && !stale && !!settlement.payerId
-  if (!preview && !settlement.payerId) return canSettle ? null : <p>まだ会計が確定していません。</p>
+  const canShare = !showDraft && !stale && !!settlement.payerId && !shareBlocked
+  const rows = showDraft ? members.map(member => ({ id: member.id, name: member.display_name })) : shareMembers
+  const adjusting = showDraft && weighted
+  const showAdvances = multiPayer && !adjusting && (!showDraft || !!preview)
+  const waiting = showDraft && !preview
+  const burdens = <table className={totalAmount >= 10_000_000 ? "burdens large-amounts" : "burdens"} aria-label="各自の負担">
+    <thead><tr>
+      <th scope="col">名前</th>
+      {adjusting && <th scope="col">割合</th>}
+      {showAdvances && <th scope="col">立替額</th>}
+      <th scope="col">負担額</th>
+    </tr></thead>
+    <tbody>{rows.map(m => <tr key={m.id}>
+      <th scope="row"><bdi>{m.name}</bdi>{m.id === currentMemberId && <small>自分</small>}</th>
+      {adjusting && <td>
+        {exemptId === m.id ? "免除" : <select value={weights[m.id] ?? "normal"} aria-label={m.name + "の負担"}
+          disabled={readOnly} className="straight-input weight-input" onChange={event => {
+            const next = event.target.value
+            if (next === "less" || next === "normal" || next === "more") setWeight(m.id, next)
+          }}>
+          <option value="less">少なめ</option><option value="normal">普通</option><option value="more">多め</option>
+        </select>}
+      </td>}
+      {showAdvances && <td>{formatYen(paidByMember.get(m.id) ?? 0)}</td>}
+      <td>{waiting || !Object.hasOwn(memberAmounts, m.id) ? "—" : formatYen(memberAmounts[m.id])}</td>
+    </tr>)}</tbody>
+  </table>
 
-  return <section aria-label={preview ? "確定前の金額" : "確定した支払い"} className="payment-tracker">
-    {stale ? <p className="form-error" role="status">
-      {needsRecalculation ? "注文や参加者、会計の条件が変わりました。" : "割り方を変更中です。"}
-      {canSettle ? "下の金額は前回の会計です。" : "幹事が更新するまで前回の会計を表示します。"}
-    </p> : <div className="receipt my-transfer" aria-live="polite" aria-atomic="true">
-      <div className="receipt-row note">
-        <span>{name(currentMemberId)}（あなた）</span>
-        {preview ? <b>確定前</b> : mine.total > 0 && <span>{mine.paid} / {mine.total}件 {mine.pay ? "支払い済み" : "受け取り済み"}</span>}
-      </div>
-      <div className={totalAmount >= 10_000_000 ? "receipt-row personal-amount large-amounts" : "receipt-row personal-amount"}>
-        <strong>{mine.label}</strong>
-        {mine.amount > 0 && <Yen amount={mine.amount} />}
-      </div>
-      {!preview && direct.length === 1 && canMark(direct[0]) &&
-        <button type="button" className="outline-action w-full mt-2" disabled={!!pending}
-          onClick={() => void togglePaid(direct[0].id, true)}>支払い済みにする</button>}
-    </div>}
+  const transfers = payments.length === 0 ? <p className="py-3">参加者間の送金はありません。</p> : <ul className="transfer-list">
+    {payments.map(p => {
+      const self = p.fromMemberId === currentMemberId || p.toMemberId === currentMemberId
+      const allowed = !showDraft && canMark(p) && (!stale || p.isPaid)
+      return <li key={p.id}>
+        <label className={`transfer-line${allowed ? " editable" : ""}${self ? " involved" : ""}`}>
+          <span className="transfer-parties">
+            <bdi>{p.fromName}</bdi><ArrowRight size={15} aria-hidden /><span className="sr-only">から</span>
+            <bdi>{p.toName}</bdi><span className="sr-only">へ</span>
+          </span>
+          <strong>{formatYen(p.amount)}</strong>
+          {!showDraft && <span className="transfer-check">
+            <Checkbox aria-label={`${p.fromName}から${p.toName}への支払い済み`}
+              disabled={!allowed || !!pending} checked={p.isPaid}
+              onCheckedChange={checked => void togglePaid(p.id, !!checked)} />
+            <span>{p.isPaid ? "済み" : "未払い"}</span>
+          </span>}
+        </label>
+      </li>
+    })}
+  </ul>
+
+  if (!showDraft && !settlement.payerId) return <p className="note">まだ会計が確定していません。</p>
+  const detail = showDraft ? "送金先を確認" : "各自の負担を見る"
+  const detailDialog = <Dialog>
+    <DialogTrigger asChild><button type="button" className="action-link" disabled={waiting}>{detail}</button></DialogTrigger>
+    <DialogContent className="sm:max-w-lg">
+      <DialogHeader className="text-left">
+        <DialogTitle>{showDraft ? "確定後の送金先" : "各自の負担"}</DialogTitle>
+        <DialogDescription>{tableName} ・ {formatYen(totalAmount)}</DialogDescription>
+      </DialogHeader>
+      {showDraft ? transfers : burdens}
+      {!showDraft && adjustmentSummary && <p className="note">{adjustmentSummary}</p>}
+    </DialogContent>
+  </Dialog>
+
+  if (showDraft) return <section aria-label="確定前の金額" className="payment-tracker">
+    <div className="tracker-heading">
+      <h2 className="title-2">各自の負担</h2>{detailDialog}
+    </div>
+    {adjusting && <p className="line-note mb-3">注文分は少なめが半分、多めが1.5倍です。お通しとチャージは均等に割ります。</p>}
+    {burdens}
     {!!preview?.paidConflicts.length && <div className="payment-warning" role="alert">
       <strong>支払い済みの記録と金額が合いません。</strong>
       <p className="note">割り方を見直してください。チェックが間違っていたときだけ、未払いに戻せます。</p>
@@ -148,40 +203,22 @@ export function PaymentTracker({
         </div>
       })}
     </div>}
-    <div className="receipt-row tracker-heading">
+  </section>
+
+  return <section aria-label="確定した支払い" className="payment-tracker">
+    {stale ? <p className="form-error" role="status">
+      {canSettle ? "前回の会計です。注文や参加者、料金を確認してください。" : "幹事が更新するまで前回の会計を表示します。"}
+    </p> : <div className="my-transfer" aria-live="polite" aria-atomic="true">
+      <div><span className="note"><bdi>{name(currentMemberId)}</bdi>（自分）</span>
+        <strong className="block">{mine.label}</strong></div>
+      {mine.amount > 0 && <Yen amount={mine.amount} />}
+    </div>}
+    <div className="tracker-heading">
       <h2 className="title-2">{stale ? "前回の支払い" : "みんなの支払い"}</h2>
-      {payments.length > 0 && <span className="note">{preview ? "プレビュー" : `${paid} / ${payments.length}件 支払い済み`}</span>}
+      {payments.length > 0 && <span className="note">{paid} / {payments.length}件 支払い済み</span>}
     </div>
-    {payments.length === 0 && <p className="py-3">参加者間の送金はありません。</p>}
-    <ul>
-      {payments.map(p => {
-        const self = p.fromMemberId === currentMemberId || p.toMemberId === currentMemberId
-        const allowed = !preview && canMark(p) && (!stale || (needsRecalculation && p.isPaid))
-        return <li className="fine-rule" key={p.id}>
-          <label className={`transfer-line${allowed ? " editable" : ""}${self ? " involved" : ""}`}>
-            {!preview && <Checkbox aria-label={`${p.fromName}から${p.toName}への支払い済み`}
-              disabled={!allowed || !!pending} checked={p.isPaid}
-              onCheckedChange={checked => void togglePaid(p.id, !!checked)} />}
-            <span>{p.fromName} <span aria-hidden>→</span><span className="sr-only">から</span> {p.toName}<span className="sr-only">へ</span>
-              {p.isPaid && <span className="paid-note">支払い済み</span>}
-            </span>
-            <strong>{formatYen(p.amount)}</strong>
-          </label>
-        </li>
-      })}
-    </ul>
-    <h2 className="title-2 tracker-heading">各自の負担</h2>
-    <table className={totalAmount >= 10_000_000 ? "burdens large-amounts" : "burdens"}>
-      <thead><tr><th scope="col">名前</th><th scope="col">負担額</th><th scope="col">立替額</th></tr></thead>
-      <tbody>{shareMembers.map(m => <tr key={m.id}>
-        <th scope="row">{m.name}{m.id === currentMemberId && <small>（あなた）</small>}</th>
-        <td>{formatYen(memberAmounts[m.id])}</td>
-        <td>{formatYen(paidByMember.get(m.id) ?? 0)}</td>
-      </tr>)}</tbody>
-      <tfoot><tr><th scope="row">合計</th><td>{formatYen(totalAmount)}</td><td>{formatYen(totalAmount)}</td></tr></tfoot>
-    </table>
-    {!preview && adjustmentSummary && <p className="note mb-2">{adjustmentSummary}</p>}
-    {bill && (bill.coverCount > 0 || bill.taxMode === "excluded") && <BillBreakdown bill={bill} />}
+    {transfers}
+    <div className="text-right">{detailDialog}</div>
     {canShare && <SettlementShareButton tableName={tableName} eventDate={eventDate}
       perPerson={memberAmounts[currentMemberId] || 0} entries={shareEntries} totalAmount={totalAmount} bill={bill}
       payerName={payerName} adjustmentSummary={adjustmentSummary} memberSummaries={shareMemberSummaries}

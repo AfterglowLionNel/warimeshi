@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowUpDown, ChevronRight, Ellipsis, ListFilter, Plus, Undo2
 import { toast } from "sonner"
 import { BrandMark } from "@/components/layout/brand-mark"
 import { ConfirmAction, CopyAction, NumberField, Yen } from "@/components/layout/controls"
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { useSoloSession } from "@/lib/hooks/use-solo-session"
 import { formatYen } from "@/lib/utils/format"
 import { yenGroups } from "@/lib/utils/share-amounts"
@@ -24,7 +24,6 @@ export function SoloDetail({ sessionId }: { sessionId: string }) {
   const [edit, setEdit] = useState<SoloOrder | "new" | null>(null)
   const [deleted, setDeleted] = useState<SoloOrder | null>(null)
   const [settings, setSettings] = useState(false)
-  const [filters, setFilters] = useState(false)
   const [name, setName] = useState("")
   const [prior, setPrior] = useState<{ name: string; orders: SoloOrder[] } | null>(null)
   const [search, setSearch] = useState("")
@@ -235,23 +234,33 @@ export function SoloDetail({ sessionId }: { sessionId: string }) {
           </div>}
           <div className="receipt-row items-center mb-1">
             <h2 className="title-2">注文一覧</h2>
-            {(!!session.orders.length || filters) && <button className="plain-action" type="button" aria-expanded={filters}
-              onClick={() => setFilters(!filters)}><ListFilter size={16} aria-hidden />絞り込み・並べ替え</button>}
+            {!!session.orders.length && <Dialog>
+              <DialogTrigger asChild>
+                <button className="plain-action" type="button"><ListFilter size={16} aria-hidden />絞り込み・並べ替え</button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-sm">
+                <DialogTitle className="pr-7">絞り込み・並べ替え</DialogTitle>
+                <DialogDescription>条件に合う注文は{matches.length}件です。</DialogDescription>
+                <div>
+                  <input type="search" className="straight-input" placeholder="品名で検索" aria-label="品名で検索" value={search}
+                    onChange={e => { setSearch(e.target.value); setPage(1) }} />
+                  <div className="mt-2 flex gap-3">
+                    <select aria-label="並べ替えの基準" className="straight-input" value={by}
+                      onChange={e => { setBy(e.target.value as SortField); setPage(1) }}>
+                      <option value="createdAt">登録順</option><option value="itemName">品名</option>
+                      <option value="unitPrice">単価</option><option value="quantity">数量</option>
+                    </select>
+                    <button type="button" className="outline-action shrink-0" onClick={() => { setAscending(!ascending); setPage(1) }}>
+                      <ArrowUpDown size={16} aria-hidden />{ascending ? "昇順" : "降順"}
+                    </button>
+                  </div>
+                </div>
+                <DialogClose asChild>
+                  <button type="button" className="main-action">一覧に戻る</button>
+                </DialogClose>
+              </DialogContent>
+            </Dialog>}
           </div>
-          {filters && <div className="mb-3">
-            <input type="search" className="straight-input" placeholder="品名で検索" aria-label="品名で検索" value={search}
-              onChange={e => { setSearch(e.target.value); setPage(1) }} />
-            <div className="mt-2 flex gap-3">
-              <select aria-label="並べ替えの基準" className="straight-input" value={by}
-                onChange={e => { setBy(e.target.value as SortField); setPage(1) }}>
-                <option value="createdAt">登録順</option><option value="itemName">品名</option>
-                <option value="unitPrice">単価</option><option value="quantity">数量</option>
-              </select>
-              <button type="button" className="outline-action shrink-0" onClick={() => { setAscending(!ascending); setPage(1) }}>
-                <ArrowUpDown size={16} aria-hidden />{ascending ? "昇順" : "降順"}
-              </button>
-            </div>
-          </div>}
           {!!normalized && <button type="button" className="action-link" onClick={() => { setSearch(""); setPage(1) }}>「{search}」を解除（{matches.length}件）</button>}
           {!visible.length && <p className="note my-5">{normalized ? "一致する注文がありません。" : "「注文を追加」から、単価と数量を入力してください。"}</p>}
           {!!visible.length && <div className="solo-columns" aria-hidden="true">

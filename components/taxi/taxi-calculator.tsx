@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, Plus, RotateCcw, Undo2 } from "lucide-react"
+import { ArrowLeft, RotateCcw, Undo2 } from "lucide-react"
+import { DetailDialog } from "@/components/layout/detail-dialog"
 import { SiteHeader } from "@/components/layout/site-header"
 import { TaxiArt } from "@/components/layout/illustrations"
 import { NumberField, Stepper } from "@/components/layout/controls"
@@ -61,8 +62,8 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
           <fieldset disabled={record.reading} aria-busy={record.reading} className="min-w-0">
             <legend className="sr-only">乗車情報</legend>
             <div className="text-tabs" role="group" aria-label="降りる場所">
-              <button type="button" aria-pressed={!multiple} onClick={() => update({ multiple: false })}>同じ場所で降りる</button>
               <button type="button" aria-pressed={multiple} onClick={() => update({ multiple: true })}>途中で降りる</button>
+              <button type="button" aria-pressed={!multiple} onClick={() => update({ multiple: false })}>同じ場所で降りる</button>
             </div>
             <div className="flex items-center justify-between gap-2 mt-2">
               {estimate && multiple ? <h2 className="font-semibold">距離から概算</h2> :
@@ -80,28 +81,16 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
               <Stepper label="乗車人数" value={draft.people} onChange={people => update({ people })} />
             </div>}
             {multiple && <>
-              <div className="fare-line split-choice">
-                <label htmlFor="taxi-split" className="font-semibold">割り方</label>
-                <select id="taxi-split" className="straight-input" value={draft.split}
-                  onChange={e => update({ split: e.target.value === "segment" ? "segment" : "distance" })}>
-                  <option value="distance">乗った距離で割る</option>
-                  <option value="segment">区間ごとに割る</option>
-                </select>
-              </div>
               <div className="taxi-origin">
                 <label htmlFor="taxi-start">出発</label>
                 <input id="taxi-start" value={draft.start} placeholder="出発地（任意）" maxLength={100} onChange={e => update({ start: e.target.value })} />
               </div>
               <StopFields stops={draft.stops} onChange={stops => update({ stops })} />
-              {!estimate && <details className="fine-rule taxi-extras" key={estimate ? "distance" : "meter"}>
-                <summary className="field-disclosure">
-                  <Plus size={17} aria-hidden />高速料金などを追加
-                  {!estimate && draft.extra && <span>{amountError(draft.extra) ? "金額を確認" : `+${Number(draft.extra).toLocaleString("ja-JP")}円`}</span>}
-                </summary>
-                  <label className="block mb-1 font-semibold" htmlFor="taxi-extra">全員で均等に割る追加料金</label>
-                  <NumberField id="taxi-extra" maxLength={32} value={draft.extra} onChange={extra => update({ extra })} error={amountError(draft.extra)} />
-                  <p className="line-note mb-4">メーターに含まれない高速料金などを加えます。</p>
-              </details>}
+              {!estimate && <div className="fine-rule taxi-extras">
+                <label htmlFor="taxi-extra">高速料金など<span className="line-note">全員で均等に割る分</span></label>
+                <NumberField id="taxi-extra" maxLength={32} placeholder="0" value={draft.extra}
+                  onChange={extra => update({ extra })} error={amountError(draft.extra)} />
+              </div>}
             </>}
             {estimate && <FareOptions draft={draft} update={update} />}
           </fieldset>
@@ -113,15 +102,13 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
         <TaxiResults draft={draft} calculation={calculation} record={record} table={table} onPayee={payee => update({ payee })}
           hint={calculation ? "" : resultHint(draft)} />
       </div>
-      <details className="calc-help">
-        <summary>途中で降りるときの割り方</summary>
-        <p>降りる順に、前の場所からの距離と、そこで降りる人数を入れます。たとえば2人で3,200円、1人目は2kmで降りて、もう1人はそこから3km乗ったとします。</p>
-        <h2 className="font-semibold">乗った距離で割る</h2>
-        <p>2人が乗った距離は2kmと5km。2対5で分けるので、914円と2,286円です。</p>
-        <h2 className="font-semibold">区間ごとに割る</h2>
-        <p>最初の2km分の1,280円を2人で割り、残りの1,920円は最後まで乗った人が払います。負担額は640円と2,560円です。</p>
-        {!table && <p className="note">この画面の計算は保存されません。<Link className="underline" href="/group">グループのテーブル</Link>からタクシーを開くと、参加者と計算を共有できます。</p>}
-      </details>
+      <div className="calc-help">
+        <DetailDialog label="途中で降りるときの割り方">
+          <p>メーター料金を区間の距離に応じて分け、その区間に乗っていた人だけで割ります。</p>
+          <p>たとえば2人で10km乗り、合計3,000円。1人が5kmで降りたら、前半の1,500円は2人で750円ずつです。後半の1,500円は最後まで乗った人が負担し、支払いは750円と2,250円になります。</p>
+          {!table && <p className="note">この画面の計算は保存されません。<Link className="underline" href="/group">グループのテーブル</Link>からタクシーを開くと、参加者と計算を共有できます。</p>}
+        </DetailDialog>
+      </div>
     </main>
   </>
 }

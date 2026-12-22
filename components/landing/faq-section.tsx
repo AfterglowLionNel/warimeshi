@@ -39,10 +39,10 @@ export function FaqSection({
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <h2 id={jsonLdId ?? "faq-heading"} className="title-2 mb-1 mt-5">{heading}</h2>
       {description && <p className="note">{description}</p>}
-      {items.map(item => <details key={item.question} className="border-b border-border">
-        <summary>{item.question}</summary>
+      {items.map(item => <div key={item.question} className="border-b border-border py-4">
+        <h3 className="font-semibold mb-2">{item.question}</h3>
         <div className="pb-1 text-[15px]">{item.answerNode ?? <p>{item.answer}</p>}</div>
-      </details>)}
+      </div>)}
     </section>
   )
 }

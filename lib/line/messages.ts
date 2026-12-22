@@ -1,3 +1,4 @@
+import { feeLines } from "@/lib/utils/billing"
 import "server-only"
 import type { BillRecord } from "@/lib/services/record"
 import type { LineMessage } from "./client"
@@ -76,7 +77,7 @@ export function ordersCard(tableId: string, record: BillRecord, links: BillLinks
   }
   if (members.length > shown.length) rows.push(sub(`ほか ${members.length - shown.length}人。全員分は「詳しく見る」から`, { margin: "md" }))
   const b = record.bill
-  const breakdown = [`注文 ${yen(b.orderSubtotal)}`, b.coverSubtotal ? `お通し ${yen(b.coverSubtotal)}` : "", b.taxMode === "excluded" && b.taxAmount ? `税 ${yen(b.taxAmount)}` : ""].filter(Boolean).join(" / ")
+  const breakdown = [`注文 ${yen(b.orderSubtotal)}`, ...feeLines(b).map(fee => `${fee.name} ${yen(fee.subtotal)}`), b.taxMode === "excluded" && b.taxAmount ? `税 ${yen(b.taxAmount)}` : ""].filter(Boolean).join(" / ")
   const body = [...rows, sep(), row(text("合計", { weight: "bold" }), text(yen(b.totalAmount), { weight: "bold", size: "md" }), { margin: "md" }), sub(breakdown)]
   const footer = opts.group
     ? [

@@ -204,6 +204,15 @@ try {
   })
   check("AUTH: signed-in top-level navigation renews the session", signedPage.statusCode === 200 &&
     sessionCookies(signedPage.headers["set-cookie"] || []).some(v => !v.startsWith(salt + "=;")))
+  for (const path of ["/guide/ai", "/taxi", "/calc"]) {
+    const page = await fetch(origin + path, { signal: AbortSignal.timeout(45000) })
+    const html = await page.text()
+    check(`GUIDE: ${path} has no accordion disclosures`, page.ok && !/<(?:details|summary)\b/i.test(html))
+    if (path === "/guide/ai") {
+      check("GUIDE: examples show a conversation and inert composer without a sample copy action",
+        html.includes("example-window") && html.includes("example-compose") && html.includes("ボタンで追加する") && !html.includes("この文をコピー"))
+    }
+  }
   const preload = await fetch(origin + "/guide/ai", {
     headers: { ...authHeaders, RSC: "1", "Next-Router-Prefetch": "1", "Sec-Fetch-Dest": "empty" },
   })
@@ -277,7 +286,32 @@ try {
   const lockedOrder = await add(passwordId, second, lockedRoster.find(m => m.userId === second.id).id, 123)
   check("participation lock preserves existing member ordering", lockedOrder.status === 200)
   check("participant cannot unlock or regenerate invitation", (await api(`/api/tables/${passwordId}`, third.headers, "PATCH", { isLocked: false, regenerateInviteToken: true })).status === 403)
-  must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { isLocked: false }))
+  const lockedTable = must(await api(`/api/tables/${passwordId}/view`, owner.headers)).table
+  const rotate = { regenerateInvitePassword: true, expectedUpdatedAt: lockedTable.updated_at }
+  const changePassword = (identity, data) => api(`/api/tables/${passwordId}`, identity, "PATCH", data)
+  check("only the current owner may issue a password, with the current version",
+    (await changePassword(second.headers, rotate)).status === 403 &&
+    (await changePassword(owner.headers, { regenerateInvitePassword: true })).status === 400)
+  const attempts = await Promise.all([changePassword(owner.headers, rotate), changePassword(owner.headers, rotate)])
+  const afterRotation = must(await api(`/api/tables/${passwordId}/view`, owner.headers)).table
+  check("concurrent reissue commits once and leaves link, lock and billing intact",
+    attempts.map(r => r.status).sort().join() === "200,409" && afterRotation.is_locked &&
+    lockedTable.invite_token === afterRotation.invite_token && lockedTable.billing_version === afterRotation.billing_version &&
+    lockedTable.auto_lock_at === afterRotation.auto_lock_at && lockedTable.updated_at !== afterRotation.updated_at)
+  const rotatedOwnerPage = await readHtml(detailPath, guestCookie(owner))
+  const nextPassword = rotatedOwnerPage.replaceAll('\\"', '"').match(/"password":"([A-Z0-9]{4})"/)?.[1]
+  const [storage] = await sql`select invite_password from tables where id = ${passwordId}`
+  check("fresh value in owner render only, encrypted in storage",
+    nextPassword && password !== nextPassword && storage.invite_password.startsWith("enc:") &&
+    storage.invite_password !== passwordTable.invite_password && !exposesPassword(rotatedOwnerPage, password) &&
+    !exposesPassword(await readHtml(detailPath, guestCookie(second)), nextPassword) &&
+    !JSON.stringify([attempts, afterRotation]).includes('"'+nextPassword+'"'))
+  const tryJoin = code => api("/api/table-members", people[6].headers, "POST", { ...passwordJoin("再発行確認"), invitePassword: code })
+  check("reissue while locked does not open admission", (await tryJoin(nextPassword)).status === 403)
+  const reopened = must(await changePassword(owner.headers, { isLocked: false, expectedUpdatedAt: afterRotation.updated_at }))
+  check("reopening allows the new code only and preserves previous participants",
+    Date.parse(reopened.autoLockAt) > Date.now() + 11.9 * 3600000 && (await tryJoin(password)).status === 403 &&
+    (await tryJoin(nextPassword)).status === 200 && (await members(passwordId, owner)).some(m => m.id === joinedMember.id))
   const renewed = must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { regenerateInviteToken: true }))
   check("invitation regeneration invalidates old preview", renewed.inviteToken !== passwordCreated.inviteToken && (await readHtml(`/group/join/${passwordCreated.inviteToken}`)).includes("invalid_invite"))
   const accountPasswordCreated = must(await api("/api/tables", authHeaders, "POST", { tableName: `開発検証 ${run} 会員パスワード`, eventDate: "2026-09-09", displayName: "会員幹事", usePassword: true }))

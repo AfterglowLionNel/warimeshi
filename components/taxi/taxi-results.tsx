@@ -1,3 +1,4 @@
+import { DetailDialog } from "@/components/layout/detail-dialog"
 import { TaxiAmountsBar } from "./taxi-amounts-bar"
 import { formatYen } from "@/lib/utils/format"
 import { ConfirmAction, CopyAction, Yen } from "@/components/layout/controls"
@@ -67,16 +68,15 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
           </p>
         </> : <p className="note">{hint}</p>}
       </div>
-      {result?.mode === "segments" && <details className="mt-2">
-        <summary className="field-disclosure">計算の内訳</summary>
+      {result?.mode === "segments" && <DetailDialog label="計算の内訳">
         {result.equalSurcharge > 0 && <p className="note mb-2">
           {draft.estimate ? "迎車料金" : "追加料金"}の{result.equalSurcharge.toLocaleString("ja-JP")}円は{people}人で均等に分けました。
         </p>}
         <p className="note">{result.splitMethod === "distance"
-          ? "各自が乗った距離の割合で運賃を分けました。"
+          ? "この記録は、保存時の乗車距離の割合で分けています。"
           : "区間ごとの運賃を、その区間に乗っていた人数で分けました。"}</p>
         {draft.start && <p className="note">出発地 {draft.start}</p>}
-        <ul className="mt-2 space-y-1 text-sm">
+        <ul className="segment-totals">
           {result.segments.map((segment, i) => <li key={segment.id} className="receipt-row">
             <span>{segment.name.trim() || `${i + 1}か所目`}</span>
             <span>{result.splitMethod === "distance"
@@ -84,7 +84,7 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
               : `${segment.distanceKm}km 約${segment.segmentFare.toLocaleString("ja-JP")}円 ÷ ${segment.riderCount}人`}</span>
           </li>)}
         </ul>
-      </details>}
+      </DetailDialog>}
     </div>
     {result && people && people > 1 && <div className="taxi-payee">
       <div className="flex flex-wrap gap-2 items-center justify-between">

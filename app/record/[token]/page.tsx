@@ -1,3 +1,4 @@
+import { feeLines } from "@/lib/utils/billing"
 import type { Metadata } from "next"
 import { SiteHeader } from "@/components/layout/site-header"
 import { TicketArt } from "@/components/layout/illustrations"
@@ -57,9 +58,9 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
               <h2 className="font-semibold">{confirmed ? "合計" : "現在の合計"}</h2>
               <strong className="yen">{bill.totalAmount.toLocaleString("ja-JP")}<small>円</small></strong>
             </div>
-            {(bill.coverSubtotal > 0 || bill.taxMode === "excluded") && <div className="receipt-line space-y-1">
+            {(feeLines(bill).length > 0 || bill.taxMode === "excluded") && <div className="receipt-line space-y-1">
               <p className="receipt-row"><span>注文</span><span>{yen(bill.orderSubtotal)}</span></p>
-              {bill.coverSubtotal > 0 && <p className="receipt-row"><span>お通し {bill.coverCount}人分</span><span>{yen(bill.coverSubtotal)}</span></p>}
+              {feeLines(bill).map(fee => <p key={fee.name} className="receipt-row"><span>{fee.name} {fee.count}人分</span><span>{yen(fee.subtotal)}</span></p>)}
               {bill.taxMode === "excluded" && <p className="receipt-row"><span>消費税 {bill.taxRate}％</span><span>{yen(bill.taxAmount)}</span></p>}
             </div>}
           </section>
@@ -104,8 +105,8 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
         </div>
         <section className="min-w-0" aria-labelledby="record-orders">
           <h2 id="record-orders" className="title-2">注文の内訳</h2>
-          {(bill.taxMode === "excluded" || bill.coverSubtotal > 0) && <p className="line-note">
-            {bill.taxMode === "excluded" && "表示は税抜です。"}{bill.coverSubtotal > 0 && "お通しは合計に含まれます。"}
+          {(bill.taxMode === "excluded" || feeLines(bill).length > 0) && <p className="line-note">
+            {bill.taxMode === "excluded" && "表示は税抜です。"}{feeLines(bill).length > 0 && "追加料金は合計に含まれます。"}
           </p>}
           {record.members.map((member, index) => <div key={index} className="mt-5">
             <h3 className="receipt-row font-bold mb-2"><span>{member.name}</span><span>{yen(member.orderSubtotal)}</span></h3>

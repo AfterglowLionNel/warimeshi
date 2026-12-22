@@ -118,7 +118,7 @@
     "tw-animate-css": "1.3.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.54.0",
-    "vite": "^8.3.3",
+    "vite": "8.3.7",
     "vitest": "^4.1.12"
   },
   "pnpm": {
@@ -134,13 +134,15 @@
       "esbuild": "^0.28.1",
       "@babel/core": "^7.29.6",
       "js-yaml": "^4.3.2",
-      "vite": "^8.3.3",
+      "vite": "8.3.7",
       "@auth/core": "^0.41.3",
       "nanoid@3": "^3.3.18",
       "browserslist": "^4.28.7",
       "@humanfs/node": "^0.16.8",
       "fflate": "^0.8.3",
       "sharp": "^0.35.5",
+      "semver@6": "6.3.2",
+      "semver@7": "7.8.6",
       "source-map-js": "^1.2.2"
     }
   }

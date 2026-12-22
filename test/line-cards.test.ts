@@ -18,7 +18,7 @@ function record(memberCount: number): BillRecord {
     orders: [{ itemName: "生ビール", quantity: 3, amount: 1650, sharedWith: null }, { itemName: "唐揚げ", quantity: 1, amount: 150, sharedWith: 4 }, { itemName: "枝豆", quantity: 1, amount: 400, sharedWith: null }],
   }))
   const subtotal = members.reduce((s, m) => s + m.orderSubtotal, 0)
-  return { name: "金曜の飲み会", eventDate: "2026-12-11", bill: calculateBill(subtotal, { ...DEFAULT_BILLING, coverCount: memberCount, coverUnitPrice: 300 }), settlement: "none", payerName: null, payers: [], payeeNote: null, adjustments: [], members, transfers: [], items: [] }
+  return { name: "金曜の飲み会", eventDate: "2026-12-11", bill: calculateBill(subtotal, { ...DEFAULT_BILLING, coverUnitPrice: 300 }, memberCount), settlement: "none", payerName: null, payers: [], payeeNote: null, adjustments: [], members, transfers: [], items: [] }
 }
 
 function samples() {

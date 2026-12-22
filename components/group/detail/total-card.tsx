@@ -1,5 +1,5 @@
 import { ArrowDown } from "lucide-react"
-import { type Bill } from "@/lib/utils/billing"
+import { feeLines, type Bill } from "@/lib/utils/billing"
 import { formatYen } from "@/lib/utils/format"
 import { Yen } from "@/components/layout/controls"
 
@@ -23,9 +23,9 @@ export function TotalCard({ bill, count, people = 0, compact = false, onJump }: 
       <span>1人あたり（均等割り）</span>
       <strong>{formatYen(equal)}{bill.totalAmount % people > 0 && "〜" + formatYen(equal + 1)}</strong>
     </div>}
-    {(bill.taxMode === "excluded" || bill.coverSubtotal > 0) && <div className="receipt-line note flex flex-wrap gap-x-3">
+    {(bill.taxMode === "excluded" || feeLines(bill).length > 0) && <div className="receipt-line note flex flex-wrap gap-x-3">
       <span>注文 {bill.orderSubtotal.toLocaleString("ja-JP")}円</span>
-      {bill.coverSubtotal > 0 && <span>お通し {bill.coverCount}人分 {bill.coverSubtotal.toLocaleString("ja-JP")}円</span>}
+      {feeLines(bill).map(fee => <span key={fee.name}>{fee.name} {fee.count}人分 {formatYen(fee.subtotal)}</span>)}
       {bill.taxMode === "excluded" && <span>消費税 {bill.taxRate}% {bill.taxAmount.toLocaleString("ja-JP")}円</span>}
     </div>}
   </section>

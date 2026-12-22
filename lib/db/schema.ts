@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
-import type { BillingSettings } from "@/lib/utils/billing";
+import type { StoredBillingSettings } from "@/lib/utils/billing";
 
 // =====================================================
 // Auth.js Adapter Tables
@@ -95,7 +95,7 @@ export const tables = pgTable("tables", {
   isLocked: boolean("is_locked").default(false).notNull(),
   autoLockAt: timestamp("auto_lock_at", { mode: "date", withTimezone: true }),
   settlementSettings: jsonb("settlement_settings"),
-  billingSettings: jsonb("billing_settings").$type<BillingSettings>(),
+  billingSettings: jsonb("billing_settings").$type<StoredBillingSettings>(),
   billingVersion: integer("billing_version").default(0).notNull(),
   creationRequestId: uuid("creation_request_id"),
   creationPayloadHash: text("creation_payload_hash"),

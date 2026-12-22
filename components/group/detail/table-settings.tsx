@@ -3,16 +3,18 @@
 import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { ConfirmAction } from "@/components/layout/controls"
+import { LockKeyhole, LockKeyholeOpen } from "lucide-react"
+import { ConfirmAction, CopyAction } from "@/components/layout/controls"
 import { menuHeaders } from "@/lib/menu/client"
-import type { Table, TableMember } from "@/lib/types/group"
+import { useInviteStatus, type InvitationTable } from "./use-invite-status"
+import type { TableMember } from "@/lib/types/group"
 import { canManageMember } from "@/lib/auth/table-policy"
 import { BillBreakdown } from "../bill-breakdown"
 import { BillingEditor } from "../billing-editor"
 import type { Bill, BillingSettings } from "@/lib/utils/billing"
 
 type Props = {
-  table: Table
+  table: InvitationTable
   bill: Bill
   billing: BillingSettings
   currentUserId: string
@@ -24,7 +26,9 @@ export function TableSettings({ table, members, currentUserId, refresh, bill, bi
   const router = useRouter()
   const owner = table.owner_user_id === currentUserId
   const canEdit = owner && !table.is_archived
-  const locked = !!(table.is_locked || table.auto_lock_at && new Date(table.auto_lock_at) <= new Date())
+  const { locked, automatic, expired, until, reopenUntil } = useInviteStatus(table)
+  const [issuedFrom, setIssuedFrom] = useState("")
+  const hasPassword = table.has_invite_password
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [edit, setEdit] = useState<{ name: string; date: string; version: string } | null>(null)
@@ -42,6 +46,7 @@ export function TableSettings({ table, members, currentUserId, refresh, bill, bi
       })
       if (!result.ok) {
         const data = await result.json().catch(() => null)
+        if (result.status === 409) refresh()
         setError(data?.error || "変更できませんでした。最新の状態を確認してください。")
         return false
       }
@@ -55,6 +60,12 @@ export function TableSettings({ table, members, currentUserId, refresh, bill, bi
   }
 
   const url = `/api/tables/${table.id}`
+  async function issuePassword() {
+    const version = table.updated_at
+    if (await send("PATCH", url, hasPassword ? "招待パスワードを再発行しました" : "招待パスワードを設定しました", {
+      regenerateInvitePassword: true, expectedUpdatedAt: version,
+    })) setIssuedFrom(version)
+  }
   async function saveName(e: FormEvent) {
     e.preventDefault()
     if (!edit || !edit.name.trim() || edit.version !== table.updated_at) return
@@ -88,19 +99,56 @@ export function TableSettings({ table, members, currentUserId, refresh, bill, bi
           <button type="submit" className="main-action" disabled={busy || !edit.name.trim() || edit.version !== table.updated_at}>保存</button>
         </div>
       </form>}
-      <div className="flex items-center justify-between gap-4 fine-rule pt-3">
-        <span className="font-semibold">{locked ? "参加締め切り中" : "参加受付中"}</span>
-        <button className="outline-action" type="button" disabled={busy}
-          onClick={() => void send("PATCH", url, locked ? "参加を再開しました" : "新規参加を締め切りました", { isLocked: !locked })}>
-          {locked ? "再開" : "締め切る"}
-        </button>
+      <div className="fine-rule pt-4 space-y-2">
+        <h3 className="font-bold">参加と招待</h3>
+        <div className="admission-row">
+          <div role="status">
+            <strong className="admission-state" data-open={!locked && !expired}>
+              {locked || expired ? <LockKeyhole size={17} aria-hidden /> : <LockKeyholeOpen size={17} aria-hidden />}
+              {expired ? "招待リンクの期限切れ" : locked ? "新規参加を停止中" : "新規参加を受付中"}
+            </strong>
+            <p className="note">
+              {expired ? "新しいリンクで12時間受付" : locked ?
+                (automatic ? "自動で締め切りました" : "参加済みの人は注文可") :
+                until ? until + " まで" : "締め切り時刻の設定なし"}
+            </p>
+          </div>
+          {expired ? <ConfirmAction key={table.updated_at} title="招待リンクを更新して受付を再開しますか？"
+            detail="新しいリンクで12時間、参加できます。参加済みの人とパスワードは変わりません。"
+            action="更新して再開" onConfirm={() => void send("PATCH", url, "新しいリンクで受付を再開しました", {
+              regenerateInviteToken: true, isLocked: false, expectedUpdatedAt: table.updated_at,
+            })}>
+            <button type="button" className="outline-action" disabled={busy}>更新して再開</button>
+          </ConfirmAction> : <button className="outline-action" type="button" disabled={busy}
+            onClick={() => void send("PATCH", url, locked ? "参加受付を再開しました" : "新規参加を締め切りました", {
+              isLocked: !locked, expectedUpdatedAt: table.updated_at,
+            })}>
+            {locked ? (reopenUntil ? reopenUntil + "まで再開" : "12時間再開") : "受付を締め切る"}
+          </button>}
+        </div>
+        <div className="admission-row">
+          <span>招待パスワード <span className="note">{hasPassword ? "設定済み" : "未設定"}</span></span>
+          <ConfirmAction key={table.updated_at} title={hasPassword ? "招待パスワードを再発行しますか？" : "招待パスワードを設定しますか？"}
+            detail={(hasPassword ? "今のパスワードはすぐに使えなくなります。" : "これからリンクやQRコードで参加する人に、パスワードを伝えてください。") +
+              "招待リンクはそのままで、参加済みの人は再入力不要です。"}
+            action={hasPassword ? "再発行する" : "設定する"} onConfirm={() => void issuePassword()}>
+            <button type="button" className="action-link" disabled={busy}
+              aria-label={hasPassword ? "招待パスワードを再発行" : "招待パスワードを設定"}>{hasPassword ? "再発行" : "設定する"}</button>
+          </ConfirmAction>
+        </div>
+        {issuedFrom && <div className="admission-row" role="status">
+          {issuedFrom !== table.updated_at && table.invite_password ? <>
+            <span>新しいパスワード <code className="ml-1 text-lg font-bold tracking-wider select-all">{table.invite_password}</code></span>
+            <CopyAction text={table.invite_password} label="コピー" className="action-link" />
+          </> : <p className="note">新しいパスワードを確認中です。表示されない場合は「招待」を開き直してください。</p>}
+        </div>}
       </div>
     </section>}
-    <section aria-label="税とお通し" className="space-y-3 fine-rule pt-4">
-      <h3 className="font-bold">税とお通し</h3>
+    <section aria-label="税・お通し・チャージ" className="space-y-3 fine-rule pt-4">
+      <h3 className="font-bold">税・お通し・チャージ</h3>
       <BillBreakdown bill={bill} />
       {canEdit && <BillingEditor tableId={table.id} value={billing} version={table.billing_version ?? 0}
-        orderSubtotal={bill.orderSubtotal} onSaved={refresh} />}
+        memberCount={members.length} orderSubtotal={bill.orderSubtotal} onSaved={refresh} />}
     </section>
     <section className="fine-rule pt-4">
       <h3 className="font-bold">参加者（{members.length}人）</h3>

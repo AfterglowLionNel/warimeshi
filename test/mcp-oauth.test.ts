@@ -56,6 +56,8 @@ describe("oauth helpers", () => {
     expect(parseScopes(null)).toEqual(["bills.read", "bills.write", "settlement.write"])
     expect(parseScopes("bills.read")).toEqual(["bills.read"])
     expect(parseScopes("bills.read admin")).toBeNull()
+    expect(parseScopes("bills.read offline_access")).toEqual(["bills.read"])
+    expect(parseScopes("offline_access")).toBeNull()
   })
   it("limits users by the allow lists and never allows guests", () => {
     expect(userAllowed({ id: "u1", email: null, isGuestUser: true })).toBe(false)

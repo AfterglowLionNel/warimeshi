@@ -1,5 +1,5 @@
 import "server-only"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, gt, isNull } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { oauthAuthRequests, oauthCodes, oauthGrants, oauthTokens, users } from "@/lib/db/schema"
 import {
@@ -32,8 +32,9 @@ export async function createAuthRequest(params: AuthorizeParams): Promise<{ ok: 
   if (!scopes) return { ok: false, error: "invalid_scope", description: "対応していない権限が含まれています。", redirectable }
   if (!sameResource(params.resource)) return { ok: false, error: "invalid_target", description: "resource が warimeshi の MCP の URL と一致しません。", redirectable }
   if (params.state && params.state.length > 1024) return { ok: false, error: "invalid_request", description: "state が長すぎます。", redirectable }
+  const scope = params.scope?.split(/\s+/).includes("offline_access") ? [...scopes, "offline_access"] : scopes
   const [row] = await db.insert(oauthAuthRequests).values({
-    clientId: client.clientId, redirectUri, codeChallenge: params.code_challenge, scope: scopes.join(" "), resource: mcpResource(),
+    clientId: client.clientId, redirectUri, codeChallenge: params.code_challenge, scope: scope.join(" "), resource: mcpResource(),
     state: params.state ?? null, expiresAt: new Date(Date.now() + AUTH_REQUEST_TTL_SEC * 1000),
   }).returning({ id: oauthAuthRequests.id })
   return { ok: true, requestId: row.id }
@@ -150,6 +151,17 @@ export async function verifyAccessToken(token: string): Promise<Actor | null> {
     await db.update(oauthGrants).set({ lastUsedAt: new Date() }).where(eq(oauthGrants.id, row.grant.id))
   }
   return { userId: row.grant.userId, grantId: row.grant.id, clientId: row.grant.clientId, scopes: (parseScopes(row.grant.scope) ?? []) }
+}
+
+// Approval alone does not mean a connection completed. A usable refresh
+// token keeps a connected account active after its short access token expires.
+export async function hasActiveAiConnection(userId: string) {
+  const [row] = await db.select({ id: oauthGrants.id }).from(oauthGrants)
+    .innerJoin(oauthTokens, eq(oauthTokens.grantId, oauthGrants.id))
+    .where(and(eq(oauthGrants.userId, userId), eq(oauthGrants.resource, mcpResource()),
+      isNull(oauthGrants.revokedAt), isNull(oauthTokens.replacedAt), gt(oauthTokens.expiresAt, new Date())))
+    .limit(1)
+  return !!row
 }
 
 export async function listGrants(userId: string) {

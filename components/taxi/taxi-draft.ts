@@ -85,7 +85,7 @@ export function initialTaxi(): TaxiDraft {
   return {
     multiple: true, estimate: false, vehicle: "taxi", meter: "", distance: "", people: 2,
     settings: { taxi: fareDraft(DEFAULT_TAXI_SETTINGS), daiko: fareDraft(DEFAULT_DAIKO_SETTINGS) },
-    start: "", stops: [blankStop("1"), blankStop("2")], extra: "", split: "distance", night: false, adjustments: [],
+    start: "", stops: [blankStop("1"), blankStop("2")], extra: "", split: "segment", night: false, adjustments: [],
   }
 }
 
@@ -150,7 +150,7 @@ export function taxiPayload(draft: TaxiDraft) {
     segmentInputMode: multiple && estimate ? "distance" : "fare",
     segmentMeterFare: multiple && !estimate ? meter : "",
     segmentEqualSurcharge: multiple && !estimate ? draft.extra : "",
-    splitMethod: multiple ? draft.split : "distance",
+    splitMethod: multiple ? draft.split : "segment",
   }
   const settings = estimate ? parseFare(draft.settings[vehicle]) : DEFAULT_TAXI_SETTINGS
   const payload = { mode, settings, input, vehicleType: estimate ? vehicle : "taxi" } as const

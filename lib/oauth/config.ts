@@ -14,7 +14,7 @@ export const AUTH_REQUEST_TTL_SEC = 10 * 60
 
 export const SCOPE_LABELS: Record<Scope, string> = {
   "bills.read": "参加中の会計、参加者、メニュー、注文、精算、受け取り先、招待リンク、タクシー代を確認し、明細を書き出せます。",
-  "bills.write": "会計の作成・変更・削除、幹事の交代、参加の締め切り、アーカイブ、参加者の追加・変更・削除ができます。メニューや他の人の分を含む注文の登録・変更・削除、税・お通し・受け取り先の設定、記録の共有、タクシー代の保存も含みます。",
+  "bills.write": "会計の作成・変更・削除、幹事の交代、参加の締め切り、アーカイブ、参加者の追加・変更・削除ができます。メニューや他の人の分を含む注文の登録・変更・削除、税・お通し・チャージ・受け取り先の設定、記録の共有、タクシー代の保存も含みます。",
   "settlement.write": "幹事の会計で精算を確定できます。支払い済みの記録を付けたり取り消したりできます。",
 }
 
@@ -45,8 +45,9 @@ export function sameResource(value: string | null | undefined) {
 
 export function parseScopes(value: string | null | undefined): Scope[] | null {
   if (!value || !value.trim()) return [...SCOPES]
-  const list = value.trim().split(/\s+/)
-  if (list.some(s => !(SCOPES as readonly string[]).includes(s))) return null
+  // offline_access requests refresh capability, never a read or write permission.
+  const list = value.trim().split(/\s+/).filter(s => s !== "offline_access")
+  if (!list.length || list.some(s => !(SCOPES as readonly string[]).includes(s))) return null
   return [...new Set(list)] as Scope[]
 }
 

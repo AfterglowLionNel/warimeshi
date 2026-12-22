@@ -102,13 +102,13 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
       .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
     let bill: Bill
-    try { bill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), lockedTable.billingSettings) }
+    try { bill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), lockedTable.billingSettings, members.length) }
     catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }) }
     const totalAmount = bill.totalAmount
     if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_PAYMENT_AMOUNT || totalAmount < 0) {
       return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 })
     }
-    if (allOrders.length === 0 && bill.coverSubtotal === 0) {
+    if (allOrders.length === 0 && bill.coverSubtotal === 0 && bill.chargeSubtotal === 0) {
       return NextResponse.json({ error: "注文がありません" }, { status: 400 })
     }
 
@@ -281,7 +281,7 @@ async function readSettlement(db: TableReader, userId: string, tableId: string) 
     .from(orders)
     .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
-  const currentBill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), tableRow?.billingSettings)
+  const currentBill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), tableRow?.billingSettings, memberNames.length)
   const totalAmount = settings.totalAmount ?? currentBill.totalAmount
 
   // Determine payer（複数人で払った会計では、いちばん多く払った人）

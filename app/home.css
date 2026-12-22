@@ -42,7 +42,7 @@
   .home-links { margin-top: 0; }
   .home .ai-entrance {
     display: flex; align-items: center; justify-content: space-between; gap: 24px;
-    padding: clamp(18px, 3svh, 36px) clamp(24px, 2.3vw, 42px);
+    padding: clamp(18px, 3svh, 36px) 54px clamp(18px, 3svh, 36px) clamp(24px, 2.3vw, 42px);
   }
   .home .ai-example { grid-template-columns: clamp(100px, 9vw, 144px) 1fr; gap: 22px; }
   .home .ai-example strong { font-size: clamp(1.25rem, 1.6vw, 1.5rem); }

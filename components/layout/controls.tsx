@@ -26,8 +26,8 @@ export function ConfirmAction({ children, title, detail, action, onConfirm }: {
   </AlertDialog>
 }
 
-export function CopyAction({ text, label = "結果をコピー", className = "main-action w-full", disabled = false }: {
-  text: string; label?: string; className?: string; disabled?: boolean
+export function CopyAction({ text, label = "結果をコピー", successLabel = "コピーしました", className = "main-action w-full", disabled = false }: {
+  text: string; label?: string; successLabel?: string; className?: string; disabled?: boolean
 }) {
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null)
   const manual = useRef<HTMLTextAreaElement>(null)
@@ -44,7 +44,7 @@ export function CopyAction({ text, label = "結果をコピー", className = "ma
   return <div className="copy-action">
     <button type="button" className={className} disabled={disabled || !text} onClick={copy}>
       {active && result.ok ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}
-      <span aria-live="polite">{active && result.ok ? "コピーしました" : label}</span>
+      <span aria-live="polite">{active && result.ok ? successLabel : label}</span>
     </button>
     {active && !result.ok && <label className="line-note">
       自動でコピーできませんでした。下の文章を選んでコピーしてください。

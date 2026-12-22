@@ -143,7 +143,7 @@ async function buildRecord(db: TableReader, table: typeof tables.$inferSelect): 
   // 照合の要約は項目の並びまで含めて作るので、精算と同じ4項目だけを渡す。
   const fresh = settled && matchesSettlementSnapshot(settings.snapshot, members, activeOrders.map(o => ({ id: o.id, memberId: o.memberId, lineTotal: o.lineTotal, updatedAt: o.updatedAt })), table.billingSettings)
   const settlement: BillRecord["settlement"] = !settled ? "none" : fresh ? "confirmed" : "stale"
-  const currentBill = calculateBill(activeOrders.reduce((sum, o) => sum + o.lineTotal, 0), table.billingSettings)
+  const currentBill = calculateBill(activeOrders.reduce((sum, o) => sum + o.lineTotal, 0), table.billingSettings, members.length)
   const groupSize = new Map<string, number>()
   for (const o of activeOrders) if (o.sharedGroupId) groupSize.set(o.sharedGroupId, (groupSize.get(o.sharedGroupId) ?? 0) + 1)
   // 払う側の人は、自分の送金がすべて済んでいれば「支払い済み」。

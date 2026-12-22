@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session";
 
 import { BillingFields } from "@/components/group/billing-fields";
-import { billingSettingsSchema, DEFAULT_BILLING, type BillingSettings } from "@/lib/utils/billing";
+import { billingSettings, billingSettingsSchema, DEFAULT_BILLING, type BillingSettings } from "@/lib/utils/billing";
 import { operationId, finishOperation } from "@/lib/menu/client";
 
 import { fetchClientUser } from "@/lib/auth/client-user";
@@ -40,8 +40,7 @@ export default function CreateTablePage() {
       if (saved && typeof saved.tableName === "string" && typeof saved.eventDate === "string" && typeof saved.displayName === "string") {
         setTableName(saved.tableName); setEventDate(saved.eventDate); setDisplayName(saved.displayName); setUsePassword(!!saved.usePassword);
         if (typeof saved.copyFrom === "string") setCopyFrom(saved.copyFrom);
-        const settings = billingSettingsSchema.safeParse(saved.billing);
-        if (settings.success) setBilling(settings.data);
+        setBilling(billingSettings(saved.billing));
       }
     } catch { /* optional draft recovery */ }
     setDraftLoaded(true);
@@ -100,7 +99,7 @@ export default function CreateTablePage() {
     if (step === 1) { goToStep(2); return; }
     if (submitting.current || !draftLoaded) return;
     const settings = billingSettingsSchema.safeParse(billing);
-    if (!settings.success) { setSaveError("税率・お通しの人数と単価を確認してください。整数で入力してください。"); return; }
+    if (!settings.success) { setSaveError("税率と1人あたりの金額を確認してください。"); return; }
     submitting.current = true;
     setIsLoading(true);
     setSaveError(null);
@@ -161,7 +160,7 @@ export default function CreateTablePage() {
       <div className="page-heading">
         <div>
           <p className="note mb-1">テーブルを作る<span className="ml-3">{step} / 2</span></p>
-          <h1 ref={heading} tabIndex={-1}>{step === 1 ? "テーブル情報" : "税とお通し"}</h1>
+          <h1 ref={heading} tabIndex={-1}>{step === 1 ? "テーブル情報" : "税・お通し・チャージ"}</h1>
         </div>
         <CheersArt />
       </div>
@@ -218,7 +217,7 @@ export default function CreateTablePage() {
         </>}
         {saveError && <p role="alert" className="form-error">{saveError}</p>}
         <button type="submit" className="main-action w-full" disabled={isLoading || !draftLoaded || (!!copyFrom && !billsLoaded)}>
-          {isLoading ? "作成中…" : step === 1 ? <>税とお通しの設定へ<ArrowRight size={18} aria-hidden /></> : "テーブルを作成"}
+          {isLoading ? "作成中…" : step === 1 ? <>税・お通し・チャージの設定へ<ArrowRight size={18} aria-hidden /></> : "テーブルを作成"}
         </button>
       </form>
     </main>

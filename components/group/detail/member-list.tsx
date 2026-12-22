@@ -5,7 +5,7 @@ import { formatYen } from "@/lib/utils/format"
 export function MemberList({ entries, current, onAdd, readOnly, extras, colors, selected, onSelect }: {
   entries: { member: TableMember; amount: number; count: number }[]
   current: string
-  onAdd: () => void
+  onAdd: (button: HTMLButtonElement) => void
   readOnly: boolean
   extras: boolean
   colors: Record<string, string>
@@ -15,7 +15,7 @@ export function MemberList({ entries, current, onAdd, readOnly, extras, colors, 
   return <div className="members-line">
     <div className="members-heading">
       <h2 className="font-semibold" id="member-heading">各自の注文額</h2>
-      {!readOnly && <button className="action-link" type="button" onClick={onAdd}><UserPlus size={16} aria-hidden />名前で追加</button>}
+      {!readOnly && <button className="action-link" type="button" aria-haspopup="dialog" onClick={e => onAdd(e.currentTarget)}><UserPlus size={16} aria-hidden />参加者を追加</button>}
     </div>
     <table id="member-amounts" className="order-grid" aria-labelledby="member-heading"
       data-wide={entries.some(({ amount }) => amount >= 100000) || undefined}>
@@ -44,6 +44,6 @@ export function MemberList({ entries, current, onAdd, readOnly, extras, colors, 
         })}
       </tbody>
     </table>
-    {extras && <p className="line-note">お通しと別途加算する消費税は含みません。</p>}
+    {extras && <p className="line-note">追加料金と別途加算する消費税は含みません。</p>}
   </div>
 }

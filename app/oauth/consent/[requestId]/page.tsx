@@ -8,6 +8,7 @@ import { accounts, users } from "@/lib/db/schema"
 import { loadAuthRequest } from "@/lib/oauth/server"
 import { SCOPE_LABELS, mcpEnabled, parseScopes, userAllowed } from "@/lib/oauth/config"
 import { LogoutButton } from "@/components/auth/logout-control"
+import { DetailDialog } from "@/components/layout/detail-dialog"
 import { SiteHeader } from "@/components/layout/site-header"
 import { scopeTitle } from "@/lib/oauth/scope-labels"
 import { privatePage } from "@/lib/page-metadata"
@@ -32,23 +33,24 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
   const scopes = loaded ? parseScopes(loaded.request.scope) ?? [] : []
   const redirectHost = loaded ? new URL(loaded.request.redirectUri).host : ""
 
+  const photos = process.env.LINE_IMAGES_ENABLED === "1"
   const available = !!loaded && !!scopes.length && !!user && userAllowed(user)
-  const help = <Link href={available ? "/guide/ai#permission" : "/guide/ai#connect"} className="action-link mt-3 justify-self-start" target="_blank" rel="noreferrer">
-    {available ? "許可画面の見方" : "AIアプリのつなぎ方"}を別のタブで開く
+  const help = <Link href={available ? "/guide/ai#permission" : "/guide/ai#connect"} className={available ? "action-link" : "action-link mt-3"} target="_blank" rel="noreferrer">
+    {available ? "許可画面の見方" : "AIアプリのつなぎ方"}<span className="sr-only">（別のタブで開く）</span>
   </Link>
-  const account = user && <div className="fine-rule py-3">
-    <dt className="note">ログイン中のアカウント</dt>
+  const account = user && <div>
+    <dt>アカウント</dt>
     <dd className="font-semibold">
       {user.nickname || user.name || user.email || "会員"}
       {providers.length > 0 && `（${providers.map(p => PROVIDER_LABELS[p] ?? p).join("・")}）`}
     </dd>
-    {user.email && <dd className="note">{user.email}</dd>}
+    {user.email && (user.nickname || user.name) && <dd className="note">{user.email}</dd>}
   </div>
 
   return <>
     <SiteHeader minimal />
     <main className="reading-width consent-page">
-      <h1 className="page-title mb-4">AIアプリとの連携</h1>
+      {!available && <h1 className="page-title mb-4">AIアプリとの連携</h1>}
       {!loaded || !scopes.length ? <>
         <p>この接続依頼は使えません。期限切れか、すでに処理されています。AIアプリからもう一度接続してください。</p>
       </> : !user || !userAllowed(user) ? <>
@@ -57,34 +59,39 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
         <LogoutButton variant="outline" className="min-h-11" />
       </> : <>
         <div className="consent-layout">
-          <div>
-            <h2 className="title-2 mb-3"><bdi>{loaded.client.name}</bdi> に操作を許可しますか？</h2>
-            <dl>
-              <div className="fine-rule py-3">
-                <dt className="note">連携後の戻り先</dt>
-                <dd className="text-lg font-bold text-primary"><bdi dir="ltr">{redirectHost}</bdi></dd>
-                {loaded.client.kind === "dcr" && <dd className="note mt-1">アプリ名は接続元が登録したものです。自分で接続を始めたアプリか、戻り先も確認してください。</dd>}
-              </div>
-              {account}
-            </dl>
-          </div>
-          <div className="consent-access">
-            <h2 className="title-2">許可する操作</h2>
-            <p className="note mt-1">あなたの権限の範囲で、参加中のテーブルにアクセスできます。取得したデータはアプリの提供元に渡ります。</p>
-            <ul className="my-4 space-y-4">
+          <h1 className="page-title"><bdi>{loaded.client.name}</bdi> と連携しますか？</h1>
+          <dl className="consent-identity">
+            <div>
+              <dt>戻り先</dt>
+              <dd><strong><bdi dir="ltr">{redirectHost}</bdi></strong></dd>
+            </div>
+            {account}
+          </dl>
+          {loaded.client.kind === "dcr" && <p className="note">アプリ名は自己申告です。戻り先も確認を。</p>}
+          <section className="consent-access" aria-labelledby="consent-access-title">
+            <h2 className="title-2" id="consent-access-title">許可する操作</h2>
+            <p>参加中の全テーブルをあなたの権限で操作し、情報をアプリ提供元に渡します。</p>
+            <ul className="consent-summary">
               {scopes.map(scope => <li key={scope}>
-                <h3 className="font-semibold">{scopeTitle(scope)}</h3>
-                <p className="note">{SCOPE_LABELS[scope]}</p>
-                {process.env.LINE_IMAGES_ENABLED === "1" && scope === "bills.read" &&
-                  <p className="note">LINEでwarimeshiに預けた自分の写真も取得できます。</p>}
-                {process.env.LINE_IMAGES_ENABLED === "1" && scope === "bills.write" &&
-                  <p className="note">LINEで預けた写真の削除も含みます。</p>}
+                {scope === "bills.read" && <><strong>閲覧</strong><span>注文や精算、招待リンク、受け取り先の確認と明細の書き出し{photos && "、LINEで預けた自分の写真の取得"}</span></>}
+                {scope === "bills.write" && <><strong>編集</strong><span>会計・参加者・全員の注文の追加、変更、削除。幹事交代、記録の共有{photos && "、LINEの写真の削除"}</span></>}
+                {scope === "settlement.write" && <><strong>精算</strong><span>幹事としての精算確定、支払いの記録と取り消し</span></>}
               </li>)}
             </ul>
-            <ConsentActions requestId={requestId} />
-            <p className="line-note">連携は「設定」の「連携中のAIアプリ」でいつでも解除できます。</p>
+            <DetailDialog label="操作の詳細を見る" title="AIアプリに許可する操作">
+              {scopes.map(scope => <div key={scope} className="mb-3">
+                <h3 className="font-semibold">{scopeTitle(scope)}</h3>
+                <p>{SCOPE_LABELS[scope]}</p>
+                {photos && scope === "bills.read" && <p>LINEで預けた自分の写真も取得できます。</p>}
+                {photos && scope === "bills.write" && <p>LINEで預けた写真の削除も含みます。</p>}
+              </div>)}
+            </DetailDialog>
+          </section>
+          <ConsentActions requestId={requestId} />
+          <div className="consent-footer">
+            <p className="note">{loaded.request.scope.split(/\s+/).includes("offline_access") && "接続の自動更新を許可します。"}連携は設定から解除できます。</p>
+            {help}
           </div>
-          {help}
         </div>
       </>}
       {!available && help}

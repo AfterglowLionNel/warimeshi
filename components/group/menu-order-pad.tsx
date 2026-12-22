@@ -4,9 +4,9 @@ import { AiOrderLauncher } from "./ai-order-launcher"
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Check, ChevronDown, Minus, Plus } from "lucide-react"
+import { Check, Minus, Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { finishOperation, menuHeaders, operationId } from "@/lib/menu/client"
@@ -68,7 +68,6 @@ export function MenuOrderPad({ tableId, tableName, eventDate, guest, userId, cur
   const [cart, setCart] = useState<CartLine[]>([])
   const [restored, setRestored] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [editorOpen, setEditorOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -241,11 +240,7 @@ export function MenuOrderPad({ tableId, tableName, eventDate, guest, userId, cur
         {loading ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">メニューを読み込んでいます…</p> : items.length === 0 ? (
           <div className="menu-start">
             <h3 className="title-2">メニューを作る</h3>
-            <p className="mt-2">店のメニューを写真に撮ってChatGPTかClaudeに送ると、品名と価格をまとめて登録できます。</p>
-            <div className="flex flex-wrap gap-3 items-center mt-4">
-              <AiOrderLauncher table={tableName} date={eventDate} guest={guest} menu />
-              <button type="button" className="plain-action" onClick={() => setEditorOpen(true)}>手入力で作る</button>
-            </div>
+            <p className="mt-2">AIに店名と支店名を伝えて調べてもらうか、メニューの写真を送ります。保存すると、みんながボタンで品物を選べます。</p>
           </div>
         ) : (
           <>
@@ -295,21 +290,23 @@ export function MenuOrderPad({ tableId, tableName, eventDate, guest, userId, cur
           </>
         )}
 
-        {!loading && !!items.length && <AiOrderLauncher table={tableName} date={eventDate} guest={guest} menu className="action-link" />}
-        {!loading && (items.length > 0 || editorOpen) && (
-          <div className="rounded-[14px] border border-[var(--wm-line)] bg-card">
-            <button type="button" aria-expanded={editorOpen} onClick={() => setEditorOpen(value => !value)} className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 text-left text-[13.5px] font-semibold">
-              メニューを編集
-              <ChevronDown className={`size-4 text-[var(--wm-ink-3)] transition-transform ${editorOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-            </button>
-            {editorOpen && (
-              <div className="border-t border-[var(--wm-line)] p-3.5">
-                <MenuEditor tableId={tableId} userId={userId} items={items} categories={categoryNames} taxMode={billing.taxMode} billingVersion={billingVersion} onChanged={reload} />
-              </div>
-            )}
-          </div>
-        )}
-
+        {!loading && <div className="flex flex-wrap items-center gap-3">
+          <AiOrderLauncher table={tableName} date={eventDate} guest={guest} menu className={items.length ? "action-link" : "outline-action"} />
+          <Dialog>
+            <DialogTrigger asChild>
+              <button type="button" className="plain-action">
+                <Pencil size={16} aria-hidden />{items.length ? "メニューを編集" : "手入力で作る"}
+              </button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-xl">
+              <DialogHeader className="pr-7 text-left">
+                <DialogTitle>メニューを編集</DialogTitle>
+                <DialogDescription>保存した商品はテーブルの参加者が選べます。</DialogDescription>
+              </DialogHeader>
+              <MenuEditor tableId={tableId} userId={userId} items={items} categories={categoryNames} taxMode={billing.taxMode} billingVersion={billingVersion} onChanged={reload} />
+            </DialogContent>
+          </Dialog>
+        </div>}
       </div>
       <section className="menu-cart" aria-label="メニューからの注文">
         <div className="registered-total receipt-row">

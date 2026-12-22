@@ -28,9 +28,9 @@ export function ConsentActions({ requestId }: { requestId: string }) {
     <div className="space-y-3 fine-rule pt-4">
       {busy && <p role="status">処理中…</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button className="min-h-12 flex-1 text-base" disabled={busy} onClick={() => decide(true)}>許可する</Button>
-        <Button className="min-h-12 flex-1 text-base" variant="outline" disabled={busy} onClick={() => decide(false)}>許可しない</Button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button className="min-h-12 px-2 text-base" variant="outline" disabled={busy} onClick={() => decide(false)}>許可しない</Button>
+        <Button className="min-h-12 px-2 text-base" disabled={busy} onClick={() => decide(true)}>許可する</Button>
       </div>
     </div>
   )

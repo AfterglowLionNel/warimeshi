@@ -14,7 +14,10 @@ describe("タクシーの入力と共有", () => {
   it("starts with two empty stops and keeps legacy splits when restored", () => {
     expect(taxiPayload(initialTaxi())).toBeNull()
     const { result, payload } = taxiPayload(stops())!
-    expect(taxiGroups(result).map(group => group.lines[0].amount)).toEqual([914, 2286])
+    expect(payload.input.splitMethod).toBe("segment")
+    expect(taxiGroups(result).map(group => group.lines[0].amount)).toEqual([640, 2560])
+    const distance = restoreTaxi({ ...payload, input: { ...payload.input, splitMethod: "distance" } })!
+    expect(taxiGroups(taxiPayload(distance)!.result).map(group => group.lines[0].amount)).toEqual([914, 2286])
     expect(taxiPayload(restoreTaxi(payload)!)!.payload).toEqual(payload)
     const older = restoreTaxi({ ...payload, input: { ...payload.input, splitMethod: undefined } })!
     expect(older.split).toBe("segment")
@@ -50,8 +53,9 @@ describe("タクシーの入力と共有", () => {
     }
   })
 
-  it("keeps the seven riders in two stops even when the last person pays another yen", () => {
+  it("keeps older seven-person distance receipts grouped by stop even with rounding", () => {
     const draft = stops()
+    draft.split = "distance"
     draft.stops[0].count = 2
     draft.stops[1] = { ...draft.stops[1], count: 5, km: "2" }
     const { result } = taxiPayload(draft)!

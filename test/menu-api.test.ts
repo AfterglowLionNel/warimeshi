@@ -12,6 +12,8 @@ vi.mock("@/lib/db", () => ({ get db() { return state.db } }))
 vi.mock("@/lib/auth/request-user", () => ({ requestUserId: async () => state.userId }))
 vi.mock("@/lib/security/rate-limit", () => ({ clientKey: () => "test", rateLimit: async () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
 
+import { POST as joinTable, DELETE as removeMember } from "@/app/api/table-members/route"
+import { getTableSummaries } from "@/lib/services/tables"
 import { POST as createTable } from "@/app/api/tables/route"
 import { PATCH as updateTable } from "@/app/api/tables/[id]/route"
 import { GET as getMenu, POST as saveMenu, PATCH as editMenu, DELETE as deleteMenu } from "@/app/api/tables/[id]/menu/route"
@@ -83,7 +85,7 @@ describe("menu and billing routes on isolated Postgres", () => {
     expect(table.billingSettings).toBeNull(); expect(table.billingVersion).toBe(0)
   })
   it("makes table creation idempotent and detects changed retry payloads", async () => {
-    const payload = { requestId: randomUUID(), tableName: "新会計", eventDate: "2026-09-27", displayName: "幹事", billingSettings: { ...DEFAULT_BILLING, taxMode: "excluded", coverCount: 4, coverUnitPrice: 300 } }
+    const payload = { requestId: randomUUID(), tableName: "新会計", eventDate: "2026-09-27", displayName: "幹事", billingSettings: { ...DEFAULT_BILLING, taxMode: "excluded", chargeUnitPrice: 300, coverUnitPrice: 300 } }
     const a = await createTable(request("POST", payload)); const b = await createTable(request("POST", payload))
     expect(a.status).toBe(200); expect(b.status).toBe(200)
     expect((await a.json()).inviteToken).toBe((await b.json()).inviteToken)
@@ -147,7 +149,7 @@ describe("menu and billing routes on isolated Postgres", () => {
     expect((await addOrders(request("POST", body))).status).toBe(409)
   })
   it("includes tax and cover in weighted settlement, preserves paid history, and blocks changing paid billing", async () => {
-    const settings = { ...DEFAULT_BILLING, taxMode: "excluded" as const, coverCount: 4, coverUnitPrice: 300 }
+    const settings = { ...DEFAULT_BILLING, taxMode: "excluded" as const, chargeUnitPrice: 300, coverUnitPrice: 300 }
     expect((await updateTable(request("PATCH", { billingSettings: settings, expectedBillingVersion: 0 }), context())).status).toBe(200)
     expect((await addOrders(request("POST", { requestId: randomUUID(), orders: [{ table_id: tableId, member_id: ownerMember, unit_price: 1000, quantity: 1 }] }))).status).toBe(200)
     const payload = { tableId, payerId: ownerMember, splitMode: "weighted", memberWeights: { [ownerMember]: "less", [otherMember]: "more" } }
@@ -161,18 +163,47 @@ describe("menu and billing routes on isolated Postgres", () => {
     expect((await settle(request("POST", payload))).status).toBe(200)
     const [after] = await database.select().from(schema.payments).where(eq(schema.payments.id, paymentId))
     expect(after.paidAt).toEqual(paid.paidAt); expect(after.isPaid).toBe(true)
-    expect((await updateTable(request("PATCH", { billingSettings: { ...settings, coverCount: 3 }, expectedBillingVersion: 1 }), context())).status).toBe(409)
+    expect((await updateTable(request("PATCH", { billingSettings: { ...settings, chargeUnitPrice: 100 }, expectedBillingVersion: 1 }), context())).status).toBe(409)
     const read = await (await getPayments(request("GET", undefined, `?tableId=${tableId}`))).json()
     expect(read.needsRecalculation).toBe(false)
   })
   it("invalidates a saved settlement when billing changes and allows cover-only settlement", async () => {
-    expect((await updateTable(request("PATCH", { billingSettings: { ...DEFAULT_BILLING, coverCount: 3, coverUnitPrice: 333 }, expectedBillingVersion: 0 }), context())).status).toBe(200)
+    expect((await updateTable(request("PATCH", { billingSettings: { ...DEFAULT_BILLING, chargeUnitPrice: 0, coverUnitPrice: 333 }, expectedBillingVersion: 0 }), context())).status).toBe(200)
     const response = await settle(request("POST", { tableId, payerId: ownerMember, splitMode: "equal" }))
-    expect(response.status).toBe(200); expect((await response.json()).totalAmount).toBe(999)
-    expect((await updateTable(request("PATCH", { billingSettings: { ...DEFAULT_BILLING, coverCount: 4, coverUnitPrice: 333 }, expectedBillingVersion: 1 }), context())).status).toBe(200)
+    expect(response.status).toBe(200); expect((await response.json()).totalAmount).toBe(666)
+    expect((await updateTable(request("PATCH", { billingSettings: { ...DEFAULT_BILLING, chargeUnitPrice: 200, coverUnitPrice: 333 }, expectedBillingVersion: 1 }), context())).status).toBe(200)
     const read = await (await getPayments(request("GET", undefined, `?tableId=${tableId}`))).json()
     expect(read.needsRecalculation).toBe(true)
-    expect(read.totalAmount).toBe(999); expect(read.bill.totalAmount).toBe(999)
+    expect(read.totalAmount).toBe(666); expect(read.bill.totalAmount).toBe(666)
+  })
+  it("applies both fees to a late join, a retry, and a named participant without inserting fake orders", async () => {
+    const billingSettings = { ...DEFAULT_BILLING, coverUnitPrice: 300, chargeUnitPrice: 200 }
+    const patch = (version: number, size: number) => updateTable(request("PATCH", { billingSettings, expectedBillingVersion: version, expectedBill: { orderSubtotal: 0, memberCount: size } }), context())
+    expect((await patch(0, 2)).status).toBe(200)
+    const saved = await (await settle(request("POST", { tableId, payerId: ownerMember, splitMode: "equal" }))).json()
+    expect(saved.totalAmount).toBe(1000)
+    const [table] = await database.select().from(schema.tables).where(eq(schema.tables.id, tableId))
+    state.userId = outsider
+    for (let n = 0; n < 2; n++) expect((await joinTable(request("POST", { tableId, displayName: "途中参加", inviteToken: table.inviteToken }))).status).toBe(200)
+    state.userId = owner
+    expect((await patch(1, 2)).status).toBe(409)
+    expect((await getTableSummaries(owner))[0]).toMatchObject({ member_count: 3, total_amount: 1500, order_count: 0 })
+    const savedView = await (await getPayments(request("GET", undefined, `?tableId=${tableId}`))).json()
+    expect(savedView).toMatchObject({ totalAmount: 1000, needsRecalculation: true })
+    const guest = await (await joinTable(request("POST", { tableId, displayName: "同席者", isGuest: true }))).json()
+    expect((await getTableSummaries(owner))[0]).toMatchObject({ member_count: 4, total_amount: 2000, order_count: 0 })
+    expect((await removeMember(request("DELETE", undefined, `?memberId=${guest.memberId}`))).status).toBe(200)
+    const next = await (await settle(request("POST", { tableId, payerId: ownerMember, splitMode: "equal" }))).json()
+    expect(next.totalAmount).toBe(1500)
+    expect(Object.values(next.memberAmounts)).toEqual([500, 500, 500])
+  })
+  it("settles a table charge by itself and rejects client-supplied counts", async () => {
+    const billingSettings = { ...DEFAULT_BILLING, chargeUnitPrice: 250 }
+    expect((await updateTable(request("PATCH", { billingSettings: { ...billingSettings, coverCount: 5 }, expectedBillingVersion: 0 }), context())).status).toBe(400)
+    expect((await updateTable(request("PATCH", { billingSettings, expectedBillingVersion: 0 }), context())).status).toBe(200)
+    const saved = await (await settle(request("POST", { tableId, payerId: ownerMember, splitMode: "equal" }))).json()
+    expect(saved.totalAmount).toBe(500)
+    expect(saved.memberAmounts).toEqual({ [ownerMember]: 250, [otherMember]: 250 })
   })
   it("restricts billing settings to the owner and all mutations after archive", async () => {
     state.userId = participant

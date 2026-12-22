@@ -7,6 +7,7 @@ import { db } from "@/lib/db"
 import { tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
 import { MAX_ORDER_TOTAL, orderTotal, allocateYen } from "@/lib/utils/money"
+import { participantCount } from "./bill-inputs"
 import { calculateBill } from "@/lib/utils/billing"
 
 // Web の注文 API と MCP の注文ツールが同じ検証・冪等・保存を使うための処理。
@@ -102,7 +103,7 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
     }
 
     if (options.expectedBillingVersion !== undefined && options.expectedBillingVersion !== table.billingVersion) {
-      return NextResponse.json({ error: "税・お通しの設定がプレビューのあとに変わりました。もう一度プレビューしてください。", code: "stale_preview" }, { status: 409 });
+      return NextResponse.json({ error: "税・お通し・チャージの設定がプレビューのあとに変わりました。もう一度プレビューしてください。", code: "stale_preview" }, { status: 409 });
     }
 
     // 全ての member_id / member_ids が同じテーブルに属していることを保証する。
@@ -127,7 +128,7 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
 
     try {
       for (const input of ordersList) {
-        if (input.billing_version !== undefined && input.billing_version !== table.billingVersion) return NextResponse.json({ error: "税・お通しの設定が変更されています。最新の設定を確認してください。" }, { status: 409 });
+        if (input.billing_version !== undefined && input.billing_version !== table.billingVersion) return NextResponse.json({ error: "税・お通し・チャージの設定が変更されています。最新の設定を確認してください。" }, { status: 409 });
         if (input.menu_item_id) {
           const [item] = await db.select().from(menuItems).where(and(eq(menuItems.id, input.menu_item_id), eq(menuItems.tableId, tableId), isNull(menuItems.deletedAt)));
           if (!item || item.version !== input.menu_version || input.billing_version !== table.billingVersion) return NextResponse.json({ error: "メニューまたは税の設定が変更されています。最新の内容を確認してから追加してください。" }, { status: 409 });
@@ -136,7 +137,7 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
         }
       }
       const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
-      calculateBill(active.reduce((sum, row) => sum + row.total, 0) + ordersList.reduce((sum, row) => sum + orderTotal(row.unit_price, row.quantity), 0), table.billingSettings);
+      calculateBill(active.reduce((sum, row) => sum + row.total, 0) + ordersList.reduce((sum, row) => sum + orderTotal(row.unit_price, row.quantity), 0), table.billingSettings, await participantCount(db, tableId));
       // Expand orders with member_ids into individual orders with shared_group_id
       const expandedOrders: (OrderInsertPayload & { line_total: number; sourceUnitPrice: number; sourceQuantity: number })[] = [];
       for (const input of ordersList) {
@@ -208,7 +209,7 @@ export async function updateSharedOrder(userId: string, data: z.infer<typeof sha
     const [billingTable] = await tx.select({ billing: tables.billingSettings }).from(tables).where(eq(tables.id, data.tableId));
     const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, data.tableId), isNull(orders.deletedAt)));
     const groupIds = new Set(group.map(order => order.id));
-    try { calculateBill(active.reduce((sum, row) => sum + (groupIds.has(row.id) ? 0 : row.total), data.totalAmount), billingTable?.billing); }
+    try { calculateBill(active.reduce((sum, row) => sum + (groupIds.has(row.id) ? 0 : row.total), data.totalAmount), billingTable?.billing, await participantCount(tx, data.tableId)); }
     catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }); }
     const updated = [];
     for (let i = 0; i < group.length; i++) {
@@ -394,7 +395,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
       lineTotal = orderTotal(unitPrice, quantity)
       const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders)
         .where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt)))
-      calculateBill(active.reduce((sum, row) => sum + (row.id === id ? lineTotal : row.total), 0), table.billingSettings)
+      calculateBill(active.reduce((sum, row) => sum + (row.id === id ? lineTotal : row.total), 0), table.billingSettings, await participantCount(tx, table.id))
     } catch { return NextResponse.json({ error: "注文の合計額が上限を超えています" }, { status: 400 }) }
     const [saved] = await tx.update(orders).set({ memberId, itemName: data.item_name === undefined ? order.itemName : data.item_name, unitPrice, quantity, lineTotal, sourceUnitPrice: unitPrice, sourceQuantity: quantity, updatedAt: new Date() }).where(eq(orders.id, id)).returning()
     return NextResponse.json({ success: true, data: saved })

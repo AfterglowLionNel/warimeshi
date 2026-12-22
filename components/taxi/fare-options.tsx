@@ -1,6 +1,8 @@
 "use client"
 
-import { Plus, Trash2 } from "lucide-react"
+import { useState } from "react"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Plus, SlidersHorizontal, Trash2 } from "lucide-react"
 import { NumberField, ConfirmAction } from "@/components/layout/controls"
 import { adjustmentError, DAIKO_PRESETS, fareDraft, fareErrors, MODIFIER_PRESETS, TAXI_PRESETS, type FareDraft, type TaxiDraft } from "./taxi-draft"
 
@@ -10,8 +12,47 @@ export function FareOptions({ draft, update }: {
 }) {
   const { vehicle, settings, adjustments } = draft
   const current = settings[vehicle]
+  const [open, setOpen] = useState(false)
+  const applied = adjustments.filter(m => m.enabled).length
+  return <div className="fare-options">
+    <div className="flex flex-wrap justify-between gap-2 items-center">
+      <label htmlFor="taxi-vehicle" className="font-semibold">車種</label>
+      <select id="taxi-vehicle" className="straight-input w-auto" value={vehicle}
+        onChange={e => update({ vehicle: e.target.value === "taxi" ? "taxi" : "daiko" })}>
+        <option value="taxi">タクシー</option>
+        <option value="daiko">運転代行</option>
+      </select>
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" checked={draft.night} onChange={e => update({ night: e.target.checked })} />深夜割増 20%
+      </label>
+    </div>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button type="button" className="action-link"><SlidersHorizontal size={16} aria-hidden />料金設定・割増・割引</button>
+      </DialogTrigger>
+      <p className="line-note">初乗り {current.basePrice || "–"}円、加算 {current.perKmPrice || "–"}円/km、迎車 {current.pickupFee || "–"}円
+        {!!applied && `、調整 ${applied}件`}
+      </p>
+      <DialogContent className="fare-dialog">
+        <DialogTitle className="pr-7">料金設定・割増・割引</DialogTitle>
+        <FareForm initial={draft} onApply={changes => { update(changes); setOpen(false) }} />
+      </DialogContent>
+    </Dialog>
+  </div>
+}
+
+function FareForm({ initial, onApply }: {
+  initial: TaxiDraft
+  onApply: (changes: Pick<TaxiDraft, "settings" | "adjustments">) => void
+}) {
+  const [draft, setDraft] = useState(initial)
+  const { vehicle, settings, adjustments } = draft
+  const current = settings[vehicle]
+  function update(changes: Partial<TaxiDraft>) {
+    setDraft(prev => ({ ...prev, ...changes }))
+  }
   const errors = fareErrors(draft)
-  const invalid = Object.keys(errors).length || adjustments.some(m => m.enabled && adjustmentError(m))
+  const invalid = Object.keys(errors).length > 0 || adjustments.some(m => m.enabled && adjustmentError(m))
   function setFare(fare: FareDraft) {
     update({ settings: { ...settings, [vehicle]: fare } })
   }
@@ -32,27 +73,9 @@ export function FareOptions({ draft, update }: {
     update({ adjustments: adjustments.map(m => m.id === id ? { ...m, ...changes } : m) })
   }
   const presets = Object.values(vehicle === "taxi" ? TAXI_PRESETS : DAIKO_PRESETS)
-  return <div className="fare-options">
-    <div className="flex flex-wrap justify-between gap-2 items-center">
-      <label htmlFor="taxi-vehicle" className="font-semibold">車種</label>
-      <select id="taxi-vehicle" className="straight-input w-auto" value={vehicle}
-        onChange={e => update({ vehicle: e.target.value === "taxi" ? "taxi" : "daiko" })}>
-        <option value="taxi">タクシー</option>
-        <option value="daiko">運転代行</option>
-      </select>
-      <label className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" checked={draft.night} onChange={e => update({ night: e.target.checked })} />深夜割増 20%
-      </label>
-    </div>
-    <details>
-      <summary className="field-disclosure">料金設定・割増・割引
-        {invalid ? <span className="form-error"> 要確認</span> : null}
-        <span className="line-note">
-          初乗り {current.basePrice || "–"}円、加算 {current.perKmPrice || "–"}円/km、迎車 {current.pickupFee || "–"}円
-          {adjustments.some(m => m.enabled) && `、調整 ${adjustments.filter(m => m.enabled).length}件`}
-        </span>
-      </summary>
-      <p className="note mb-2">概算用の料金例です。利用する会社の料金に合わせて変更できます。</p>
+  return <>
+    <div className="fare-options-body">
+      <DialogDescription className="mb-3">概算用の料金例です。利用する会社の料金に合わせて変更できます。</DialogDescription>
       <select aria-label="料金例を選んで反映" value="" className="straight-input"
         onChange={e => { if (e.target.value) setFare(fareDraft(presets[Number(e.target.value)].settings)) }}>
         <option disabled value="">料金例から入力</option>
@@ -64,13 +87,11 @@ export function FareOptions({ draft, update }: {
         {setting("perKmPrice", "1kmの加算額")}
         {setting("pickupFee", "迎車料金")}
       </div>
-      <details open={!!current.extraFromKm || !!current.extraPerKm}>
-        <summary className="field-disclosure">長距離割増</summary>
-        <div className="fare-grid">
-          {setting("extraFromKm", "割増の開始距離", "km")}
-          {setting("extraPerKm", "1kmの割増額")}
-        </div>
-      </details>
+      <h3 className="mt-4 font-semibold">長距離割増<span className="ml-2 note">任意</span></h3>
+      <div className="fare-grid">
+        {setting("extraFromKm", "割増の開始距離", "km")}
+        {setting("extraPerKm", "1kmの割増額")}
+      </div>
       <h3 className="mt-4 font-semibold">割増・割引を追加</h3>
       <p className="note mt-1">割合での調整は、迎車料金を含む基本料金にかかります。</p>
       {adjustments.map((mod, index) =>
@@ -106,6 +127,10 @@ export function FareOptions({ draft, update }: {
         </button>)}
         <button type="button" className="action-link" onClick={() => add()}><Plus size={17} />項目を追加</button>
       </div>}
-    </details>
-  </div>
+    </div>
+    <div className="flex gap-3">
+      <DialogClose asChild><button type="button" className="plain-action">キャンセル</button></DialogClose>
+      <button type="button" className="main-action flex-1" disabled={invalid} onClick={() => onApply({ settings, adjustments })}>設定を適用</button>
+    </div>
+  </>
 }

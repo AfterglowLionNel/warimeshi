@@ -1,3 +1,12 @@
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+
+// Clients can distinguish connector releases without a manual version bump.
+const catalog = createHash("sha256")
+for (const path of ["lib/mcp/tools.ts", "lib/mcp/compatibility.ts", "lib/mcp/widget/order-pad.generated.ts", "lib/utils/billing.ts", "lib/oauth/config.ts"]) {
+  catalog.update(readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n"))
+}
+
 const securityHeaders = [
   {
     key: "Permissions-Policy",
@@ -20,6 +29,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  env: { MCP_CATALOG_REVISION: catalog.digest("hex").slice(0, 12) },
   // NextRequest normally converts 127.0.0.1 to localhost. Auth.js needs the
   // exact callback host registered with the provider and used for PKCE cookies.
   skipProxyUrlNormalize: URL.parse(process.env.AUTH_URL || process.env.NEXTAUTH_URL || "")?.hostname === "127.0.0.1",

@@ -329,11 +329,11 @@ export function TableDetailClient({ initial, password }: { initial: TableView; p
           <button type="button" className="action-link" onClick={() => void fetchUpdates()}>再読み込み</button>
         </p>}
         <div className="table-work">
-          {view === "menu" && <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} compact />}
+          {table.is_archived && view === "menu" && <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} compact />}
 
         {table.is_archived
           ? view === "menu" && <p className="rounded-[14px] border border-dashed border-[var(--wm-line-strong)] px-4 py-6 text-sm text-[var(--wm-ink-2)]">アーカイブ済みの会計には注文を足せません。</p>
-          : <div hidden={view !== "menu"}><MenuOrderPad tableId={table.id} tableName={table.name} eventDate={table.event_date} guest={isGuestUser} userId={currentUserId} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => goToView("orders")} /></div>}
+          : <div hidden={view !== "menu"}><MenuOrderPad registered={totals.bill.totalAmount} colors={memberColorMap} tableId={table.id} tableName={table.name} eventDate={table.event_date} guest={isGuestUser} userId={currentUserId} currentMemberId={currentMembership.id} members={members} billing={billing} billingVersion={billingVersion} refreshTrigger={menuRefresh} active={view === "menu"} whoSlotId="wm-menu-who-slot" onOrderSaved={() => { void fetchUpdates(); setPaymentRefresh(v => v + 1) }} onCartCountChange={setCartCount} onGoToOrders={() => { changeFilter(null); goToView("orders") }} /></div>}
         {view === "orders" && (<>
         <section className="table-actions" aria-label="注文の追加と参加者">
           <TotalCard bill={totals.bill} count={groupedOrders.length} people={members.length} />

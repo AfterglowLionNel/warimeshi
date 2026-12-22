@@ -20,7 +20,7 @@ export function StopFields({ stops, onChange }: { stops: Stop[]; onChange: (stop
         return <li key={stop.id}>
           <div className="taxi-stop-title">
             <input autoComplete="off" maxLength={100} aria-label={`${place}の名前・場所（任意）`}
-              placeholder={`${place}（名前・場所は任意）`} value={stop.name}
+              placeholder={`${place} 名前・場所（任意）`} value={stop.name}
               onChange={e => update(stop.id, { name: e.target.value })} />
             {stops.length > 2 && <button type="button" className="plain-action min-w-11" aria-label={place + "を削除"}
               onClick={() => {
@@ -30,14 +30,14 @@ export function StopFields({ stops, onChange }: { stops: Stop[]; onChange: (stop
           </div>
           <div className="taxi-stop-data">
             <div>
-              <label htmlFor={`taxi-distance-${index}`} className="note block mb-1">
+              <label htmlFor={`taxi-distance-${index}`} className="note block">
                 <span className="sr-only">{place}の</span>{distanceLabel}<span className="sr-only">の距離（km）</span>
               </label>
               <NumberField id={`taxi-distance-${index}`} data-distance="" value={stop.km} unit="km" inputMode="decimal"
                 maxLength={32} error={kmError(stop.km)} onChange={km => update(stop.id, { km })} />
             </div>
             <div>
-              <div className="note mb-1">降りる人数</div>
+              <div className="note">降りる人数</div>
               <Stepper label={place + "で降りる人数"} value={stop.count} max={Math.min(99, 990 - people + stop.count)}
                 onChange={count => update(stop.id, { count })} />
             </div>

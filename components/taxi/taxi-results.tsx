@@ -1,3 +1,6 @@
+import { useState } from "react"
+import { TaxiAmountsBar } from "./taxi-amounts-bar"
+import { formatYen } from "@/lib/utils/format"
 import { ConfirmAction, CopyAction, Yen } from "@/components/layout/controls"
 import { taxiGroups, taxiText } from "@/lib/utils/share-amounts"
 import type { TaxiDraft, taxiPayload } from "./taxi-draft"
@@ -13,6 +16,15 @@ interface ResultProps {
 
 export function TaxiResults({ draft, calculation, table, record, hint }: ResultProps) {
   const result = calculation?.result
+  const [payer, setPayer] = useState("")
+  const [payerName, setPayerName] = useState("")
+  const groups = result ? taxiGroups(result) : []
+  const choices = groups.flatMap((group, i) => group.lines.map(line => ({
+    id: JSON.stringify([i, group.label, line.amount, group.count]),
+    label: group.label + "（" + formatYen(line.amount) + "）",
+    amount: line.amount,
+  })))
+  const selected = choices.find(item => item.id === payer)
   const vehicle = draft.estimate && draft.vehicle === "daiko" ? "運転代行" : "タクシー"
   const people = result?.mode === "segments" ? result.totalPassengers : result?.personCount
   const { reading, saving, message, revision, latestTotal, conflict } = record
@@ -23,7 +35,8 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
     {saving ? "保存中…" : matches ? "保存済み" : "この計算を保存"}
   </button>
 
-  return <section className="calculation-summary" aria-label="タクシーの割り勘結果">
+  return <section className="calculation-summary" id="taxi-receipt" tabIndex={-1} aria-label="タクシーの割り勘結果">
+    {result && <TaxiAmountsBar groups={groups} estimate={draft.estimate} />}
     <div className="receipt">
       <div className="receipt-row">
         <h2 className="font-semibold">{draft.estimate ? "1人あたりの概算" : "1人あたり"}</h2>
@@ -31,7 +44,7 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
       </div>
       <div className="receipt-line" role="status" aria-live="polite" aria-atomic="true">
         {result ? <>
-          {taxiGroups(result).map((group, index) =>
+          {groups.map((group, index) =>
             <div key={index} className="taxi-share">
               <div>
                 <strong>{group.label}</strong>
@@ -70,7 +83,28 @@ export function TaxiResults({ draft, calculation, table, record, hint }: ResultP
         </ul>
       </details>}
     </div>
-    <CopyAction text={result ? taxiText(result, draft.estimate, vehicle) : ""} />
+    {result && people && people > 1 && <div className="taxi-payee">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
+        <label className="font-semibold" htmlFor="taxi-paid">立て替えた人</label>
+        <select className="straight-input" id="taxi-paid" value={selected?.id ?? ""} onChange={e => {
+          setPayer(e.target.value)
+          if (!e.target.value) setPayerName("")
+        }}>
+          <option value="">指定しない</option>
+          {choices.map(choice => <option value={choice.id} key={choice.id}>{choice.label}</option>)}
+        </select>
+      </div>
+      {selected && <>
+        <label className="line-note" htmlFor="taxi-payee">共有文に載せる名前（任意）</label>
+        <input className="straight-input my-1" id="taxi-payee" value={payerName} maxLength={50}
+          onChange={e => setPayerName(e.target.value)} />
+        <p className="receipt-row mt-2"><span>{payerName.trim() || "立て替えた人"}が受け取る額</span>
+          <strong>{formatYen(result.totalFare - selected.amount)}</strong></p>
+        <p className="line-note">ほかの{people - 1}人が、自分の分をそれぞれ返します。{table && "立替者は共有文だけに入ります。"}</p>
+      </>}
+    </div>}
+    <CopyAction text={result ? taxiText(result, draft.estimate, vehicle,
+      selected && { ...selected, name: payerName.trim() }) : ""} />
     {table && <div className="fine-rule pt-4 grid gap-2">
       <h2 className="font-semibold">{table.name}のタクシー代</h2>
       <p className="note" role="status">

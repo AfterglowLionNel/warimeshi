@@ -45,14 +45,9 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
   }
 
   return <>
-    <SiteHeader active="/taxi" taxiHref={table && table.href + "/taxi"}>
-      <button type="button" disabled={record.reading}
-        onClick={() => { setDraft(undo ?? initialTaxi()); setUndo(undo ? null : draft) }}>
-        {undo ? <><Undo2 size={16} />元に戻す</> : <><RotateCcw size={16} />リセット</>}
-      </button>
-    </SiteHeader>
+    <SiteHeader active="/taxi" taxiHref={table && table.href + "/taxi"} />
     <main className="work-width taxi-tool">
-      {table && <Link className="plain-action back-to-table" href={table.href}>
+      {table && <Link className="plain-action back-to-table" href={table.href + "#checkout"}>
         <ArrowLeft size={16} className="shrink-0" />{table.name}に戻る
       </Link>}
       <div className="calc-sheet">
@@ -65,7 +60,7 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
               <button type="button" aria-pressed={!multiple} onClick={() => update({ multiple: false })}>同じ場所で降りる</button>
               <button type="button" aria-pressed={multiple} onClick={() => update({ multiple: true })}>途中で降りる</button>
             </div>
-            <div className="flex items-center justify-between gap-2 mt-4">
+            <div className="flex items-center justify-between gap-2 mt-2">
               {estimate && multiple ? <h2 className="font-semibold">距離から概算</h2> :
                 <label className="font-semibold" htmlFor={estimate ? "taxi-km" : "taxi-meter"}>{estimate ? "走行距離" : "メーター料金"}</label>}
               <button type="button" className="action-link" onClick={() => update({ estimate: !estimate })}>
@@ -81,8 +76,7 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
               <Stepper label="乗車人数" value={draft.people} onChange={people => update({ people })} />
             </div>}
             {multiple && <>
-              <StopFields stops={draft.stops} onChange={stops => update({ stops })} />
-              <div className="fare-line fine-rule">
+              <div className="fare-line split-choice">
                 <label htmlFor="taxi-split" className="font-semibold">割り方</label>
                 <select id="taxi-split" className="straight-input" value={draft.split}
                   onChange={e => update({ split: e.target.value === "segment" ? "segment" : "distance" })}>
@@ -90,23 +84,27 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
                   <option value="segment">区間ごとに割る</option>
                 </select>
               </div>
-              <details className="fine-rule taxi-extras" key={estimate ? "distance" : "meter"}>
+              <div className="taxi-origin">
+                <label htmlFor="taxi-start">出発</label>
+                <input id="taxi-start" value={draft.start} placeholder="出発地（任意）" maxLength={100} onChange={e => update({ start: e.target.value })} />
+              </div>
+              <StopFields stops={draft.stops} onChange={stops => update({ stops })} />
+              {!estimate && <details className="fine-rule taxi-extras" key={estimate ? "distance" : "meter"}>
                 <summary className="field-disclosure">
-                  <Plus size={17} aria-hidden />{estimate ? "出発地を追加" : "高速料金などを追加"}
+                  <Plus size={17} aria-hidden />高速料金などを追加
                   {!estimate && draft.extra && <span>{amountError(draft.extra) ? "金額を確認" : `+${Number(draft.extra).toLocaleString("ja-JP")}円`}</span>}
-                  {draft.start && <span>{draft.start}</span>}
                 </summary>
-                {!estimate && <>
                   <label className="block mb-1 font-semibold" htmlFor="taxi-extra">全員で均等に割る追加料金</label>
                   <NumberField id="taxi-extra" maxLength={32} value={draft.extra} onChange={extra => update({ extra })} error={amountError(draft.extra)} />
                   <p className="line-note mb-4">メーターに含まれない高速料金などを加えます。</p>
-                </>}
-                <label className="block mb-1" htmlFor="taxi-start">出発地（任意）</label>
-                <input className="straight-input" id="taxi-start" value={draft.start} maxLength={100} onChange={e => update({ start: e.target.value })} />
-              </details>
+              </details>}
             </>}
             {estimate && <FareOptions draft={draft} update={update} />}
           </fieldset>
+          <button type="button" className="plain-action taxi-clear" disabled={record.reading || record.saving}
+            onClick={() => { setDraft(undo ?? initialTaxi()); setUndo(undo ? null : draft) }}>
+            {undo ? <><Undo2 size={16} />元に戻す</> : <><RotateCcw size={16} />入力を消す</>}
+          </button>
         </div>
         <TaxiResults draft={draft} calculation={calculation} record={record} table={table} hint={calculation ? "" : resultHint(draft)} />
       </div>

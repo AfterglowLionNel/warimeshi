@@ -1,15 +1,34 @@
-.taxi-tool .page-heading { margin-bottom: 16px; }
+.taxi-tool { padding-top: 14px; }
+.taxi-tool .page-heading { margin-bottom: 8px; }
+.taxi-tool .large-number input { min-height: 54px; }
+.taxi-tool .taxi-clear { color: var(--muted-ink); font-weight: 500; margin-top: 2px; }
+.taxi-origin { display: flex; align-items: center; gap: 12px; padding-left: 26px; position: relative; }
+.taxi-origin::before { content: ""; position: absolute; left: 1px; top: 16px; width: 12px; height: 12px; border-radius: 3px; background: var(--foreground); }
+.taxi-origin::after { content: ""; position: absolute; left: 6px; top: 31px; height: 28px; border-left: 2px dashed #cdb48f; }
+.taxi-origin input { border-bottom: 1px solid var(--wm-line); min-height: 44px; min-width: 0; flex: 1; }
+.taxi-tool .split-choice { padding-block: 7px; }
+.taxi-tool .split-choice select { min-height: 44px; }
+.taxi-origin label { font-weight: 600; }
+.taxi-payee select { width: auto; min-height: 44px; max-width: 68%; padding-block: 6px; font-size: .9375rem; }
+.taxi-tool #taxi-receipt { scroll-margin-top: 16px; }
+.taxi-tool #taxi-receipt:focus:not(:focus-visible) { outline: none; }
+.taxi-bar { position: fixed; inset: auto 0 var(--dock); z-index: 36; background: var(--paper); border-top: 1px solid var(--paper-rule); }
+.taxi-bar button { width: min(var(--fit), var(--column)); margin-inline: auto; display: flex; gap: 8px; min-height: 62px; align-items: center; text-align: left; line-height: 1.45; }
+.taxi-bar span:not(.sr-only) { flex: 1 1 0; min-width: 0; }
+.taxi-bar small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-ink); }
+.taxi-bar b { font-size: 1.05rem; }
+.taxi-tool:has(.taxi-bar) :is(input, button, select, summary) { scroll-margin-bottom: 66px; }
 .taxi-tool .back-to-table { margin-block: -12px 12px; justify-content: start; text-align: left; }
 .taxi-tool fieldset:disabled { opacity: .65; }
 .taxi-tool #taxi-meter, .taxi-tool #taxi-km { text-align: right; }
-.taxi-stops { padding-top: 18px; margin-bottom: 10px; }
-.taxi-stops li { position: relative; padding-left: 26px; padding-bottom: 17px; }
+.taxi-stops { padding-top: 6px; margin-bottom: 10px; }
+.taxi-stops li { position: relative; padding-left: 26px; padding-bottom: 12px; }
 .taxi-stops li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 15px; width: 14px; height: 14px; border: 2px solid var(--primary); background: var(--background); border-radius: 50%; }
 .taxi-stops li:last-child::before { background: var(--primary); }
 .taxi-stops li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 32px; bottom: -12px; border-left: 2px dashed #cdb48f; }
-.taxi-stop-title { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
-.taxi-stop-title input { min-width: 0; flex: 1; min-height: 44px; }
-.taxi-stop-title input::placeholder { color: var(--wm-ink-3); }
+.taxi-stop-title { display: flex; margin-bottom: 4px; }
+.taxi-stop-title input { min-width: 0; flex: 1; min-height: 44px; border-radius: 9px; border: 1px solid var(--control); background: white; padding: 6px 10px; }
+.taxi-stop-title input::placeholder { color: var(--muted-ink); }
 .taxi-stop-data { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
 .taxi-stop-data .count-stepper { min-height: 48px; }
 .taxi-stops .add-stop { border-style: dashed; border-color: var(--control); color: var(--primary); min-height: 44px; margin-top: 2px; }
@@ -33,10 +52,14 @@
 .taxi-tool .receipt:has(details) { padding-bottom: 12px; }
 .taxi-tool .receipt summary { font-size: .875rem; color: var(--muted-ink); font-weight: 500; }
 @media (max-width: 365px) {
-  .taxi-stops li { padding-left: 20px; }
+  .taxi-bar b { font-size: .93rem; }
+  .taxi-stops li, .taxi-origin { padding-left: 20px; }
   .taxi-stop-data { gap: 8px; }
   .taxi-stop-data .number-field { padding-right: 6px; gap: 3px; }
 }
 @media (min-width: 900px) {
+  .taxi-tool { padding-top: 32px; }
+  .taxi-bar { display: none; }
   .taxi-tool .calculation-summary { margin-top: 68px; }
+  .taxi-tool .page-heading { margin-bottom: 20px; }
 }

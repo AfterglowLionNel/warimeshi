@@ -20,7 +20,7 @@ export function taxiGroups(result: TaxiResult) {
   }))
 }
 
-export function taxiText(result: TaxiResult, estimated: boolean, vehicle: string) {
+export function taxiText(result: TaxiResult, estimated: boolean, vehicle: string, payer?: { name: string; amount: number; label: string }) {
   const rows = taxiGroups(result).map(group => {
     const amounts = group.lines.map(row => {
       const amount = row.amount.toLocaleString("ja-JP") + "円"
@@ -28,5 +28,9 @@ export function taxiText(result: TaxiResult, estimated: boolean, vehicle: string
     })
     return `${group.label}（${group.count}人） ${amounts.join("、")}`
   })
+  if (payer) {
+    rows.push(`立て替えた人 ${payer.name ? payer.name + "・" : ""}${payer.label}`,
+      `ほかの人は${payer.name || "立て替えた人"}に自分の分を返してください。受け取り合計${(result.totalFare - payer.amount).toLocaleString("ja-JP")}円`)
+  }
   return [`${vehicle}割り勘${estimated ? "（概算）" : ""} 合計${result.totalFare.toLocaleString("ja-JP")}円`, ...rows].join("\n")
 }

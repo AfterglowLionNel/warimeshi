@@ -18,5 +18,7 @@
   .group-sessions .text-tabs button { font-size: .8125rem; }
 }
 @media (min-width: 900px) {
-  .group-index { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 56px; }
+  .group-index aside { position: sticky; top: 24px; }
+  .group-index .entry-actions button { min-height: 54px; }
+  .group-index { grid-template-columns: minmax(0, 1fr) clamp(360px, 36vw, 465px); gap: var(--work-gap); align-items: start; }
 }

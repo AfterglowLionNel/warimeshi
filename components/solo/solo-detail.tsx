@@ -156,10 +156,12 @@ export function SoloDetail({ sessionId }: { sessionId: string }) {
       </div>
     </header>
 
-    <main className="reading-width solo-detail">
-      <h1 className="page-title">{session.name}</h1>
-      <div className="text-tabs my-4" role="group" aria-label="記録の表示">
-        {tabs.map(([id, title]) => <button key={id} type="button" onClick={() => select(id)} aria-pressed={tab === id}>{title}</button>)}
+    <main className="work-width solo-detail">
+      <div className="solo-title">
+        <h1 className="page-title">{session.name}</h1>
+        <div className="text-tabs my-4" role="group" aria-label="記録の表示">
+          {tabs.map(([id, title]) => <button key={id} type="button" onClick={() => select(id)} aria-pressed={tab === id}>{title}</button>)}
+        </div>
       </div>
       {storageError && !settings && !edit && <div role="alert" className="form-error">
         {storageError} <button className="action-link" type="button" onClick={reload}>再読み込み</button>
@@ -167,99 +169,108 @@ export function SoloDetail({ sessionId }: { sessionId: string }) {
       {memo.status === "failed" && tab !== "memo" &&
         <button type="button" className="action-link" onClick={() => select("memo")}>未保存のメモを確認</button>}
 
-      {tab === "orders" ? <>
-        <div className="receipt" role="status">
-          <div className="receipt-row">
-            <span>注文 {session.orders.length}件</span>
-            <span className="flex flex-wrap items-baseline gap-x-2">合計 <Yen amount={total} /></span>
-          </div>
-        </div>
-        {deleted && <div role="status" className="receipt-row">
-          <span>{deleted.itemName || "注文"}を削除しました</span>
-          <button type="button" className="action-link" onClick={async () => {
-            if (await store.undoDelete(deleted)) { setDeleted(null); setSearch(""); setPage(1) }
-          }}><Undo2 size={15} aria-hidden />元に戻す</button>
-        </div>}
-        <div className="receipt-row items-center mb-1">
-          <h2 className="title-2">注文一覧</h2>
-          {(!!session.orders.length || filters) && <button className="plain-action" type="button" aria-expanded={filters}
-            onClick={() => setFilters(!filters)}><ListFilter size={16} aria-hidden />絞り込み・並べ替え</button>}
-        </div>
-        {filters && <div className="mb-3">
-          <input type="search" className="straight-input" placeholder="品名で検索" aria-label="品名で検索" value={search}
-            onChange={e => { setSearch(e.target.value); setPage(1) }} />
-          <div className="mt-2 flex gap-3">
-            <select aria-label="並べ替えの基準" className="straight-input" value={by}
-              onChange={e => { setBy(e.target.value as SortField); setPage(1) }}>
-              <option value="createdAt">登録順</option><option value="itemName">品名</option>
-              <option value="unitPrice">単価</option><option value="quantity">数量</option>
-            </select>
-            <button type="button" className="outline-action shrink-0" onClick={() => { setAscending(!ascending); setPage(1) }}>
-              <ArrowUpDown size={16} aria-hidden />{ascending ? "昇順" : "降順"}
-            </button>
-          </div>
-        </div>}
-        {!!normalized && <button type="button" className="action-link" onClick={() => { setSearch(""); setPage(1) }}>「{search}」を解除（{matches.length}件）</button>}
-        {!visible.length && <p className="note my-5">{normalized ? "一致する注文がありません。" : "「注文を追加」から、単価と数量を入力してください。"}</p>}
-        <ul>{visible.map(row => <li key={row.id} className="fine-rule">
-          <button type="button" className="solo-entry w-full" onClick={e => begin(row, e.currentTarget)}>
-            <span><strong>{row.itemName || "品名なし"}</strong><span className="note ml-2">{formatYen(row.unitPrice)} × {row.quantity}</span></span>
-            <strong>{formatYen(row.lineTotal)}</strong>
-            <ChevronRight size={16} aria-hidden /><span className="sr-only">注文を編集</span>
-          </button>
-        </li>)}</ul>
-        {pages > 1 && <nav aria-label="注文のページ" className="flex items-center justify-between mt-4">
-          <button type="button" className="outline-action" disabled={current === 1} onClick={() => setPage(current - 1)}>前へ</button>
-          <span>{current} / {pages}</span>
-          <button type="button" className="outline-action" disabled={current === pages} onClick={() => setPage(current + 1)}>次へ</button>
-        </nav>}
-        <div className="solo-add">
-          <button type="button" ref={add} className="main-action w-full" onClick={e => begin("new", e.currentTarget)}><Plus size={18} aria-hidden />注文を追加</button>
-        </div>
-      </> : tab === "split" ? <section className="grid gap-5 pt-2">
-        <div className="flex items-center justify-between gap-2">
-          <label className="font-semibold" htmlFor="solo-split-count">人数</label>
-          <div className="w-32"><NumberField id="solo-split-count" unit="人" value={split} onChange={setSplit} /></div>
-        </div>
-        {!count ? <p role="alert" className="form-error">人数は1〜99人の整数で入力してください。</p> :
-          <div className="receipt" aria-live="polite">
-            <div className="receipt-row">
-              <h2 className="font-semibold">1人あたり</h2>
-              <span className="text-sm">合計 {formatYen(total)} ・ {count}人</span>
+      <div className="solo-work" data-tab={tab}>
+        <div className="solo-tools">
+          {tab === "orders" ? <>
+            <div className="receipt" role="status">
+              <div className="receipt-row">
+                <span>注文 {session.orders.length}件</span>
+                <span className="flex flex-wrap items-baseline gap-x-2">合計 <Yen amount={total} /></span>
+              </div>
             </div>
-            <div className="receipt-line">{groups.map(group =>
-              <div key={group.amount} className="flex flex-wrap items-baseline justify-end gap-x-3">
-                <Yen amount={group.amount} />{groups.length > 1 && <strong>× {group.count}人</strong>}
-              </div>)}</div>
+            <div className="solo-add">
+              <button type="button" ref={add} className="main-action w-full" onClick={e => begin("new", e.currentTarget)}><Plus size={18} aria-hidden />注文を追加</button>
+            </div>
+          </> : tab === "split" ? <section className="grid gap-5 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="font-semibold" htmlFor="solo-split-count">人数</label>
+              <div className="w-32"><NumberField id="solo-split-count" unit="人" value={split} onChange={setSplit} /></div>
+            </div>
+            {!count ? <p role="alert" className="form-error">人数は1〜99人の整数で入力してください。</p> :
+              <div className="receipt" aria-live="polite">
+                <div className="receipt-row">
+                  <h2 className="font-semibold">1人あたり</h2>
+                  <span className="text-sm">合計 {formatYen(total)} ・ {count}人</span>
+                </div>
+                <div className="receipt-line">{groups.map(group =>
+                  <div key={group.amount} className="flex flex-wrap items-baseline justify-end gap-x-3">
+                    <Yen amount={group.amount} />{groups.length > 1 && <strong>× {group.count}人</strong>}
+                  </div>)}</div>
+              </div>}
+            <CopyAction disabled={!count} text={text} />
+          </section> : <section className="pt-2">
+            <label htmlFor="solo-memo" className="font-semibold block mb-2">メモ</label>
+            <textarea id="solo-memo" value={memo.draft} className="straight-input" rows={7} placeholder="お店の名前や参加した人など"
+              onChange={e => saveMemo(e.target.value)} />
+            <div className="receipt-row note">
+              <span role="status">{memo.status === "saved" ? "保存しました" : memo.status === "failed" ? "入力を保持しています" : "このブラウザーに自動保存"}</span>
+              <span>{memo.draft.length}文字</span>
+            </div>
+            {memo.status === "failed" && <div className="flex flex-wrap gap-x-4">
+              <button type="button" className="action-link" onClick={() => saveMemo(memo.draft)}>保存を再試行</button>
+              <CopyAction text={memo.draft} label="入力をコピー" className="plain-action" />
+              <ConfirmAction title="保存済みのメモを開きますか？" action="保存済みのメモを開く"
+                detail="この画面で未保存の入力は消えます。必要な場合は先にコピーしてください。"
+                onConfirm={() => {
+                  try { sessionStorage.removeItem(memoKey) } catch { /* optional draft */ }
+                  reload()
+                  setMemo({ draft: session.memo ?? "", base: session.memo ?? "", status: "" })
+                }}>
+                <button className="plain-action" type="button">保存済みのメモを確認</button>
+              </ConfirmAction>
+            </div>}
+            <h2 className="font-semibold mt-6">定型文を挿入</h2>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {["お店", "日時", "参加者", "幹事", "支払い方法"].map(label => <button key={label} className="outline-action" type="button"
+                onClick={() => saveMemo(memo.draft + (memo.draft ? "\n" : "") + label + "　")}>{label}</button>)}
+            </div>
+          </section>}
+        </div>
+        <section className="solo-lines" aria-label="注文の一覧と編集">
+          {deleted && <div role="status" className="receipt-row">
+            <span>{deleted.itemName || "注文"}を削除しました</span>
+            <button type="button" className="action-link" onClick={async () => {
+              if (await store.undoDelete(deleted)) { setDeleted(null); setSearch(""); setPage(1) }
+            }}><Undo2 size={15} aria-hidden />元に戻す</button>
           </div>}
-        <CopyAction disabled={!count} text={text} />
-      </section> : <section className="pt-2">
-        <label htmlFor="solo-memo" className="font-semibold block mb-2">メモ</label>
-        <textarea id="solo-memo" value={memo.draft} className="straight-input" rows={7} placeholder="お店の名前や参加した人など"
-          onChange={e => saveMemo(e.target.value)} />
-        <div className="receipt-row note">
-          <span role="status">{memo.status === "saved" ? "保存しました" : memo.status === "failed" ? "入力を保持しています" : "このブラウザーに自動保存"}</span>
-          <span>{memo.draft.length}文字</span>
-        </div>
-        {memo.status === "failed" && <div className="flex flex-wrap gap-x-4">
-          <button type="button" className="action-link" onClick={() => saveMemo(memo.draft)}>保存を再試行</button>
-          <CopyAction text={memo.draft} label="入力をコピー" className="plain-action" />
-          <ConfirmAction title="保存済みのメモを開きますか？" action="保存済みのメモを開く"
-            detail="この画面で未保存の入力は消えます。必要な場合は先にコピーしてください。"
-            onConfirm={() => {
-              try { sessionStorage.removeItem(memoKey) } catch { /* optional draft */ }
-              reload()
-              setMemo({ draft: session.memo ?? "", base: session.memo ?? "", status: "" })
-            }}>
-            <button className="plain-action" type="button">保存済みのメモを確認</button>
-          </ConfirmAction>
-        </div>}
-        <h2 className="font-semibold mt-6">定型文を挿入</h2>
-        <div className="flex flex-wrap gap-2 mt-2">
-          {["お店", "日時", "参加者", "幹事", "支払い方法"].map(label => <button key={label} className="outline-action" type="button"
-            onClick={() => saveMemo(memo.draft + (memo.draft ? "\n" : "") + label + "　")}>{label}</button>)}
-        </div>
-      </section>}
+          <div className="receipt-row items-center mb-1">
+            <h2 className="title-2">注文一覧</h2>
+            {(!!session.orders.length || filters) && <button className="plain-action" type="button" aria-expanded={filters}
+              onClick={() => setFilters(!filters)}><ListFilter size={16} aria-hidden />絞り込み・並べ替え</button>}
+          </div>
+          {filters && <div className="mb-3">
+            <input type="search" className="straight-input" placeholder="品名で検索" aria-label="品名で検索" value={search}
+              onChange={e => { setSearch(e.target.value); setPage(1) }} />
+            <div className="mt-2 flex gap-3">
+              <select aria-label="並べ替えの基準" className="straight-input" value={by}
+                onChange={e => { setBy(e.target.value as SortField); setPage(1) }}>
+                <option value="createdAt">登録順</option><option value="itemName">品名</option>
+                <option value="unitPrice">単価</option><option value="quantity">数量</option>
+              </select>
+              <button type="button" className="outline-action shrink-0" onClick={() => { setAscending(!ascending); setPage(1) }}>
+                <ArrowUpDown size={16} aria-hidden />{ascending ? "昇順" : "降順"}
+              </button>
+            </div>
+          </div>}
+          {!!normalized && <button type="button" className="action-link" onClick={() => { setSearch(""); setPage(1) }}>「{search}」を解除（{matches.length}件）</button>}
+          {!visible.length && <p className="note my-5">{normalized ? "一致する注文がありません。" : "「注文を追加」から、単価と数量を入力してください。"}</p>}
+          {!!visible.length && <div className="solo-columns" aria-hidden="true">
+            <span>品名</span><span>単価 × 数量</span><span>金額</span>
+          </div>}
+          <ul>{visible.map(row => <li key={row.id} className="fine-rule">
+            <button type="button" className="solo-entry w-full" onClick={e => begin(row, e.currentTarget)}>
+              <span className="solo-product"><strong>{row.itemName || "品名なし"}</strong><span className="note ml-2">{formatYen(row.unitPrice)} × {row.quantity}</span></span>
+              <strong>{formatYen(row.lineTotal)}</strong>
+              <ChevronRight size={16} aria-hidden /><span className="sr-only">注文を編集</span>
+            </button>
+          </li>)}</ul>
+          {pages > 1 && <nav aria-label="注文のページ" className="flex items-center justify-between mt-4">
+            <button type="button" className="outline-action" disabled={current === 1} onClick={() => setPage(current - 1)}>前へ</button>
+            <span>{current} / {pages}</span>
+            <button type="button" className="outline-action" disabled={current === pages} onClick={() => setPage(current + 1)}>次へ</button>
+          </nav>}
+        </section>
+      </div>
       {edit && <SoloOrderForm sessionId={sessionId} current={edit === "new" ? null : edit} onSave={save} onClose={close}
         onDelete={remove} error={storageError} />}
     </main>

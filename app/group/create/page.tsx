@@ -157,7 +157,7 @@ export default function CreateTablePage() {
     <SiteHeader active="/group">
       <Link href="/group"><ArrowLeft size={16} aria-hidden />テーブル一覧</Link>
     </SiteHeader>
-    <main className="reading-width">
+    <main className="work-width table-create">
       <div className="page-heading">
         <div>
           <p className="note mb-1">テーブルを作る<span className="ml-3">{step} / 2</span></p>
@@ -166,18 +166,18 @@ export default function CreateTablePage() {
         <CheersArt />
       </div>
       <form className="space-y-5" onSubmit={handleSubmit}>
-        {step === 1 ? <fieldset className="space-y-4" disabled={!draftLoaded || isLoading}>
+        {step === 1 ? <fieldset className="create-info space-y-4" disabled={!draftLoaded || isLoading}>
           <div>
             <label className="block font-semibold mb-1.5" htmlFor="tableName">テーブル名</label>
             <input className="straight-input" id="tableName" maxLength={100} placeholder="例　金曜の打ち上げ" required
               value={tableName} onChange={e => setTableName(e.target.value)} />
           </div>
-          <div>
+          <div className="create-half">
             <label className="block font-semibold mb-1.5" htmlFor="eventDate">開催日</label>
             <input className="straight-input" id="eventDate" type="date" required value={eventDate}
               onChange={e => setEventDate(e.target.value)} />
           </div>
-          <div>
+          <div className="create-half">
             <label className="block font-semibold mb-1.5" htmlFor="displayName">あなたの名前</label>
             <input className="straight-input" id="displayName" autoComplete="nickname" maxLength={50} placeholder="例　ゆう" required
               value={displayName} onChange={e => setDisplayName(e.target.value)} aria-describedby="display-note" />

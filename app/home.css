@@ -22,9 +22,13 @@
   .home-links .tool-entry:not(:first-child) svg:last-child { display: block; }
 }
 @media (min-width: 900px) {
-  .home { display: grid; grid-template-columns: 44fr 46fr; column-gap: 40px; padding-block: clamp(44px, 8vh, 96px); }
-  .home-meal { width: 300px; margin-bottom: 18px; }
-  .home .page-title { font-size: 2rem; }
+  .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: clamp(50px, 7vw, 110px); padding-block: clamp(44px, 8vh, 100px); }
+  .home-meal { width: min(77%, 390px); margin-bottom: 20px; }
+  .home .page-title { font-size: clamp(2rem, 2.65vw, 2.35rem); }
+  .home .entry-actions > * { min-height: 56px; }
+  .home .last-table .page-title { font-size: 1.8rem; }
+  .home .last-table { padding-block: 24px; }
+  .home-links .tool-entry:not(:first-child) { gap: 12px; }
   .home-text { font-size: 1.05rem; margin-bottom: 28px; }
   .home-links { margin-top: 0; }
   .tool-entry:first-child { gap: 18px; min-height: 112px; }

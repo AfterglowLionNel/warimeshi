@@ -19,7 +19,7 @@ function Row({ href, label, icon: Icon }: { href: string; label: string; icon: L
 export default function MenuPage() {
   return <>
     <SiteHeader active="/menu" />
-    <main className="reading-width">
+    <main className="work-width other-page">
       <h1 className="page-title mb-5">その他</h1>
       <nav aria-label="注文の記録">
         <Link href="/solo" className="flex items-center gap-3 pb-4 hover:text-primary">

@@ -14,7 +14,7 @@ export default function ContactPage() {
 
   return <>
     <SiteHeader active="/menu"><Link href="/menu"><ArrowLeft size={16} aria-hidden />その他</Link></SiteHeader>
-    <main className="reading-width">
+    <main className="work-width contact-page">
       <div className="page-heading"><h1>お問い合わせ</h1><TicketArt /></div>
       <section>
         <h2 className="title-2 mb-2">運営に相談する</h2>

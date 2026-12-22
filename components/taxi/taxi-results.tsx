@@ -24,7 +24,7 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
     return {
       id: JSON.stringify([i, group.label, amount, group.count]),
       label, amount,
-      option: namedStop ? `${i + 1}か所目・${formatYen(amount)}　${group.label}` : label,
+      option: namedStop ? `${i + 1}か所目・${formatYen(amount)}\u3000${group.label}` : label,
     }
   }))
   const selected = choices.find(item => item.id === draft.payee?.id)

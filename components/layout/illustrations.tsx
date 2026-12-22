@@ -81,7 +81,6 @@ export function TableArt() {
         <path d="m21-3 3-2m16 4 5-3M30-13l1-1" stroke="#ffdda0" strokeWidth="3"/>
         <path d="M10-4q-1-9 7-12l8 10Z" fill="#ffda50"/>
       </Plate>
-      <path d="M-3-34h74m-65-6h56" stroke="#a14e25" strokeWidth="3"/>
     </g>
     <g transform="translate(44 76) scale(.7)">
       <Plate>
@@ -96,9 +95,14 @@ export function TableArt() {
         <path d="m18-4 9 3m6-6 10-2m-7 10 13-4" strokeWidth="2.6"/>
       </Plate>
     </g>
-    <ellipse cx="125" cy="88" rx="18" ry="7" fill={light}/>
-    <ellipse cx="125" cy="89" rx="10" ry="3.3" fill="#893b24" strokeWidth="1.4"/>
-    <path d="m79 96 82 3m-82 1 82 3" strokeWidth="2.4"/>
+    {[81, 124].map((x, index) => <g key={x} transform={`translate(${x} 82)`}>
+      <path d="M14 20v5h14v-5" fill="#be5933" />
+      <path d="M0 1q1 21 21 21T42 1Z" fill={index ? "#de7143" : "#fff8db"} />
+      <ellipse cx="21" cy="1" rx="21" ry="5" fill="#fff8df"/>
+      <path d="M4 2q-1-5 4-6 3-6 9-4 6-6 12 0 9-1 9 10q-13 6-34 0Z" fill="#fffefa" strokeWidth="1.8" />
+      <path d="M13-2h2m4-3 3 1m5 3 2-1" strokeWidth="1.5"/>
+    </g>)}
+    <path d="m169 94 36-6m-34 11 37-8" stroke="#a14e25" strokeWidth="2.4"/>
     <path d="M103 32q-5-5-2-9m14 7q-6-7-1-13m14 12q-4-5 0-10" strokeWidth="2.1"/>
   </Drawing>
 }

@@ -14,11 +14,14 @@ export function TableEntrance({ compact = false }: { compact?: boolean }) {
 
 export function AiEntrance() {
   return <Link href="/guide/ai" className="ai-entrance">
-    <PhotoArt />
-    <div>
-      <strong>写真から注文を記録</strong>
-      <span>ChatGPT・Claudeと連携する</span>
+    <div className="ai-example">
+      <PhotoArt />
+      <div>
+        <strong>写真や会話から記録</strong>
+        <span>「健太に450円のハイボールを2杯」</span>
+        <span>健太 ハイボール × 2 <b className="ml-2">900円</b></span>
+      </div>
     </div>
-    <ChevronRight size={19} aria-hidden />
+    <div className="ai-connect">ChatGPT・Claudeをつなぐ<ChevronRight size={17} aria-hidden /></div>
   </Link>
 }

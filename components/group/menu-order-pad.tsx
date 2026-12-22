@@ -11,7 +11,7 @@ import { finishOperation, menuHeaders, operationId } from "@/lib/menu/client"
 import { groupMenuByCategory, type MenuItem } from "@/lib/menu/types"
 import type { TableMember } from "@/lib/types/group"
 import type { BillingSettings } from "@/lib/utils/billing"
-import { formatCurrency } from "@/lib/utils/format"
+import { formatYen } from "@/lib/utils/format"
 import { allocateYen, orderTotal } from "@/lib/utils/money"
 import { MenuEditor } from "./menu-editor"
 
@@ -270,7 +270,7 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
                     <li key={item.id} className={`flex items-center gap-3 px-3.5 py-2 ${i ? "border-t border-[var(--wm-line)]" : ""}`}>
                       <div className="min-w-0 flex-1">
                         <div className="break-words text-[14.5px] font-medium leading-snug">{item.name}</div>
-                        <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">{formatCurrency(item.unitPrice)}</div>
+                        <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">{formatYen(item.unitPrice)}</div>
                       </div>
                       {stepper(item, chosen, qty, canAdd)}
                     </li>
@@ -300,7 +300,7 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
       {count > 0 && active && (
         <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] z-40 px-4 md:bottom-5">
           <button ref={reviewButton} type="button" onClick={() => { setError(""); setReviewOpen(true) }} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-[var(--wm-accent)] px-5 text-white transition active:scale-[0.99] active:bg-[var(--wm-accent-pressed)]" style={{ boxShadow: "0 8px 22px rgba(200, 85, 61, 0.32)" }}>
-            <span className="wm-num text-[15px] font-bold">{count}品 {formatCurrency(subtotal)}<span className="ml-1 text-[11px] font-medium opacity-80">（{priceLabel}）</span></span>
+            <span className="wm-num text-[15px] font-bold">{count}品 {formatYen(subtotal)}<span className="ml-1 text-[11px] font-medium opacity-80">（{priceLabel}）</span></span>
             <span className="text-[14px] font-semibold">確認して登録</span>
           </button>
         </div>
@@ -328,8 +328,8 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
                           <div className="min-w-0 flex-1">
                             <div className="break-words text-[14px] font-medium leading-snug">{item.name}</div>
                             <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">
-                              {formatCurrency(total)}
-                              {shares && <>（1人 {shares[0] === shares[shares.length - 1] ? formatCurrency(shares[0]) : `${formatCurrency(shares[shares.length - 1])}〜${formatCurrency(shares[0])}`}）</>}
+                              {formatYen(total)}
+                              {shares && <>（1人 {shares[0] === shares[shares.length - 1] ? formatYen(shares[0]) : `${formatYen(shares[shares.length - 1])}〜${formatYen(shares[0])}`}）</>}
                             </div>
                           </div>
                           {stepper(item, ids, line.qty, true)}
@@ -344,7 +344,7 @@ export function MenuOrderPad({ tableId, userId, currentMemberId, members, billin
           </div>
           <div className="space-y-2 border-t px-5 py-3">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex items-baseline justify-between text-[14px]"><span>{count}品の小計（{priceLabel}）</span><span className="wm-num text-[18px] font-bold">{formatCurrency(subtotal)}</span></div>
+            <div className="flex items-baseline justify-between text-[14px]"><span>{count}品の小計（{priceLabel}）</span><span className="wm-num text-[18px] font-bold">{formatYen(subtotal)}</span></div>
             <Button type="button" className="min-h-12 w-full text-[15px]" disabled={busy || count === 0} onClick={submit}>{busy ? "登録中…" : "注文を登録"}</Button>
           </div>
         </DialogContent>

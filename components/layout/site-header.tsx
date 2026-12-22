@@ -4,7 +4,7 @@ import { BrandMark } from "./brand-mark"
 
 const links = [
   ["/group", "グループ"], ["/taxi", "タクシー"], ["/calc", "計算"], ["/solo", "ソロ"],
-  ["/guide/ai", "AI連携"], ["/menu", "メニュー"],
+  ["/guide/ai", "AIで記録"], ["/menu", "その他"],
 ]
 
 export function SiteHeader({ active, children, minimal = false, taxiHref }: {

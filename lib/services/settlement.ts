@@ -1,4 +1,5 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { eq, and, isNull } from "drizzle-orm"
@@ -148,6 +149,12 @@ export type SettleOptions = {
   ownerOnly?: boolean
   // MCP の確認コード用。計算時点の会計の状態が一致するときだけ保存する。
   expectedSnapshot?: string
+  // 別端末から割り方を更新したとき、先に開いていた画面で上書きしない。
+  expectedRevision?: string
+}
+
+function settlementRevision(settings: unknown) {
+  return createHash("sha256").update(JSON.stringify(settings ?? null)).digest("hex")
 }
 
 export async function settleTable(userId: string, body: SettleBody, options: SettleOptions = {}) {
@@ -175,6 +182,10 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     }
     if (options.ownerOnly && lockedTable.ownerUserId && lockedTable.ownerUserId !== userId) {
       return NextResponse.json({ error: "精算の確定は幹事だけができます", code: "owner_only" }, { status: 403 })
+    }
+
+    if (options.expectedRevision && options.expectedRevision !== settlementRevision(lockedTable.settlementSettings)) {
+      return NextResponse.json({ error: "別の画面で割り方が更新されました。最新の会計を確認してください。", code: "stale_settings" }, { status: 409 })
     }
 
     // Get all members
@@ -395,6 +406,7 @@ export async function getSettlement(userId: string, tableId: string) {
 
   return NextResponse.json({
     data: enriched,
+    revision: settlementRevision(tableRow?.settlementSettings),
     needsRecalculation: !!payerMemberId && !matchesSettlementSnapshot(settings.snapshot, memberNames, allOrders, tableRow?.billingSettings),
     memberAmounts,
     totalAmount,

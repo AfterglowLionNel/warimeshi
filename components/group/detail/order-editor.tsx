@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { menuHeaders } from "@/lib/menu/client"
 import { MAX_ORDER_TOTAL, orderTotal } from "@/lib/utils/money"
 import type { TableMember } from "@/lib/types/group"
-import { NumberField } from "@/components/layout/controls"
+import { ConfirmAction, NumberField } from "@/components/layout/controls"
 import type { DisplayOrder } from "./order-entry"
 
 function sharedKey(tableId: string, entry: DisplayOrder) {
@@ -15,7 +15,7 @@ function sharedKey(tableId: string, entry: DisplayOrder) {
   }
 }
 
-export async function removeOrder(tableId: string, entry: DisplayOrder, refresh: () => Promise<void>) {
+async function removeOrder(tableId: string, entry: DisplayOrder, refresh: () => Promise<void>) {
   try {
     const res = await fetch(entry.isGrouped ? "/api/orders" : `/api/orders/${entry.key}`, {
       method: "DELETE", headers: menuHeaders(), signal: AbortSignal.timeout(15000),
@@ -111,6 +111,14 @@ export function OrderEditor({ entry, tableId, members, onCancel, onSaved }: {
       {valid ? <span className="font-semibold text-right">合計 {total.toLocaleString("ja-JP")}円</span> :
         <span role="alert" className="form-error">{totalOnly ? "合計は0〜100,000,000円の整数です。" : "単価は0〜10,000,000円、数量は1〜10,000個で、合計は100,000,000円以内です。"}</span>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      <ConfirmAction title={entry.isGrouped ? "シェアした注文を削除しますか？" : "注文を削除しますか？"}
+        detail={`${entry.memberNames.join("、")}の「${entry.itemName || "品名なし"}」${entry.totalAmount.toLocaleString("ja-JP")}円を削除します。`}
+        action="削除する" onConfirm={() => {
+          setPending(true)
+          void removeOrder(tableId, entry, onSaved).finally(() => setPending(false))
+        }}>
+        <button className="action-link justify-self-start" type="button">この注文を削除</button>
+      </ConfirmAction>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="outline-action" onClick={onCancel}>キャンセル</button>
         <button type="submit" className="main-action" disabled={!valid}>{pending ? "保存中…" : "保存する"}</button>

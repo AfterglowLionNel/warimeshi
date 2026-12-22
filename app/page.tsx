@@ -5,7 +5,9 @@ import { SiteHeader } from "@/components/layout/site-header"
 import { CalculatorArt, TableArt, TaxiArt, TicketArt } from "@/components/layout/illustrations"
 import { AiEntrance, TableEntrance } from "@/components/landing/table-entrance"
 import { IndexState } from "@/components/landing/index-state"
-import { indexIdentity, loadTableIndex } from "@/lib/services/table-index"
+import { AiOrderLauncher } from "@/components/group/ai-order-launcher"
+import { eventLabel } from "@/lib/utils/event-label"
+import { indexIdentity, loadTableIndex, getMyLatestPayment } from "@/lib/services/table-index"
 import { publicPage, privatePage } from "@/lib/page-metadata"
 import "./home.css"
 
@@ -25,6 +27,7 @@ export default async function HomePage() {
   const nonce = (await headers()).get("x-nonce") ?? undefined
   const { user, tables: [latest], status } = await loadTableIndex(true)
   const member = user && !user.isGuest
+  const payment = latest && user ? await getMyLatestPayment(user.id, latest.id) : null
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -68,22 +71,22 @@ export default async function HomePage() {
             <Link href="/group" className="action-link">すべて見る<ChevronRight size={15} /></Link>
           </div>
           <div className="last-table receipt">
-            <span className="note">{latest.event_date.replaceAll("-", "/")} {latest.member_count}人</span>
+            <span className="note">{eventLabel(latest.event_date)} ・ {latest.member_count}人</span>
             <h1 className="page-title my-1">{latest.name}</h1>
-            <div className="receipt-line receipt-row"><span>注文 {latest.order_count}件</span>
-              <strong className="yen">{latest.total_amount.toLocaleString("ja-JP")}<small>円</small></strong>
+            <div className="receipt-line receipt-row"><span>{payment?.label ?? `注文 ${latest.order_count}件の合計`}</span>
+              <strong className="yen">{(payment?.amount ?? latest.total_amount).toLocaleString("ja-JP")}<small>円</small></strong>
             </div>
           </div>
-          <Link href={`/group/table/${latest.invite_token}#orders`} className="main-action w-full my-4">
-            {latest.is_locked ? "会計を見る" : "注文に戻る"}<ArrowRight size={18} />
+          <Link href={`/group/table/${latest.invite_token}#${payment ? "checkout" : "orders"}`} className="main-action w-full mt-4 mb-1">
+            {payment ? "お会計を見る" : "注文を続ける"}<ArrowRight size={18} />
           </Link>
+          <AiOrderLauncher table={latest.name} date={latest.event_date} guest={!member} className="action-link mb-1" />
           <TableEntrance compact />
         </> : <>
           <div className="home-meal"><TableArt /></div>
           <h1 className="page-title">飲み会の割り勘</h1>
           <p className="home-text">注文から支払いまで、<wbr />みんなで確認できます。</p>
           <TableEntrance />
-          <Link href="/group" className="plain-action home-group-link">グループ割り勘の使い方<ChevronRight size={16} /></Link>
         </>}
       </div>
       <div className="home-links">
@@ -96,6 +99,7 @@ export default async function HomePage() {
               <ChevronRight size={19} aria-hidden />
             </Link>)}
         </nav>
+        <Link href="/guide" className="plain-action home-group-link">使い方を見る<ChevronRight size={16} /></Link>
       </div>
     </main>
   </>

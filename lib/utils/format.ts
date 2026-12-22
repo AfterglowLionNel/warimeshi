@@ -9,3 +9,7 @@ export function parseCurrency(value: string): number {
 }
 
 // 招待トークン生成は @/lib/utils/invite-token (server-only) に移動。
+
+export function formatYen(amount: number) {
+  return amount.toLocaleString("ja-JP") + "円"
+}

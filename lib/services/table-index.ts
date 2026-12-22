@@ -1,12 +1,14 @@
 import "server-only"
 import { cache } from "react"
 import { cookies } from "next/headers"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { resolveUserIdFromGuestToken } from "@/lib/auth/permissions"
 import { db } from "@/lib/db"
-import { users } from "@/lib/db/schema"
+import { tableMembers, users } from "@/lib/db/schema"
 import { getTableSummaries } from "./tables"
+import { getSettlement } from "./settlement"
+import { myPayment, type PaymentLine } from "@/lib/utils/my-payment"
 
 // cache() is scoped to the current render. Never share private results across requests.
 export const indexIdentity = cache(async () => {
@@ -33,3 +35,20 @@ export async function loadTableIndex(latestOnly = false) {
 }
 
 export type TableIndex = Awaited<ReturnType<typeof loadTableIndex>>
+
+/** Only display a saved, current settlement. A failed lookup must never imply that a transfer is due. */
+export async function getMyLatestPayment(userId: string, tableId: string) {
+  try {
+    const [member] = await db.select({ id: tableMembers.id, name: tableMembers.displayName })
+      .from(tableMembers).where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId))).limit(1)
+    if (!member) return null
+    const response = await getSettlement(userId, tableId)
+    if (!response.ok) return null
+    const saved = await response.json() as { needsRecalculation: boolean; payerId?: string; data: PaymentLine[] }
+    if (!saved.payerId || saved.needsRecalculation) return null
+    return { name: member.name, ...myPayment(saved.data, member.id) }
+  } catch (error) {
+    console.error("home-payment", { type: error instanceof Error ? error.name : "UnknownError" })
+    return null
+  }
+}

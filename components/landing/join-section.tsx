@@ -17,14 +17,14 @@ export function JoinSection({ className = "outline-action" }: { className?: stri
   const [value, setValue] = useState("")
   const [error, setError] = useState("")
   const router = useRouter()
-  const scanner = useQrScanner(join)
+  const { isScanning, videoRef, canvasRef, stopCamera, startCamera, cameraLoading, cameraError } = useQrScanner(join)
   function join(input: string) {
     const token = inviteToken(input)
     if (!token) {
       setError("招待リンクか招待コードを確かめてください。")
       return false
     }
-    scanner.stopCamera()
+    stopCamera()
     setOpen(false)
     router.push(`/group/join/${token}`)
     return true
@@ -34,7 +34,7 @@ export function JoinSection({ className = "outline-action" }: { className?: stri
     setOpen(next)
     setValue("")
     setError("")
-    if (!next) scanner.stopCamera()
+    if (!next) stopCamera()
   }}>
     <DialogTrigger asChild>
       <button type="button" className={className}><QrCode size={19} aria-hidden />招待から参加</button>
@@ -44,16 +44,16 @@ export function JoinSection({ className = "outline-action" }: { className?: stri
         <DialogTitle>招待から参加</DialogTitle>
         <DialogDescription>QRコードを読み取るか、届いたリンクを貼り付けてください。</DialogDescription>
       </DialogHeader>
-      {scanner.isScanning ? <div className="relative">
-        <video ref={scanner.videoRef} aria-label="招待のQRコードを読み取ります" className="w-full aspect-square object-cover rounded-lg bg-black" autoPlay playsInline muted />
-        <canvas ref={scanner.canvasRef} hidden />
-        <button type="button" className="outline-action absolute top-2 right-2" onClick={scanner.stopCamera}><X size={18} />カメラを閉じる</button>
-      </div> : scanner.cameraLoading ?
-        <button type="button" className="outline-action" onClick={scanner.stopCamera}>カメラの起動を中止</button> :
-        <button type="button" className="outline-action" onClick={() => { setError(""); void scanner.startCamera() }}>
+      {isScanning ? <div className="relative">
+        <video ref={videoRef} aria-label="招待のQRコードを読み取ります" className="w-full aspect-square object-cover rounded-lg bg-black" autoPlay playsInline muted />
+        <canvas ref={canvasRef} hidden />
+        <button type="button" className="outline-action absolute top-2 right-2" onClick={stopCamera}><X size={18} />カメラを閉じる</button>
+      </div> : cameraLoading ?
+        <button type="button" className="outline-action" onClick={stopCamera}>カメラの起動を中止</button> :
+        <button type="button" className="outline-action" onClick={() => { setError(""); void startCamera() }}>
           <Camera size={20} aria-hidden />QRコードを読み取る
         </button>}
-      {scanner.cameraError && <p role="status" className="form-error">{scanner.cameraError}</p>}
+      {cameraError && <p role="status" className="form-error">{cameraError}</p>}
       <form className="grid gap-3 pt-4 fine-rule" onSubmit={e => { e.preventDefault(); join(value) }}>
         <label htmlFor="invite" className="font-semibold">招待リンク・招待コード</label>
         <input id="invite" className="straight-input" autoCapitalize="off" spellCheck={false}

@@ -29,7 +29,12 @@ export async function POST(request: Request) {
   const parsed = settleBodySchema.safeParse(await readJson(request))
   if (!parsed.success) return NextResponse.json({ error: "分け方の入力が不正です。参加者と金額を確認してください。" }, { status: 400 })
   // 誰が払うか・誰を0円にするかを決め直せるのは幹事だけ。
-  return settleTable(userId, parsed.data, { ownerOnly: true })
+  const expectedSnapshot = request.headers.get("X-Settlement-Snapshot") ?? undefined
+  const expectedRevision = request.headers.get("X-Settlement-Revision") ?? undefined
+  if ([expectedSnapshot, expectedRevision].some(value => value !== undefined && !/^[0-9a-f]{64}$/.test(value))) {
+    return NextResponse.json({ error: "会計のプレビューをやり直してください。" }, { status: 400 })
+  }
+  return settleTable(userId, parsed.data, { ownerOnly: true, expectedSnapshot, expectedRevision })
 }
 
 export async function GET(request: Request) {

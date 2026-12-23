@@ -1,7 +1,8 @@
 import "server-only"
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, exists, gt, inArray, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { oauthAuthRequests, oauthCodes, oauthGrants, oauthTokens, users } from "@/lib/db/schema"
+import { oauthAuthRequests, oauthClients, oauthCodes, oauthGrants, oauthTokens, users } from "@/lib/db/schema"
+import { providerForRedirects } from "@/lib/ai-setup"
 import {
   ACCESS_TOKEN_TTL_SEC, AUTH_CODE_TTL_SEC, AUTH_REQUEST_TTL_SEC, REFRESH_TOKEN_TTL_SEC,
   hashToken, issuer, mcpResource, parseScopes, randomToken, redirectMatches, sameResource, userAllowed, verifyPkce,
@@ -155,17 +156,29 @@ export async function verifyAccessToken(token: string): Promise<Actor | null> {
 
 // Approval alone does not mean a connection completed. A usable refresh
 // token keeps a connected account active after its short access token expires.
+function activeConnection() {
+  return and(eq(oauthGrants.resource, mcpResource()),
+    exists(db.select({ one: sql`1` }).from(oauthTokens).where(and(
+      eq(oauthTokens.grantId, oauthGrants.id), inArray(oauthTokens.kind, ["access", "refresh"]),
+      isNull(oauthTokens.replacedAt), gt(oauthTokens.expiresAt, new Date()),
+    ))))
+}
+
 export async function hasActiveAiConnection(userId: string) {
   const [row] = await db.select({ id: oauthGrants.id }).from(oauthGrants)
-    .innerJoin(oauthTokens, eq(oauthTokens.grantId, oauthGrants.id))
-    .where(and(eq(oauthGrants.userId, userId), eq(oauthGrants.resource, mcpResource()),
-      isNull(oauthGrants.revokedAt), isNull(oauthTokens.replacedAt), gt(oauthTokens.expiresAt, new Date())))
+    .where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt), activeConnection()))
     .limit(1)
   return !!row
 }
 
 export async function listGrants(userId: string) {
-  return db.select().from(oauthGrants).where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt)))
+  const rows = await db.select({
+    id: oauthGrants.id, scope: oauthGrants.scope, createdAt: oauthGrants.createdAt, lastUsedAt: oauthGrants.lastUsedAt,
+    name: oauthClients.name, redirects: oauthClients.redirectUris, active: sql<boolean>`${activeConnection()}`,
+  }).from(oauthGrants)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, oauthGrants.clientId))
+    .where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt)))
+  return rows.map(({ redirects, ...grant }) => ({ ...grant, provider: providerForRedirects(redirects) }))
 }
 
 export async function revokeGrant(userId: string, grantId: string) {

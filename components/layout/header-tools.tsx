@@ -6,6 +6,10 @@ import { CircleHelp, Plug, UserRound } from "lucide-react"
 
 const SignedIn = createContext(false)
 
+export function useSignedIn() {
+  return useContext(SignedIn)
+}
+
 export function HeaderIdentity({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
   return <SignedIn.Provider value={signedIn}>{children}</SignedIn.Provider>
 }

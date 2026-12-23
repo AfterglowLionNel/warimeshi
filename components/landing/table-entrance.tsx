@@ -3,6 +3,7 @@ import { cookies } from "next/headers"
 import { indexIdentity } from "@/lib/services/table-index"
 import { hasActiveAiConnection } from "@/lib/oauth/server"
 import { AiNotice } from "./ai-notice"
+import { ConnectChoices } from "@/components/guide/ai-connect"
 import Link from "next/link"
 import { ChevronRight, Plus } from "lucide-react"
 import { PhotoArt } from "@/components/layout/illustrations"
@@ -28,16 +29,16 @@ export async function AiEntrance() {
     catch { return null } // A nonessential prompt must never block the table list.
   }
   return <AiNotice key={key} signedIn={!!accountId} preference={preference}>
-    {!connected && <Link href="/guide/ai#connect" className="ai-entrance">
-      <div className="ai-example">
+    {!connected && <div className="ai-entrance">
+      <Link className="ai-example" href="/guide/ai">
         <PhotoArt />
         <div>
-          <strong>写真や会話から記録</strong>
+          <strong>写真や会話から記録<ChevronRight size={16} aria-hidden /></strong>
           <span>「健太に450円のハイボールを2杯」</span>
           <span>健太 ハイボール × 2 <b className="ml-2">900円</b></span>
         </div>
-      </div>
-      <div className="ai-connect">ChatGPT・Claudeをつなぐ<ChevronRight size={17} aria-hidden /></div>
-    </Link>}
+      </Link>
+      <ConnectChoices />
+    </div>}
   </AiNotice>
 }

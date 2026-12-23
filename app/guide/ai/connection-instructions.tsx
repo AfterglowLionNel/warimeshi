@@ -1,30 +1,53 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react"
-import { ClaudeConnect } from "@/components/guide/ai-connect"
+import Link from "next/link"
+import { ClaudeConnect, OpenChat, PcLink, useChatGPTLaunch } from "@/components/guide/ai-connect"
 import { CopyAction } from "@/components/layout/controls"
 import { endpoint, providers, type Provider } from "@/lib/ai-setup"
 
-export function ConnectionInstructions({ app, manual }: { app: Provider; manual: boolean }) {
+export function ConnectionInstructions({ app, manual, connected }: { app: Provider; manual: boolean; connected: boolean }) {
   const provider = providers[app]
   const gpt = app === "ChatGPT"
   const prefilled = !gpt && !manual
+  const { feedback, launch } = useChatGPTLaunch()
 
   return <>
-    {prefilled ? <>
+    {connected && !manual ? <>
+      <OpenChat app={app} className="ai-choice linked" />
+      <p className="note mt-3">このアカウントは連携済みです。新しいチャットでwarimeshiを選んでください。</p>
+      <a className="action-link" href="#check">テーブルが見えるか試す<ArrowRight size={15} aria-hidden /></a>
+      <Link href="/settings#apps" className="plain-action">許可の確認・解除</Link>
+    </> : prefilled ? <>
       <p>Claudeの追加画面に、名前と接続先が入ります。内容を確認してから追加してください。</p>
       <ClaudeConnect className="main-action open-provider quick-install" />
       <a className="action-link switch-entry" href="#claude-manual">入力されないときは手動で追加<ArrowRight size={15} aria-hidden /></a>
     </> : <>
-      {gpt ? <p>下のURLをコピーして、ブラウザー版のChatGPTを開きます。スマホアプリからは追加できません。</p>
+      {gpt ? <>
+        <div className="guide-handoff">
+          <p>初回はPCのブラウザーで、次のアドレスを開いてください。</p>
+          <PcLink />
+        </div>
+        <div className="gpt-install">
+          {feedback ? <>
+            <p role="status" className="note">{feedback === "copied" ? "URLをコピーしました。名前をwarimeshiにして「接続」欄に貼り付けてください。" : "自動コピーができませんでした。下のURLを選んでコピーしてください。"}</p>
+            <a className="outline-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer">
+              ChatGPTを開く<ArrowUpRight size={16} aria-hidden />
+            </a>
+          </> : <a className="main-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer" onClick={launch}>
+            URLをコピーしてChatGPTを開く<ArrowUpRight size={16} aria-hidden />
+          </a>}
+        </div>
+      </>
         : <p>Claudeにログインしたら、まず<a href="#claude" className="guide-text-link">「Claudeに追加」</a>をもう一度お試しください。入力欄が空なら下のURLをコピーします。</p>}
-      <div className="connection-value" role="group" aria-label="接続先のURL">
+      <div className={gpt && !feedback ? "connection-value no-script-only" : "connection-value"} role="group" aria-label="接続先のURL">
         <code dir="ltr">{endpoint}</code>
         <CopyAction text={endpoint} label="コピー" successLabel="コピー済み" className="action-link" />
       </div>
-      <a className="outline-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer">
+      {gpt && <noscript><a href={provider.url} className="outline-action" target="_blank" rel="noopener noreferrer">ChatGPTのプラグインを開く</a></noscript>}
+      {!gpt && <a className="outline-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer">
         {app}の{provider.menu}を開く<ArrowUpRight size={16} aria-hidden />
-      </a>
+      </a>}
     </>}
-    <p className="note install-trust">初めて接続するときは、warimeshiで許可するまで注文は共有されません。後から「設定」で解除できます。</p>
+    {(!connected || manual) && <p className="note install-trust">注文の共有はアクセスを許可してから始まります。設定でいつでも解除できます。</p>}
     <ol className="guide-steps guide-after-demo">
       {!prefilled && <li>「{gpt ? "＋" : "＋ 追加"}」から「<strong>{provider.add}</strong>」を選びます。</li>}
       {gpt ? <>

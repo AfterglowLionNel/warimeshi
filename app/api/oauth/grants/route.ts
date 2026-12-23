@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { inArray } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { resolveDbUserId } from "@/lib/auth/permissions"
-import { db } from "@/lib/db"
-import { oauthClients } from "@/lib/db/schema"
 import { listGrants, revokeGrant } from "@/lib/oauth/server"
 import { disabled } from "@/lib/oauth/http"
 import { requireSameOrigin } from "@/lib/security/origin-check"
@@ -22,9 +19,7 @@ export async function GET() {
   const userId = await currentUser()
   if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   const grants = await listGrants(userId)
-  const clients = grants.length ? await db.select().from(oauthClients).where(inArray(oauthClients.clientId, [...new Set(grants.map(g => g.clientId))])) : []
-  const names = new Map(clients.map(c => [c.clientId, c.name]))
-  return NextResponse.json({ grants: grants.map(g => ({ id: g.id, name: names.get(g.clientId) ?? "AI アプリ", scope: g.scope, createdAt: g.createdAt.toISOString(), lastUsedAt: g.lastUsedAt?.toISOString() ?? null })) }, { headers: { "Cache-Control": "no-store" } })
+  return NextResponse.json({ grants }, { headers: { "Cache-Control": "no-store" } })
 }
 
 export async function DELETE(request: Request) {

@@ -48,7 +48,8 @@
   .home .ai-example strong { font-size: clamp(1.25rem, 1.6vw, 1.5rem); }
   .home .ai-example span { display: inline-block; font-size: 1rem; }
   .home .ai-example span:last-child::before { content: "→"; margin-inline: 8px 16px; color: var(--muted-ink); }
-  .home .ai-connect { margin: 0; min-height: 50px; padding: 6px 22px; font-size: 1rem; flex: none; }
+  .home .ai-options { margin: 0; flex: 0 0 clamp(314px, 29vw, 412px); }
+  .home .ai-example strong { padding: 0; }
   .home-links nav { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: clamp(26px, 5svh, 70px); }
   .home-links .tool-entry {
     grid-column: auto; padding: 8px clamp(14px, 1.75vw, 34px); gap: clamp(10px, 1vw, 20px);

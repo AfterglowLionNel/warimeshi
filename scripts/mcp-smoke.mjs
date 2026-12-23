@@ -535,6 +535,9 @@ try {
   const grants = await (await fetch(origin + "/api/oauth/grants", { headers: { Cookie: owner.cookie } })).json()
   const [readOnlyGrant] = await sql`select id from oauth_grants where user_id = ${owner.id} and client_id = ${ro.client.client_id}`
   const target = grants.grants.find(g => g.id === readOnlyGrant?.id)
+  check("settings: active test client has no provider badge or private client fields",
+    target?.active === true && target.provider === null &&
+    grants.grants.every(g => Object.keys(g).sort().join() === "active,createdAt,id,lastUsedAt,name,provider,scope"))
   const del = await fetch(origin + "/api/oauth/grants", { method: "DELETE", headers: { "Content-Type": "application/json", Origin: origin, Cookie: owner.cookie }, body: JSON.stringify({ grantId: target.id }) })
   check("settings: list and revoke a grant", grants.grants.length >= 1 && del.status === 200)
   check("settings: grant revocation blocks subsequent MCP calls", (await rpc(ro.tokens.access_token, "tools/list", {})).status === 401)

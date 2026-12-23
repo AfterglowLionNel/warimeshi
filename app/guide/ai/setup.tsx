@@ -4,6 +4,9 @@ import Link from "next/link"
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowRight, ChevronDown } from "lucide-react"
 import { CopyAction } from "@/components/layout/controls"
+import { useSignedIn } from "@/components/layout/header-tools"
+import { ConnectChoices } from "@/components/guide/ai-connect"
+import { useAiConnections } from "@/components/guide/use-ai-connections"
 import { Examples, findExample, type ExampleId } from "./examples"
 import { GrantCheck } from "./grant-check"
 import type { Provider } from "@/lib/ai-setup"
@@ -25,9 +28,11 @@ function rememberProvider(provider: Provider) {
   try { sessionStorage.setItem("wm-guide-provider", provider) } catch { /* optional */ }
 }
 
-export function AiSetup({ permission, disconnect, trouble }: {
-  permission: ReactNode; disconnect: ReactNode; trouble: ReactNode
+export function AiSetup({ photo, permission, disconnect, trouble }: {
+  photo: ReactNode; permission: ReactNode; disconnect: ReactNode; trouble: ReactNode
 }) {
+  const signedIn = useSignedIn()
+  const { grants, result, reload } = useAiConnections({ signedIn })
   const [app, setApp] = useState<Provider>("ChatGPT")
   const [manual, setManual] = useState(false)
   const [example, setExample] = useState<ExampleId>()
@@ -44,7 +49,7 @@ export function AiSetup({ permission, disconnect, trouble }: {
         setApp(provider)
         rememberProvider(provider)
       } else {
-        try { if (sessionStorage.getItem("wm-guide-provider") === "Claude") setApp("Claude") } catch { /* optional */ }
+        try { setApp(sessionStorage.getItem("wm-guide-provider") === "ChatGPT" ? "ChatGPT" : "Claude") } catch { /* optional */ }
       }
     }
     let frame = 0
@@ -80,7 +85,7 @@ export function AiSetup({ permission, disconnect, trouble }: {
   const index = topics.findIndex(([key]) => key === (topic ?? "order"))
   const gpt = app === "ChatGPT"
   const tabs = <div className="text-tabs" role="group" aria-label="使うAIアプリ">
-    {(["ChatGPT", "Claude"] as const).map(name => <button type="button" key={name} aria-pressed={app === name}
+    {(["Claude", "ChatGPT"] as const).map(name => <button type="button" key={name} aria-pressed={app === name}
       onClick={() => {
         setApp(name)
         setManual(false)
@@ -93,7 +98,7 @@ export function AiSetup({ permission, disconnect, trouble }: {
       <div className="guide-instructions">
         <h2>使うAIを選ぶ</h2>
         {tabs}
-        <ConnectionInstructions app={app} manual={manual} />
+        <ConnectionInstructions key={app} app={app} manual={manual} connected={grants.some(g => g.active && g.provider === app)} />
       </div>
       <ConnectionDemo app={app} manual={manual} />
     </div>,
@@ -111,7 +116,7 @@ export function AiSetup({ permission, disconnect, trouble }: {
         </dl>
         <p>アプリは参加中の全テーブルにアクセスでき、取得した情報は提供元に渡ります。</p>
         <p>同意できたら「許可する」を押し、AIアプリに戻ります。</p>
-        <GrantCheck />
+        <GrantCheck result={result} check={reload} />
       </div>
       {permission}
     </div>,
@@ -135,28 +140,42 @@ export function AiSetup({ permission, disconnect, trouble }: {
     disconnect, trouble,
   }
 
-  return <div id="guide-body" className="guide-body">
-    <nav aria-label="AI連携の使い方" className="guide-topics">
-      {topics.map(([id, title], n) => <a key={id} href={"#" + id} aria-current={n === index ? "step" : undefined}>
-        {n > 0 && n <= 3 && <span>{n}</span>}{title}
-      </a>)}
-    </nav>
-    <label className="topic-picker">
-      <span>目次</span>
-      <select aria-label="AI連携の目次" value={topic ?? "order"} onChange={event => { location.hash = event.target.value }}>
-        {topics.map(([id, title], n) => <option key={id} value={id}>{n > 0 && n <= 3 ? n + ". " : ""}{title}</option>)}
-      </select>
-      <ChevronDown size={17} aria-hidden />
-    </label>
-    <div className="guide-chapters">
-      {topics.map(([id, title], n) => <section className="guide-chapter" key={id} id={id}
-        tabIndex={-1} aria-label={title} hidden={topic !== null && topic !== id}>
-        {parts[id]}
-        {n > 0 && n <= 3 && <div className="guide-next">
-          {n > 1 && <a className="plain-action" href={"#" + topics[n - 1][0]}>戻る</a>}
-          <a className="main-action" href={"#" + topics[n === 3 ? 0 : n + 1][0]}>{n === 3 ? "会話例へ" : "次へ"}<span>{n < 3 && topics[n + 1][1]}</span><ArrowRight size={17} aria-hidden /></a>
-        </div>}
-      </section>)}
+  return <>
+    <div className="ai-heading">
+      <div>
+        <h1 className="page-title">AIで記録する方法</h1>
+        <p>注文や写真は、連携したChatGPTやClaudeのチャットに送ります。</p>
+        <div className="ai-start">
+          <a href="#connect" className="action-link">接続手順へ<ArrowRight size={16} aria-hidden /></a>
+          <ConnectChoices grants={grants} guide />
+        </div>
+        <a href="#order" className="action-link">会話例とできることを見る<ArrowRight size={15} aria-hidden /></a>
+      </div>
+      {photo}
     </div>
-  </div>
+    <div id="guide-body" className="guide-body">
+      <nav aria-label="AI連携の使い方" className="guide-topics">
+        {topics.map(([id, title], n) => <a key={id} href={"#" + id} aria-current={n === index ? "step" : undefined}>
+          {n > 0 && n <= 3 && <span>{n}</span>}{title}
+        </a>)}
+      </nav>
+      <label className="topic-picker">
+        <span>目次</span>
+        <select aria-label="AI連携の目次" value={topic ?? "order"} onChange={event => { location.hash = event.target.value }}>
+          {topics.map(([id, title], n) => <option key={id} value={id}>{n > 0 && n <= 3 ? n + ". " : ""}{title}</option>)}
+        </select>
+        <ChevronDown size={17} aria-hidden />
+      </label>
+      <div className="guide-chapters">
+        {topics.map(([id, title], n) => <section className="guide-chapter" key={id} id={id}
+          tabIndex={-1} aria-label={title} hidden={topic !== null && topic !== id}>
+          {parts[id]}
+          {n > 0 && n <= 3 && <div className="guide-next">
+            {n > 1 && <a className="plain-action" href={"#" + topics[n - 1][0]}>戻る</a>}
+            <a className="main-action" href={"#" + topics[n === 3 ? 0 : n + 1][0]}>{n === 3 ? "会話例へ" : "次へ"}<span>{n < 3 && topics[n + 1][1]}</span><ArrowRight size={17} aria-hidden /></a>
+          </div>}
+        </section>)}
+      </div>
+    </div>
+  </>
 }

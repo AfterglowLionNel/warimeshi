@@ -2,7 +2,6 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, Expand } from "lucide-react"
 import { PhotoArt } from "@/components/layout/illustrations"
-import { ClaudeConnect } from "@/components/guide/ai-connect"
 import { SiteHeader } from "@/components/layout/site-header"
 import { ImageViewer } from "./image-viewer"
 import { publicPage } from "@/lib/page-metadata"
@@ -16,12 +15,12 @@ export const metadata = publicPage("/guide/ai", "ChatGPT・Claudeで注文を記
 
 const screens = {
   consent: { width: 780, height: 1216, alt: "サンプルAIの接続確認画面。戻り先、ログイン中のアカウント、許可する操作が並び、最後に許可する・許可しないのボタンがある。" },
-  settings: { width: 700, height: 710, alt: "設定の連携中のAIアプリ。アプリ名の右に連携を解除ボタンがあり、許可した日と操作が下に表示されている。" },
+  settings: { width: 780, height: 892, alt: "設定の「AIアプリの連携」。サンプルAIの右に連携を解除ボタンがあり、許可した日と操作が下に表示されている。" },
 }
 
 function Screen({ name, caption }: { name: keyof typeof screens; caption: string }) {
   const screen = screens[name]
-  const path = "/guide/" + name + ".png"
+  const path = name === "settings" ? "/guide/ai-settings.png" : "/guide/consent.png"
   return <figure className={"guide-screen shot-" + name}>
     <ImageViewer title={name === "consent" ? "連携の許可画面" : "連携の解除画面"} src={path} {...screen}>
       <Image src={path} width={screen.width} height={screen.height} alt={screen.alt} unoptimized />
@@ -35,24 +34,13 @@ export default function AiGuide() {
   return <>
     <SiteHeader active="/guide/ai" />
     <main className="work-width wm-guide ai-guide">
-      <div className="ai-heading">
-        <div>
-          <h1 className="page-title">AIで記録する方法</h1>
-          <p>注文や写真は、連携したChatGPTやClaudeのチャットに送ります。</p>
-          <div className="ai-start">
-            <a href="#connect" className="main-action">接続手順へ<ArrowRight size={17} aria-hidden /></a>
-            <ClaudeConnect className="action-link" showInstructions />
-          </div>
-          <a href="#order" className="action-link">会話例とできることを見る<ArrowRight size={15} aria-hidden /></a>
-        </div>
-        <PhotoArt />
-      </div>
       <AiSetup
+        photo={<PhotoArt />}
         permission={<Screen name="consent" caption="架空のアプリでの例です。戻り先や操作は接続先によって変わります。" />}
         disconnect={<div className="chapter-pair">
           <div>
             <h2>連携を解除する</h2>
-            <p>「設定」の「連携中のAIアプリ」で、対象のアプリ名と許可した操作を確認します。「連携を解除」を押して、確認画面で「解除する」を選びます。</p>
+            <p>「設定」の「AIアプリの連携」で、対象のアプリ名と許可した操作を確認します。「連携を解除」を押して、確認画面で「解除する」を選びます。</p>
             <p className="mt-3">warimeshiに登録した注文は残ります。AIアプリに送った会話や写真を消すときは、そちらの履歴も確認してください。</p>
             <Link href="/settings#apps" className="action-link">連携中のAIアプリを見る<ArrowRight size={16} aria-hidden /></Link>
           </div>

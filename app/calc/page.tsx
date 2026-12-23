@@ -4,6 +4,8 @@ import { SplitCalculator } from "@/components/calc/split-calculator"
 import { FaqSection } from "@/components/landing/faq-section"
 import { CalculatorArt } from "@/components/layout/illustrations"
 import { SiteHeader } from "@/components/layout/site-header"
+import { HelpDialog } from "@/components/guide/help-dialog"
+import { CalcInstructions } from "@/components/guide/calc-instructions"
 import { publicPage } from "@/lib/page-metadata"
 import { readCalculatorInput } from "@/lib/utils/calc-input"
 
@@ -21,11 +23,15 @@ const questions = [
 export default async function CalcPage({ searchParams }: { searchParams: Promise<Parameters<typeof readCalculatorInput>[0]> }) {
   const initial = readCalculatorInput(await searchParams)
   return <>
-    <SiteHeader active="/calc">
-      <Link href="#calc-faq-heading">使い方<ArrowRight size={15} aria-hidden /></Link>
-    </SiteHeader>
+    <SiteHeader active="/calc" />
     <main className="work-width">
-      <div className="page-heading"><h1>割り勘計算機</h1><CalculatorArt /></div>
+      <div className="page-heading">
+        <div className="tool-heading">
+          <h1>割り勘計算機</h1>
+          <HelpDialog title="割り勘計算機の使い方" compact><CalcInstructions /></HelpDialog>
+        </div>
+        <CalculatorArt />
+      </div>
       <SplitCalculator key={JSON.stringify(initial)} initial={initial} />
       <div className="calc-help">
         <FaqSection heading="割り勘計算機の使い方" items={questions} jsonLdId="calc-faq-heading" />

@@ -1,7 +1,8 @@
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowLeft, ArrowRight, Expand } from "lucide-react"
+import { ArrowRight, Expand } from "lucide-react"
 import { PhotoArt } from "@/components/layout/illustrations"
+import { ClaudeConnect } from "@/components/guide/ai-connect"
 import { SiteHeader } from "@/components/layout/site-header"
 import { ImageViewer } from "./image-viewer"
 import { publicPage } from "@/lib/page-metadata"
@@ -32,13 +33,16 @@ function Screen({ name, caption }: { name: keyof typeof screens; caption: string
 
 export default function AiGuide() {
   return <>
-    <SiteHeader active="/guide/ai"><Link href="/guide"><ArrowLeft size={16} aria-hidden />使い方</Link></SiteHeader>
+    <SiteHeader active="/guide/ai" />
     <main className="work-width wm-guide ai-guide">
       <div className="ai-heading">
         <div>
-          <h1 className="page-title">AIで注文を記録</h1>
-          <p>ChatGPTやClaudeとつないで、写真や会話から注文を記録できます。</p>
-          <a href="#connect" className="action-link">ChatGPT・Claudeの接続手順を見る（MCP）<ArrowRight size={15} aria-hidden /></a>
+          <h1 className="page-title">AIで記録する方法</h1>
+          <p>注文や写真は、連携したChatGPTやClaudeのチャットに送ります。</p>
+          <div className="ai-start">
+            <a href="#connect" className="main-action">接続手順へ<ArrowRight size={17} aria-hidden /></a>
+            <ClaudeConnect className="action-link" showInstructions />
+          </div>
           <a href="#order" className="action-link">会話例とできることを見る<ArrowRight size={15} aria-hidden /></a>
         </div>
         <PhotoArt />
@@ -60,7 +64,7 @@ export default function AiGuide() {
             <dt>注文のボタンが表示されない</dt>
             <dd>メニューを保存してから「ボタンで選べる注文画面を開いて」と頼みます。画面表示に対応していないアプリでは、テーブルの「メニュー」を開くか、チャットで数量を伝えます。<a className="guide-text-link" href="#pad">注文の操作を試す</a></dd>
             <dt>AIアプリに接続先を追加できない</dt>
-            <dd>ChatGPTはブラウザー版の「プラグイン」を開きます。職場や学校のアカウントでは作成権限を確認してください。Claudeで組織が追加済みなら、コネクタ一覧でwarimeshiの「接続」を選びます。</dd>
+            <dd>ChatGPTはブラウザー版の「プラグイン」を開きます。職場や学校のアカウントでは作成権限を確認してください。Claudeにログインしたら、<a href="#claude" className="guide-text-link">「Claudeに追加」</a>を押し直してください。入力欄が空のままなら<a href="#claude-manual" className="guide-text-link">手動で追加</a>できます。すでに追加済みなら一覧で「接続」を選びます。</dd>
             <dt>「この接続依頼は使えません」と出る</dt>
             <dd>古い許可画面を閉じ、<a href="#connect" className="guide-text-link">AIアプリの設定</a>から接続をやり直してください。接続先の末尾が /api/mcp になっているかも確認してください。</dd>
             <dt>テーブルが見つからない</dt>

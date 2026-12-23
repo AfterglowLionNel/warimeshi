@@ -153,10 +153,9 @@ export default function CreateTablePage() {
   };
 
   return <>
-    <SiteHeader active="/group">
-      <Link href="/group"><ArrowLeft size={16} aria-hidden />テーブル一覧</Link>
-    </SiteHeader>
+    <SiteHeader active="/group" />
     <main className="work-width table-create">
+      <Link className="plain-action mb-2" href="/group"><ArrowLeft size={16} aria-hidden />テーブル一覧</Link>
       <div className="page-heading">
         <div>
           <p className="note mb-1">テーブルを作る<span className="ml-3">{step} / 2</span></p>

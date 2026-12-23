@@ -2,7 +2,7 @@ import "server-only"
 import { NextResponse } from "next/server"
 import { createHash, randomBytes } from "node:crypto"
 import { z } from "zod"
-import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
+import { eq, gt, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { users, tables, tableMembers, orders, payments } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
@@ -180,21 +180,27 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
 }
 
 /** Keep homepage, group list, API and MCP results on the same membership and billing rules. */
-export async function getTableSummaries(userId: string, latestOnly = false) {
+export async function getTableSummaries(userId: string, latestOpenOnly = false) {
+  const now = new Date()
+  // Select an open table before applying the limit. Closing admission does not erase membership or history.
+  const scope = latestOpenOnly ? and(
+    eq(tables.isArchived, false), eq(tables.isLocked, false),
+    or(isNull(tables.autoLockAt), gt(tables.autoLockAt, now)),
+    or(isNull(tables.inviteTokenExpiresAt), gt(tables.inviteTokenExpiresAt, now)),
+  ) : or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))
   const selection = db.select({
     id: tables.id, name: tables.name, eventDate: tables.eventDate, createdAt: tables.createdAt,
     inviteToken: tables.inviteToken, recordToken: tables.recordToken,
     isArchived: tables.isArchived, isLocked: tables.isLocked, autoLockAt: tables.autoLockAt,
+    inviteExpiresAt: tables.inviteTokenExpiresAt,
     ownerUserId: tables.ownerUserId, isMaster: tableMembers.isMaster,
     billingSettings: tables.billingSettings,
   }).from(tableMembers)
     .innerJoin(tables, eq(tables.id, tableMembers.tableId))
-    .where(and(eq(tableMembers.userId, userId), latestOnly
-      ? eq(tables.isArchived, false)
-      : or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))))
+    .where(and(eq(tableMembers.userId, userId), scope))
     .orderBy(desc(tables.eventDate), desc(tables.createdAt), desc(tables.id))
 
-  const rows = await (latestOnly ? selection.limit(1) : selection)
+  const rows = await (latestOpenOnly ? selection.limit(1) : selection)
   if (!rows.length) return []
   const ids = rows.map(row => row.id)
   const [people, items] = await Promise.all([
@@ -210,6 +216,7 @@ export async function getTableSummaries(userId: string, latestOnly = false) {
   const summaries = new Map(items.map(item => [item.tableId, item]))
   return rows.map(table => {
     const summary = summaries.get(table.id)
+    const cutoff = Math.min(table.autoLockAt?.getTime() ?? Infinity, table.inviteExpiresAt?.getTime() ?? Infinity)
     return {
       id: table.id,
       name: table.name,
@@ -218,7 +225,8 @@ export async function getTableSummaries(userId: string, latestOnly = false) {
       is_archived: table.isArchived,
       is_master: table.isMaster,
       is_owner: table.ownerUserId === userId,
-      is_locked: table.isLocked || (!!table.autoLockAt && table.autoLockAt < new Date()),
+      is_locked: table.isLocked || cutoff <= now.getTime(),
+      admission_ends_at: Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : null,
       member_count: members.get(table.id) ?? 0,
       order_count: summary?.count ?? 0,
       total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings, members.get(table.id) ?? 0).totalAmount,

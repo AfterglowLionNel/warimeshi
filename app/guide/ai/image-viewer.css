@@ -1,0 +1,13 @@
+[data-slot=dialog-content].guide-lightbox {
+  width: min(768px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px);
+  grid-template-rows: auto minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden;
+}
+.guide-lightbox > [data-slot=dialog-title] { padding: 15px 56px 15px 20px; line-height: 1.4; font-size: 1rem; }
+.guide-zoom { overflow: auto; overscroll-behavior: contain; max-height: calc(100dvh - 90px); background: var(--wm-surface); }
+.guide-zoom > button { margin: auto; display: block; cursor: zoom-in; max-width: 100%; }
+.guide-zoom img { width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 94px); }
+.guide-zoom > button[data-zoom=true] { min-width: 128%; width: max-content; max-width: none; cursor: zoom-out; }
+.guide-zoom > button[data-zoom=true] img { min-width: 100%; max-height: none; max-width: none; }
+@media (max-width: 580px) {
+  [data-slot=dialog-content].guide-lightbox { width: calc(100vw - 12px); max-height: calc(100dvh - 12px); }
+}

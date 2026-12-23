@@ -204,11 +204,31 @@ try {
   })
   check("AUTH: signed-in top-level navigation renews the session", signedPage.statusCode === 200 &&
     sessionCookies(signedPage.headers["set-cookie"] || []).some(v => !v.startsWith(salt + "=;")))
-  for (const path of ["/guide/ai", "/taxi", "/calc"]) {
+  for (const path of ["/guide", "/guide/ai", "/taxi", "/calc", "/menu"]) {
     const page = await fetch(origin + path, { signal: AbortSignal.timeout(45000) })
     const html = await page.text()
     check(`GUIDE: ${path} has no accordion disclosures`, page.ok && !/<(?:details|summary)\b/i.test(html))
+    const visible = html.replace(/<(script|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    const menus = [...visible.matchAll(/<nav\b[^>]*aria-label="メインメニュー"[^>]*>([\s\S]*?)<\/nav>/g)]
+    check(`NAV: ${path} desktop and mobile menus share the tool order`, menus.length === 2 &&
+      menus.every(([, menu]) => [...menu.matchAll(/href="([^"]+)"/g)].map(match => match[1]).join(" ") === "/group /taxi /calc /solo /menu"))
+    if (path === "/menu") {
+      const dismissed = await fetch(origin + path, { headers: { Cookie: "wm_hide_ai_guest=1" } })
+      const after = await dismissed.text()
+      const closeLabel = "写真や会話から記録の案内を閉じる"
+      check("NAV: menu honors the shared AI notice preference and retains a guide link",
+        visible.includes(closeLabel) && dismissed.ok && !after.includes(closeLabel) && after.includes("AI連携の使い方"))
+    }
     if (path === "/guide/ai") {
+      check("GUIDE: setup precedes the examples and the initial view is not a chat",
+        visible.includes("接続手順へ") && visible.indexOf("接続手順へ") < visible.indexOf('data-example="receipt"') &&
+        !visible.includes("example-window") && !visible.includes("example-compose"))
+      const action = html.match(/href="(https:\/\/claude\.ai\/customize\/connectors\?[^"]+)"/)?.[1]
+      const link = action && new URL(action.replaceAll("&amp;", "&"))
+      check("GUIDE: Claude setup sends only the public name and endpoint in a prefilled add dialog",
+        link && !link.hash && link.searchParams.size === 3 && link.searchParams.get("modal") === "add-custom-connector" &&
+        link.searchParams.get("connectorName") === "warimeshi" && link.searchParams.get("connectorUrl") === "https://warimeshi.com/api/mcp")
+      check("GUIDE: ChatGPT setup uses the official plugins page", html.includes('href="https://chatgpt.com/plugins"'))
       check("GUIDE: examples show a conversation and inert composer without a sample copy action",
         html.includes("example-window") && html.includes("example-compose") && html.includes("ボタンで追加する") && !html.includes("この文をコピー"))
     }
@@ -267,6 +287,14 @@ try {
   check("guest joins with normalized valid password", (await api("/api/table-members", second.headers, "POST", { ...passwordJoin("本人ゲスト"), invitePassword: ` ${password.toLowerCase()} ` })).status === 200)
   check("signed account joins protected invitation", (await api("/api/table-members", authHeaders, "POST", passwordJoin("会員fixture"))).status === 200)
   const participantPage = await readHtml(detailPath, guestCookie(second))
+  const resume = async headers => (await readHtml("/", headers)).includes(detailPath)
+  check("HOME: an open table appears for its owner and participants", await resume(guestCookie(owner)) &&
+    await resume(guestCookie(second)) && await resume(authHeaders))
+  await sql`update tables set auto_lock_at=now() - interval '1 minute' where id=${passwordId}`
+  check("HOME: automatic closing removes the shortcut but preserves group history",
+    !await resume(guestCookie(owner)) && !await resume(authHeaders) &&
+    (await readHtml("/group", guestCookie(second))).includes(passwordCreated.inviteToken))
+  await sql`update tables set auto_lock_at=now() + interval '12 hours' where id=${passwordId}`
   const outsiderPage = await readHtml(detailPath, guestCookie(people[6]))
   check("participant and outsider never receive password", !exposesPassword(participantPage, password) && !exposesPassword(outsiderPage, password) && !participantPage.includes(passwordTable.invite_password) && !outsiderPage.includes(passwordTable.invite_password))
   const memberView = must(await api(`/api/tables/${passwordId}/view`, second.headers))
@@ -281,6 +309,7 @@ try {
   const replays = await Promise.all(Array.from({ length: 10 }, () => api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "本人の再参加" })))
   check("existing membership can resume during password limit", replays.every(r => r.status === 200 && r.data.success && r.data.memberId === joinedMember.id) && (await members(passwordId, owner)).length === 3)
   must(await api(`/api/tables/${passwordId}`, owner.headers, "PATCH", { isLocked: true }))
+  check("HOME: a manually closed table has no shortcut", !await resume(guestCookie(second)))
   check("locked invitation rejects new guest and keeps existing join", (await api("/api/table-members", third.headers, "POST", { tableId: passwordId, displayName: "追加", isGuest: true })).status === 403 && (await api("/api/table-members", second.headers, "POST", { tableId: passwordId, displayName: "再開" })).status === 200)
   const lockedRoster = await members(passwordId, owner)
   const lockedOrder = await add(passwordId, second, lockedRoster.find(m => m.userId === second.id).id, 123)
@@ -309,6 +338,7 @@ try {
   const tryJoin = code => api("/api/table-members", people[6].headers, "POST", { ...passwordJoin("再発行確認"), invitePassword: code })
   check("reissue while locked does not open admission", (await tryJoin(nextPassword)).status === 403)
   const reopened = must(await changePassword(owner.headers, { isLocked: false, expectedUpdatedAt: afterRotation.updated_at }))
+  check("HOME: reopening restores the shortcut", await resume(guestCookie(second)))
   check("reopening allows the new code only and preserves previous participants",
     Date.parse(reopened.autoLockAt) > Date.now() + 11.9 * 3600000 && (await tryJoin(password)).status === 403 &&
     (await tryJoin(nextPassword)).status === 200 && (await members(passwordId, owner)).some(m => m.id === joinedMember.id))

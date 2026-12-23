@@ -11,7 +11,7 @@
   --dock: calc(64px + env(safe-area-inset-bottom, 0px));
   --fit: calc(100% - 2 * var(--gutter));
 }
-html { scroll-padding-block: 1rem calc(var(--dock) + 16px); }
+html { scroll-padding-block: 1rem calc(var(--dock) + 16px); scrollbar-gutter: stable; }
 body { line-height: 1.65; overflow-wrap: anywhere; }
 fieldset { min-inline-size: 0; }
 button:enabled, [role=button]:not([aria-disabled=true]), select:enabled { cursor: pointer; }
@@ -37,6 +37,17 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .mast-action { margin-left: auto; font-size: .9rem; gap: .5rem; }
 .mast-action > button, .mast-action > a { gap: .4rem; font-weight: 500; color: var(--muted-ink); }
 .mast-action > button:disabled { opacity: .55; }
+.site-tools { gap: 10px; white-space: nowrap; }
+.site-tools > a { justify-content: center; min-width: 44px; }
+.site-tools > a[href="/guide/ai"] { display: none; }
+.site-tools > a:last-child { width: 5.6rem; }
+.site-tools > a[aria-current] { color: var(--primary); }
+@media (max-width: 379px) {
+  .masthead > div:has(.site-tools) { gap: 6px; }
+  .site-tools { gap: 4px; font-size: .875rem; }
+  .site-tools > a > svg { display: none; }
+  .site-tools > a:last-child { width: 4.1rem; }
+}
 .masthead nav { display: none; gap: 1.25rem; margin-left: auto; font-size: .9rem; font-weight: 600; }
 .masthead nav a { min-width: 44px; justify-content: center; }
 .masthead nav [aria-current], .masthead a:hover, .mast-action button:enabled:hover { color: var(--primary); }
@@ -120,8 +131,10 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .mobile-tabs { display: none; }
   .masthead > div { min-height: 72px; }
   .masthead nav { display: flex; }
-  .masthead nav:has(+ .mast-action) { margin-left: auto; }
-  .masthead nav + .mast-action { margin-left: 14px; padding-left: 20px; border-left: 1px solid var(--border); }
+  .masthead nav + .site-tools { margin-left: 4px; gap: 12px; padding-left: 18px; border-left: 1px solid var(--border); }
+  .site-tools > a[href="/guide/ai"] { display: flex; }
+  .site-tools > a[href="/guide"] { width: 4.5rem; }
+  .masthead nav a { white-space: nowrap; }
   .page-heading { margin-bottom: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -135,7 +148,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .ai-notice > button:hover { background: #392b1610; color: var(--foreground); }
 .ai-notice .ai-example strong { padding-right: 26px; }
 .ai-entrance { display: block; padding: 15px 16px 12px; border-radius: 12px; background: #f7f1e3; }
-.ai-example { display: grid; grid-template-columns: clamp(62px, 20vw, 98px) 1fr; align-items: center; gap: 10px; }
+.ai-example { display: grid; grid-template-columns: clamp(62px, 20vw, 98px) minmax(0, 1fr); align-items: center; gap: 12px; }
+.ai-example > svg { display: block; min-width: 0; width: 100%; height: auto; }
+.other-page > .ai-notice { margin-block: 20px; }
 .ai-example strong { display: block; font-size: 1.125rem; margin-bottom: 4px; }
 .ai-example span { display: block; font-size: .8125rem; color: var(--muted-ink); }
 .ai-example span:last-child { color: var(--foreground); }
@@ -154,7 +169,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .entry-actions { gap: 6px; }
   .entry-actions > * { font-size: .875rem; gap: 3px; }
   .ai-entrance { padding-inline: 10px; }
-  .ai-example { grid-template-columns: 48px 1fr; gap: 4px; }
+  .ai-example { grid-template-columns: 48px minmax(0, 1fr); gap: 10px; }
 }
 
 .count-stepper { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: .94rem; }
@@ -247,9 +262,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .other-page h1, .contact-page .page-heading { grid-column: 1 / -1; border-bottom: 1px solid var(--wm-line); padding-bottom: 16px; }
-  .other-page nav:last-child { grid-area: 2 / 2 / 4; }
-  .other-page nav:last-child li:first-child { border: 0; }
-  .other-page .ai-entrance { margin-bottom: 0; }
+  .other-page nav:last-of-type { grid-area: 2 / 2 / 5; }
+  .other-page nav:last-of-type li:first-child { border: 0; }
+  .other-page > .ai-notice { margin-bottom: 0; }
   .contact-page section:last-child { margin-top: 0; border-top: 0; padding-top: 0; }
   .contact-page p { line-height: 1.85; }
 }

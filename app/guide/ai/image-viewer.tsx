@@ -3,6 +3,7 @@
 import Image from "next/image"
 import { useState, type ReactNode } from "react"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import "./image-viewer.css"
 
 export function ImageViewer({ src, width, height, alt, title, children, className }: {
   src: string; width: number; height: number; alt: string; title: string; children: ReactNode; className?: string

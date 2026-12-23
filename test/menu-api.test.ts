@@ -64,6 +64,34 @@ beforeEach(async () => {
   await database.insert(schema.tableMembers).values([{ id: ownerMember, tableId, userId: owner, displayName: "幹事", isMaster: true }, { id: otherMember, tableId, userId: participant, displayName: "参加者" }])
   state.userId = owner
 })
+
+it("only resumes the latest table still accepting people and keeps closed tables in the group list", async () => {
+  const earlier = randomUUID()
+  const past = new Date(Date.now() - 60_000)
+  const future = new Date(Date.now() + 60_000)
+  await database.insert(schema.tables).values({
+    id: earlier, ownerUserId: owner, name: "受付中", eventDate: new Date("2026-09-26"), inviteToken: randomUUID(),
+    autoLockAt: future, inviteTokenExpiresAt: future,
+  })
+  await database.insert(schema.tableMembers).values({ id: randomUUID(), tableId: earlier, userId: owner, displayName: "幹事", isMaster: true })
+  const home = async (id: string) => (await getTableSummaries(id, true)).map(t => t.id)
+  const change = (patch: Partial<typeof schema.tables.$inferInsert>) =>
+    database.update(schema.tables).set(patch).where(eq(schema.tables.id, tableId))
+  await change({ autoLockAt: future, inviteTokenExpiresAt: future })
+  expect(await home(owner)).toEqual([tableId])
+  expect(await home(outsider)).toEqual([])
+  for (const closed of [
+    { autoLockAt: past }, { isLocked: true }, { inviteTokenExpiresAt: past }, { isArchived: true },
+  ]) {
+    await change({ autoLockAt: future, inviteTokenExpiresAt: future, isArchived: false, isLocked: false, ...closed })
+    expect(await home(owner)).toEqual([earlier])
+    expect(await home(participant)).toEqual([])
+    expect((await getTableSummaries(owner)).map(t => t.id)).toEqual([tableId, earlier])
+  }
+  await change({ isArchived: false, autoLockAt: null, inviteTokenExpiresAt: future })
+  expect(await home(owner)).toEqual([tableId])
+  expect(await home(participant)).toEqual([tableId])
+})
 afterAll(async () => { await pg?.close() })
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 

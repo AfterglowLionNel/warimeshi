@@ -1,12 +1,14 @@
 import { Suspense } from "react"
 import TableIndexLoading from "@/components/group/table-index-loading"
 import Link from "next/link"
-import { ArrowRight, UserRound } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/layout/site-header"
 import { CheersArt } from "@/components/layout/illustrations"
 import { AiEntrance, TableEntrance } from "@/components/landing/table-entrance"
 import { IndexState } from "@/components/landing/index-state"
-import { GroupPageClient, EndGuest } from "@/components/group/group-page-client"
+import { GroupPageClient } from "@/components/group/group-page-client"
+import { HelpDialog } from "@/components/guide/help-dialog"
+import { GroupInstructions } from "@/components/guide/group-instructions"
 import { indexIdentity, loadTableIndex } from "@/lib/services/table-index"
 import { privatePage, publicPage } from "@/lib/page-metadata"
 import "./group.css"
@@ -30,11 +32,8 @@ export default async function GroupPage(props: Params) {
 async function TableIndex({ searchParams }: Params) {
   const { user, tables, status } = await loadTableIndex()
   const error = (await searchParams).error
-  const member = user && !user.isGuest
   return <>
-    <SiteHeader active="/group">
-      <Link href={member ? "/settings" : "/auth/login?redirect=/group"}><UserRound size={17} aria-hidden />{member ? "設定" : "ログイン"}</Link>
-    </SiteHeader>
+    <SiteHeader active="/group" />
     <main className="work-width group-index">
       <div>
         <IndexState status={status} />
@@ -57,17 +56,8 @@ async function TableIndex({ searchParams }: Params) {
       </div>
       <aside>
         <AiEntrance />
-        <Link href="/guide#group" className="action-link my-2">注文とお会計の使い方<ArrowRight size={16} aria-hidden /></Link>
-        {user ? <div className="fine-rule py-4">
-          <h2 className="font-semibold">{user.nickname || user.email || (member ? "会員" : "ゲスト")}{user.isGuest && "（ゲスト）"}</h2>
-          {user.isGuest ? <>
-            <p className="line-note">別の端末でも使うには、ログイン後に設定で記録を引き継いでください。</p>
-            <div className="flex flex-wrap gap-x-4">
-              <Link className="action-link" href="/auth/login?redirect=%2Fsettings%23guest">ログインして引き継ぐ</Link>
-              <EndGuest />
-            </div>
-          </> : <Link href="/settings" className="plain-action">設定とログアウト<ArrowRight size={15} aria-hidden /></Link>}
-        </div> : <div className="fine-rule py-4">
+        <HelpDialog title="注文とお会計の使い方"><GroupInstructions /></HelpDialog>
+        {!user && <div className="fine-rule py-4">
           <h2 className="font-semibold">以前のテーブルを開く</h2>
           <p className="line-note">いつも使うアカウントでログインしてください。</p>
           <Link className="action-link" href="/auth/login?redirect=/group">ログイン<ArrowRight size={16} aria-hidden /></Link>

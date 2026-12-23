@@ -3,7 +3,8 @@
 import { useCallback, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, RotateCcw, Undo2 } from "lucide-react"
-import { DetailDialog } from "@/components/layout/detail-dialog"
+import { HelpDialog } from "@/components/guide/help-dialog"
+import { TaxiInstructions } from "@/components/guide/taxi-instructions"
 import { SiteHeader } from "@/components/layout/site-header"
 import { TaxiArt } from "@/components/layout/illustrations"
 import { NumberField, Stepper } from "@/components/layout/controls"
@@ -57,7 +58,17 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
       </Link>}
       <div className="calc-sheet">
         <div>
-          <div className="page-heading"><h1>タクシー割り勘</h1><TaxiArt /></div>
+          <div className="page-heading">
+            <div className="tool-heading">
+              <h1>タクシー割り勘</h1>
+              <HelpDialog title="タクシー割り勘の使い方" compact wide>
+                <TaxiInstructions />
+                <p className="example-note-text mt-3">{table ? "テーブルに残すには「この計算を保存」を押します。飲食代とは別に記録されます。" :
+                  "この画面の計算は保存されません。記録を残すにはテーブルの「お会計」から「タクシー代を記録」を選びます。"}</p>
+              </HelpDialog>
+            </div>
+            <TaxiArt />
+          </div>
           {record.reading && <p role="status" className="note mb-2">保存状態を確認中…</p>}
           <fieldset disabled={record.reading} aria-busy={record.reading} className="min-w-0">
             <legend className="sr-only">乗車情報</legend>
@@ -101,13 +112,6 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
         </div>
         <TaxiResults draft={draft} calculation={calculation} record={record} table={table} onPayee={payee => update({ payee })}
           hint={calculation ? "" : resultHint(draft)} />
-      </div>
-      <div className="calc-help">
-        <DetailDialog label="途中で降りるときの割り方">
-          <p>メーター料金を区間の距離に応じて分け、その区間に乗っていた人だけで割ります。</p>
-          <p>たとえば2人で10km乗り、合計3,000円。1人が5kmで降りたら、前半の1,500円は2人で750円ずつです。後半の1,500円は最後まで乗った人が負担し、支払いは750円と2,250円になります。</p>
-          {!table && <p className="note">この画面の計算は保存されません。<Link className="underline" href="/group">グループのテーブル</Link>からタクシーを開くと、参加者と計算を共有できます。</p>}
-        </DetailDialog>
       </div>
     </main>
   </>

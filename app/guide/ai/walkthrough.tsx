@@ -5,25 +5,10 @@ import {
   ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Folder, Mail,
   Plug, Plus, Search, X,
 } from "lucide-react"
+import { endpoint, providers, type Provider } from "@/lib/ai-setup"
 import { Walkthrough, click, look, scene } from "./demo-player"
 
-export type Provider = "ChatGPT" | "Claude"
-export const endpoint = "https://warimeshi.com/api/mcp"
 export const checkText = "warimeshiで、参加中のテーブルを日付と一緒に見せて。まだ注文は入れないで。"
-export const providers = {
-  ChatGPT: {
-    url: "https://chatgpt.com/plugins",
-    help: "https://help.openai.com/ja-jp/articles/12584461-connecting-custom-mcp-servers-in-chatgpt",
-    menu: "プラグイン",
-    add: "カスタム MCP サーバーを追加",
-  },
-  Claude: {
-    url: "https://claude.ai/customize/connectors",
-    help: "https://support.claude.com/ja/articles/11175166-get-started-with-custom-connectors-using-remote-mcp",
-    menu: "コネクタ",
-    add: "カスタムコネクタを追加",
-  },
-} as const
 
 function Dropdown({ name, label, choice, choices, open, selected }: {
   name: string; label: string; choice: string; choices: string[]; open: boolean; selected: boolean
@@ -43,8 +28,9 @@ function Dropdown({ name, label, choice, choices, open, selected }: {
   </>
 }
 
-export function ConnectionDemo({ app }: { app: Provider }) {
+export function ConnectionDemo({ app, manual = false }: { app: Provider; manual?: boolean }) {
   const gpt = app === "ChatGPT"
+  const prefilled = !gpt && !manual
   const provider = providers[app]
   const open = [
     scene(gpt ? "「＋」から追加メニューを開く" : "「＋ 追加」からメニューを開く", click("plus", 850)),
@@ -56,13 +42,16 @@ export function ConnectionDemo({ app }: { app: Provider }) {
     scene("接続欄にURLを貼り付ける", click("url", 1600)),
     scene("OAuthを選び、同意ならチェック", ...oauth, click("agree")),
     scene("「プラグインとして作成」を押す", click("submit")),
-  ] : [...open,
-    scene("URLを貼り付けて「続行」", click("url", 1400), click("continue")),
-    scene("名前を入力し、OAuthを選ぶ", click("name", 2000, "warimeshi"), ...oauth),
+  ] : [
+    ...(prefilled ? [scene("入力済みの接続先を確認する", look("url", 1800))] : [
+      ...open, scene("URLを貼り付ける", click("url", 1400)),
+    ]),
+    scene("「続行」を押し、名前を確認する", click("continue"), look("name")),
+    scene("サインイン方法は「OAuth」", ...oauth),
     scene("登録方法は「自動登録（DCR）」", click("registration", 800), click("registration-pick")),
     scene("追加後に一覧で「接続」を選ぶ", click("submit", 1300), click("connect")),
   ]
-  return <Walkthrough key={app} label={app + "に追加する"} chapters={chapters}>
+  return <Walkthrough key={app + (manual ? "-manual" : "")} label={app + "に追加する"} chapters={chapters}>
     {({ done, current, typed }) => <div className="demo-provider" data-app={app}>
       <div className="demo-toolbar">
         <strong>{provider.menu}</strong>
@@ -80,19 +69,19 @@ export function ConnectionDemo({ app }: { app: Provider }) {
       {done("plus") && !done("custom") && <div className="demo-menu" data-target="custom">
         <Plug size={17} />{provider.add}
       </div>}
-      {done("custom") && (gpt || !done("submit")) && <div className="demo-overlay">
+      {(prefilled || done("custom")) && (gpt || !done("submit")) && <div className="demo-overlay">
         <div className="demo-window">
           <div className="demo-window-top"><strong>{provider.add}</strong><X size={16} /></div>
           {(gpt || done("continue")) && <>
             <div className="demo-label">名前</div>
             <div className="demo-input" data-target="name" data-align="left">
-              {done("name") && (current === "name" ? <span className="demo-type">{typed}</span> : "warimeshi")}
+              {gpt ? done("name") && (current === "name" ? <span className="demo-type">{typed}</span> : "warimeshi") : "warimeshi"}
             </div>
           </>}
           {(gpt || !done("continue")) && <>
             <div className="demo-label">{gpt ? "接続（Connection）" : "リモートMCPサーバーURL"}</div>
             <div className="demo-input demo-url" data-target="url" data-align="left">
-              {done("url") && <span className="demo-paste">{endpoint}</span>}
+              {prefilled ? endpoint : done("url") && <span className="demo-paste">{endpoint}</span>}
             </div>
           </>}
           {(gpt || done("continue")) && <Dropdown name="auth" label={gpt ? "認証" : "サインイン方法"}
@@ -103,7 +92,7 @@ export function ConnectionDemo({ app }: { app: Provider }) {
               choices={["Claude の OAuth クライアント", "自動登録（DCR）", "独自の OAuth クライアント"]}
               open={done("registration") && !done("registration-pick")} selected={done("registration-pick")} />}
           <div className="demo-submit" data-target={gpt || done("continue") ? "submit" : "continue"}
-            data-disabled={gpt ? !done("agree") : done("continue") ? !done("registration-pick") : !done("url")}>
+            data-disabled={gpt ? !done("agree") : done("continue") ? !done("registration-pick") : !prefilled && !done("url")}>
             {gpt ? "プラグインとして作成" : done("continue") ? "追加" : "続行"}
           </div>
         </div>

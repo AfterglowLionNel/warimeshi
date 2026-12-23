@@ -1,0 +1,52 @@
+.help-hub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
+.help-directory h1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.help-directory h1 svg { color: var(--primary); }
+.help-directory nav a {
+  display: flex; min-height: 55px; align-items: center; gap: 14px; padding: 10px 2px;
+  border-bottom: 1px solid var(--wm-line); line-height: 1.48; font-size: 1rem; font-weight: 600;
+}
+.help-directory nav svg { color: var(--muted-ink); flex: none; }
+.help-directory nav a svg:last-child { margin-left: auto; }
+.help-directory small { display: block; color: var(--muted-ink); font-size: .81rem; font-weight: 400; margin-top: 2px; }
+.help-directory nav a:hover, .help-directory nav a:hover svg { color: var(--primary); }
+.help-directory nav a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.help-reading { min-width: 0; }
+.help-hub .help-reading h2 { font-size: clamp(1.24rem, 3.6vw, 1.55rem); margin-bottom: 20px; }
+.help-hub .help-reading h3 { margin: 22px 0 5px; }
+.help-hub .help-reading > section > p { max-width: 43rem; }
+.help-hub .help-reading > section > .action-link { margin-top: 14px; }
+.help-hub .help-tip { border-top: 1px solid var(--wm-line); color: var(--muted-ink); font-size: .92rem; margin-top: 24px; padding-top: 14px; }
+.help-hub .how-steps { max-width: 43rem; }
+.help-hub .how-steps strong { font-size: 1.05rem; }
+.help-hub .how-steps p { color: var(--foreground); }
+.help-hub .taxi-example .how-steps strong { font-size: 1rem; }
+.help-hub .taxi-example .how-steps p { color: var(--muted-ink); }
+.help-back { margin-bottom: 8px; color: var(--muted-ink); }
+@media (scripting: enabled) {
+  .help-reading > section[data-active=false] { display: none; }
+}
+@media (scripting: enabled) and (max-width: 899px) {
+  .help-hub[data-reading=false] .help-reading, .help-hub[data-reading=true] .help-directory nav { display: none; }
+  .help-hub[data-reading=true] .help-directory h1 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; margin: 0; }
+}
+@media (min-width: 900px) {
+  .help-hub { grid-template-columns: clamp(226px, 22vw, 294px) minmax(0, 1fr); gap: clamp(30px, 4vw, 68px); }
+  .help-directory { padding-right: 20px; border-right: 1px solid var(--wm-line); }
+  .help-directory h1 { margin-bottom: 22px; }
+  .help-directory nav a { min-height: 46px; padding: 9px 10px; border-bottom: 0; font-size: .94rem; gap: 10px; }
+  .help-directory nav small, .help-directory nav a:not(.help-to-ai) svg:last-child, .help-back { display: none; }
+  .help-directory nav a[aria-current] { background: var(--paper); border-radius: 8px; color: #812c12; }
+  .help-directory nav a[aria-current] svg { color: currentColor; }
+  .help-directory .help-to-ai { border-top: 1px solid var(--wm-line); margin-top: 10px; padding-top: 15px; }
+  .help-reading { padding-top: 2px; }
+  .help-hub .help-reading h2 { margin-bottom: 24px; }
+  .help-hub .how-steps li + li { margin-top: 22px; }
+  .help-hub .how-steps p { font-size: 1rem; }
+  .help-hub .taxi-example .how-steps p { font-size: .94rem; }
+}
+@media (min-width: 900px) and (min-height: 620px) {
+  .help-directory { position: sticky; top: 32px; }
+}
+@media (scripting: none) {
+  .help-reading > section { margin-top: 32px; }
+}

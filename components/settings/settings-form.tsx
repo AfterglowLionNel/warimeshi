@@ -40,8 +40,9 @@ export function SettingsForm({ user, guest }: { user: User; guest: GuestSummary 
   }
 
   return <>
-    <SiteHeader active="/menu"><Link href="/group">テーブル一覧</Link></SiteHeader>
+    <SiteHeader active="/settings" />
     <main className="work-width account-settings">
+      <Link className="plain-action mb-2" href="/group">テーブル一覧に戻る</Link>
       <h1 className="page-title">設定</h1>
       {user.email && <p className="note">{user.email}</p>}
       <div className="account-tools">

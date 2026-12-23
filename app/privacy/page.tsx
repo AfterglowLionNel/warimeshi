@@ -9,8 +9,9 @@ export const metadata = privatePage("データの取り扱い")
 export default function PrivacyPage() {
   const days = Number(process.env.MCP_AUDIT_RETENTION_DAYS || 90)
   return <>
-    <SiteHeader active="/menu"><Link href="/menu"><ArrowLeft size={16} aria-hidden />その他</Link></SiteHeader>
+    <SiteHeader active="/menu" />
     <main className="work-width data-guide">
+      <Link className="plain-action mb-2" href="/menu"><ArrowLeft size={16} aria-hidden />その他</Link>
       <h1 className="page-title">データの取り扱い</h1>
       <div className="data-columns">
         <nav aria-label="このページの目次">

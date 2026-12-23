@@ -17,17 +17,17 @@ export const indexIdentity = cache(async () => {
   return { accountId: session?.user?.id, guestCookie }
 })
 
-export async function loadTableIndex(latestOnly = false) {
+export async function loadTableIndex(latestOpenOnly = false) {
   const { accountId, guestCookie } = await indexIdentity()
   const empty = { user: null, tables: [] }
   try {
     const id = accountId ?? (guestCookie && await resolveUserIdFromGuestToken(guestCookie))
     if (!id) return { ...empty, status: "public" as const }
     const [user] = await db.select({
-      id: users.id, nickname: users.nickname, email: users.email, isGuest: users.isGuestUser,
+      id: users.id, isGuest: users.isGuestUser,
     }).from(users).where(eq(users.id, id)).limit(1)
     if (!user) return { ...empty, status: "missing" as const }
-    return { status: "ready" as const, user, tables: await getTableSummaries(id, latestOnly) }
+    return { status: "ready" as const, user, tables: await getTableSummaries(id, latestOpenOnly) }
   } catch (error) {
     console.error("table-index", { type: error instanceof Error ? error.name : "UnknownError" })
     return { ...empty, status: "failed" as const }

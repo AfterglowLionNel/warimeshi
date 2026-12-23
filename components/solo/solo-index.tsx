@@ -75,12 +75,14 @@ export function SoloIndex({ history = false }: { history?: boolean }) {
       .normalize("NFKC").toLowerCase().includes(query.trim().normalize("NFKC").toLowerCase())) : entries.slice(1, 4)
 
   return <>
-    <SiteHeader active="/solo">
-      {history ? <Link href="/solo"><ArrowLeft size={15} aria-hidden />ソロ注文メモ</Link> : <Link href="/solo/history">履歴<ChevronRight size={16} aria-hidden /></Link>}
-    </SiteHeader>
+    <SiteHeader active="/solo" />
     <main className="work-width solo-index" data-history={history}>
       <div className="page-heading">
-        <h1>{history ? "記録の履歴" : "ソロ注文メモ"}</h1>
+        <div>
+          <h1>{history ? "記録の履歴" : "ソロ注文メモ"}</h1>
+          {history ? <Link href="/solo" className="plain-action"><ArrowLeft size={15} aria-hidden />ソロ注文メモ</Link>
+            : <Link href="/solo/history" className="plain-action">履歴<ChevronRight size={16} aria-hidden /></Link>}
+        </div>
         <TicketArt stack={history} />
       </div>
       {error && <div role="alert" className="form-error">{error} <button className="action-link" type="button" onClick={refresh}>読み直す</button></div>}

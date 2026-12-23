@@ -3,6 +3,10 @@
 .wm-guide h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.45; margin-bottom: 14px; }
 .wm-guide h3 { font-size: 1.075rem; font-weight: 700; line-height: 1.55; margin-bottom: 8px; }
 .wm-guide :is(section, h2) { scroll-margin-top: 10px; }
+/* These fragments switch views. A late native anchor jump must keep the page heading visible. */
+@media (scripting: enabled) {
+  .wm-guide .guide-chapter:target, .wm-guide .help-reading > section:target { scroll-margin-top: 100svh; }
+}
 .guide-section { border-top: 1px solid var(--wm-line-strong); padding-top: 28px; margin-top: 32px; }
 .guide-section > :is(p, dl) { max-width: 44rem; }
 .guide-index { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; margin: 18px 0 12px; }

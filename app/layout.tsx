@@ -7,6 +7,8 @@ import { AnalyticsConsent } from "@/components/layout/analytics-consent"
 import { Toaster } from "@/components/ui/sonner"
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar"
 import { SiteFooter } from "@/components/layout/site-footer"
+import { HeaderIdentity } from "@/components/layout/header-tools"
+import { indexIdentity } from "@/lib/services/table-index"
 import "./globals.css"
 import "./workspace.css"
 
@@ -61,6 +63,7 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const nonce = (await headers()).get("x-nonce") ?? undefined
+  const { accountId } = await indexIdentity()
   const enableAnalytics = process.env.NEXT_PUBLIC_VERCEL_ANALYTICS === "1"
   const isDev = process.env.NODE_ENV === "development"
 
@@ -69,7 +72,7 @@ export default async function RootLayout({
       <body className="font-sans antialiased">
         <div className="site-body">
           <noscript><p className="site-width note py-3">注文の記録、割り勘の計算、ログインにはJavaScriptを有効にしてください。</p></noscript>
-          {children}
+          <HeaderIdentity signedIn={!!accountId}>{children}</HeaderIdentity>
           {enableAnalytics ? <AnalyticsConsent /> : null}
           <SiteFooter />
         </div>

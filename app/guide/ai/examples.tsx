@@ -3,7 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import type { ReactNode } from "react"
-import { ArrowRight, ArrowUp, Car, ChevronDown, CirclePlus, Expand, MessagesSquare, Mic, Plus, ReceiptText, Search, Users } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUp, Car, ChevronRight, CirclePlus, Expand, MessagesSquare, Mic, Plus, ReceiptText, Search, Users } from "lucide-react"
 import { ImageViewer } from "./image-viewer"
 import { PracticePad, sampleMenu } from "./practice-pad"
 import { OrderDemo } from "./walkthrough"
@@ -60,14 +60,14 @@ const conversations: Record<ExampleId, { title: string; turns: Turn[] }> = {
     ],
   },
   pad: {
-    title: "チャットの中で、ボタンを押して注文を記録する",
+    title: "チャットで商品と数量を選んで記録する",
     turns: [
       ["あなた", "今保存したメニューから、ボタンで選べる注文画面を開いて。"],
       ["AI", "「金曜のごはん」の注文画面を開きました。名前を選び、商品ごとに「＋」で数量を増やせます。"],
     ],
   },
   settle: {
-    title: "立て替えた人と、誰がいくら払うかを確認する",
+    title: "立て替えた人にいくら返すか確認する",
     turns: [
       ["あなた", <>「金曜のごはん」を<span>2人</span>で均等に割ったらいくら？ まだ確定しないで。</>],
       ["AI", <>合計<span>1,250円</span>なので<span>1人</span><span>625円</span>です。お店では誰がいくら払いましたか？</>],
@@ -89,8 +89,8 @@ const conversations: Record<ExampleId, { title: string; turns: Turn[] }> = {
 function Conversation({ kind }: { kind: ExampleId }) {
   return <div className="example-window">
     <div className="example-window-head">
-      <strong>ChatGPT<ChevronDown size={16} aria-hidden /></strong>
-      <span>会話例</span>
+      <strong>ChatGPTでの会話例</strong>
+      <span>見本</span>
     </div>
     <ol className="example-chat" role="list" aria-label="会話例">
       {conversations[kind].turns.map(([speaker, message], i) =>
@@ -100,7 +100,7 @@ function Conversation({ kind }: { kind: ExampleId }) {
         </li>)}
     </ol>
     <div className="example-compose" aria-hidden="true">
-      <Plus size={20} /><span>メッセージを入力</span><Mic size={18} />
+      <Plus size={20} /><span>入力欄の見本</span><Mic size={18} />
       <span className="example-send"><ArrowUp size={18} strokeWidth={2.5} /></span>
     </div>
   </div>
@@ -148,17 +148,25 @@ function Outcome({ kind }: { kind: ExampleId }) {
   </div>
 }
 
-export function Examples({ kind, onSelect }: { kind: ExampleId; onSelect: (id: ExampleId) => void }) {
+export function Examples({ kind }: { kind?: ExampleId }) {
+  if (!kind) return <>
+    <h2>会話例を見る</h2>
+    <nav className="example-picker" aria-label="目的別の会話例">
+      {examples.map(([id, label, Icon]) => <a href={"#" + id} key={id} data-example={id}>
+        <Icon size={20} aria-hidden />
+        <span>{label}<small>{conversations[id].title}</small></span>
+        <ChevronRight size={16} aria-hidden />
+      </a>)}
+    </nav>
+    <noscript>{examples.map(([id]) => <div key={id} id={id}>
+      <h3>{conversations[id].title}</h3>
+      <Conversation kind={id} />
+    </div>)}</noscript>
+  </>
   return <>
-    <h2>AIでできること</h2>
-    <div className="example-picker" role="group" aria-label="やりたいこと">
-      {examples.map(([id, label, Icon]) => <button type="button" key={id} data-example={id}
-        aria-pressed={kind === id} aria-controls="example-content" onClick={() => onSelect(id)}>
-        <Icon size={18} aria-hidden />{label}
-      </button>)}
-    </div>
+    <a href="#order" className="plain-action examples-back"><ArrowLeft size={16} aria-hidden />会話例の一覧に戻る</a>
     <div id="example-content">
-      <h3 aria-live="polite">{conversations[kind].title}</h3>
+      <h2>{conversations[kind].title}</h2>
       <div className="chapter-pair example-pair">
         <div>
           <Conversation kind={kind} />
@@ -171,9 +179,5 @@ export function Examples({ kind, onSelect }: { kind: ExampleId; onSelect: (id: E
         <Outcome kind={kind} />
       </div>
     </div>
-    <noscript>{examples.filter(([id]) => id !== kind).map(([id]) => <div key={id}>
-      <h3>{conversations[id].title}</h3>
-      <Conversation kind={id} />
-    </div>)}</noscript>
   </>
 }

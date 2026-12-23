@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import { scopeTitle } from "@/lib/oauth/scope-labels"
+import { ClaudeConnect } from "@/components/guide/ai-connect"
 import { ConfirmAction } from "@/components/layout/controls"
 
 type Grant = { id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null }
@@ -20,8 +21,13 @@ export function ConnectedApps() {
   const [error, setError] = useState("")
 
   useEffect(() => {
-    const controller = new AbortController()
+    if (busy) return
+    let pending: AbortController | undefined
     async function load() {
+      if (document.hidden) return
+      pending?.abort()
+      const controller = new AbortController()
+      pending = controller
       try {
         const res = await fetch("/api/oauth/grants", {
           cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
@@ -30,15 +36,23 @@ export function ConnectedApps() {
         if (res.status === 404) { setResult({ status: "off" }); return }
         if (!res.ok) throw new Error()
         const { grants } = await res.json()
+        if (controller.signal.aborted) return
         if (!Array.isArray(grants)) throw new Error()
         if (!controller.signal.aborted) setResult({ status: "ready", grants })
       } catch {
         if (!controller.signal.aborted) setResult({ status: "error" })
       }
     }
+    // Connection happens in another tab. Only the server can confirm a grant.
     void load()
-    return () => controller.abort()
-  }, [retry])
+    window.addEventListener("focus", load)
+    document.addEventListener("visibilitychange", load)
+    return () => {
+      pending?.abort()
+      window.removeEventListener("focus", load)
+      document.removeEventListener("visibilitychange", load)
+    }
+  }, [busy, retry])
 
   async function revoke(grant: Grant) {
     if (busy) return
@@ -89,6 +103,13 @@ export function ConnectedApps() {
         setError(""); setResult({ status: "loading" }); setRetry(value => value + 1)
       }}>連携状況を読み直す</button>
     </div>}
-    <Link href="/guide/ai#connect" className="action-link mt-1">ChatGPT・Claudeのつなぎ方を見る</Link>
+    {result.status === "ready" && !result.grants.length ? <>
+      <div className="flex flex-wrap gap-2 mt-3">
+        <Link href="/guide/ai#chatgpt" className="outline-action">ChatGPTの設定手順</Link>
+        <ClaudeConnect className="outline-action" />
+      </div>
+      <Link href="/guide/ai#claude-manual" className="action-link mt-1">Claudeで自動入力されないとき</Link>
+    </> : result.status !== "off" && result.status !== "loading" &&
+      <Link href="/guide/ai#connect" className="action-link mt-1">ChatGPT・Claudeのつなぎ方を見る</Link>}
   </section>
 }

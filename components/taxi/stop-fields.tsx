@@ -19,8 +19,9 @@ export function StopFields({ stops, onChange }: { stops: Stop[]; onChange: (stop
         const distanceLabel = index ? "前の場所から" : "出発地から"
         return <li key={stop.id}>
           <div className="taxi-stop-title">
-            <input autoComplete="off" maxLength={100} aria-label={`${place}の名前・場所（任意）`}
-              placeholder={`${place} 名前・場所（任意）`} value={stop.name}
+            <label htmlFor={`taxi-stop-name-${index}`}>{place}</label>
+            <input autoComplete="off" id={`taxi-stop-name-${index}`} maxLength={100} aria-label={`${place}の名前・場所（任意）`}
+              placeholder="名前・場所（任意）" value={stop.name}
               onChange={e => update(stop.id, { name: e.target.value })} />
             {stops.length > 2 && <button type="button" className="plain-action min-w-11" aria-label={place + "を削除"}
               onClick={() => {

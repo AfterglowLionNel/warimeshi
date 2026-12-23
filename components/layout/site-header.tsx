@@ -1,11 +1,8 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { BrandMark } from "./brand-mark"
-
-const links = [
-  ["/group", "グループ"], ["/taxi", "タクシー"], ["/calc", "計算"], ["/solo", "ソロ"],
-  ["/guide/ai", "AIで記録"], ["/menu", "その他"],
-]
+import { HeaderTools, NavigationLink } from "./header-tools"
+import { mainLinks } from "./main-links"
 
 export function SiteHeader({ active, children, minimal = false, taxiHref }: {
   active?: string
@@ -17,11 +14,12 @@ export function SiteHeader({ active, children, minimal = false, taxiHref }: {
     <div className="site-width">
       <Link className="brand-link" href="/" aria-label="warimeshi ホーム"><BrandMark size={30} />warimeshi</Link>
       {!minimal && <nav aria-label="メインメニュー">
-        {links.map(([href, name]) =>
-          <Link key={href} href={href === "/taxi" && taxiHref ? taxiHref : href}
-            aria-current={active === href ? "page" : undefined}>{name}</Link>)}
+        {mainLinks.map(({ href, label }) =>
+          <NavigationLink key={href} href={href === "/taxi" && taxiHref ? taxiHref : href}
+            active={active === href}>{label}</NavigationLink>)}
       </nav>}
-      {children && <div className="mast-action">{children}</div>}
+      {!minimal && <HeaderTools active={active} />}
+      {minimal && children && <div className="mast-action">{children}</div>}
     </div>
   </header>
 }

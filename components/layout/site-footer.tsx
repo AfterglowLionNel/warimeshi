@@ -9,7 +9,7 @@ export function SiteFooter() {
   return <footer className="site-footer site-width">
     <Link className="font-semibold text-foreground" href="/">warimeshi</Link>
     <nav aria-label="運営情報">
-      {pathname !== "/menu" && <Link href="/guide">使い方</Link>}
+      {pathname !== "/menu" && pathname !== "/guide" && <Link href="/guide">ヘルプ</Link>}
       <Link href="/privacy">データの取り扱い</Link>
       <Link href="/contact">お問い合わせ・削除依頼</Link>
     </nav>

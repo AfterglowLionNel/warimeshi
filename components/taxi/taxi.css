@@ -5,9 +5,13 @@
 .taxi-origin { display: flex; align-items: center; gap: 12px; padding-left: 26px; position: relative; margin-top: 12px; }
 .taxi-origin::before { content: ""; position: absolute; left: 1px; top: 16px; width: 12px; height: 12px; border-radius: 3px; background: var(--foreground); }
 .taxi-origin::after { content: ""; position: absolute; left: 6px; top: 31px; height: 28px; border-left: 2px dashed #cdb48f; }
-.taxi-origin input::placeholder { color: var(--muted-ink); opacity: 1; }
-.taxi-origin input { border-bottom: 1px solid var(--control); min-height: 44px; min-width: 0; flex: 1; }
-.taxi-origin label { font-weight: 600; }
+.taxi-origin label, .taxi-stop-title label { font-weight: 600; flex-shrink: 0; }
+.taxi-origin input, .taxi-stop-title input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 6px 2px; border-radius: 0;
+  border-bottom: 1px dashed var(--wm-line-strong); background: transparent;
+}
+.taxi-origin input::placeholder, .taxi-stop-title input::placeholder { font-size: .84rem; color: var(--muted-ink); opacity: 1; }
+.taxi-origin input:is(:hover,:focus), .taxi-stop-title input:is(:hover,:focus) { border-bottom: 1px solid var(--control); }
 .taxi-payee select { width: auto; min-height: 44px; max-width: 100%; padding-block: 6px; text-overflow: ellipsis; }
 .taxi-tool #taxi-receipt { scroll-margin-top: 16px; }
 .taxi-tool #taxi-receipt:focus:not(:focus-visible) { outline: none; }
@@ -29,9 +33,8 @@
 .taxi-stops li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 15px; width: 14px; height: 14px; border: 2px solid var(--primary); background: var(--background); border-radius: 50%; }
 .taxi-stops li:last-child::before { background: var(--primary); }
 .taxi-stops li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 32px; bottom: -12px; border-left: 2px dashed #cdb48f; }
-.taxi-stop-title { display: flex; margin-bottom: 4px; }
-.taxi-stop-title input { min-width: 0; flex: 1; min-height: 44px; border-radius: 9px; border: 1px solid var(--control); background: white; padding: 6px 10px; }
-.taxi-stop-title input::placeholder { color: var(--muted-ink); }
+.taxi-stop-title { display: flex; gap: 12px; align-items: center; margin-bottom: 4px; }
+.taxi-stop-title button { flex: none; color: var(--muted-ink); }
 .taxi-stop-data { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
 .taxi-stop-data .count-stepper { min-height: 48px; }
 .taxi-stops .add-stop { border-style: dashed; border-color: var(--control); color: var(--primary); min-height: 44px; margin-top: 2px; }

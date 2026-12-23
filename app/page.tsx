@@ -1,11 +1,12 @@
 import Link from "next/link"
 import { SITE_URL } from "@/lib/site"
 import { headers } from "next/headers"
-import { ChevronRight, ArrowRight, UserRound } from "lucide-react"
+import { ChevronRight, ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/layout/site-header"
 import { CalculatorArt, TableArt, TaxiArt, TicketArt } from "@/components/layout/illustrations"
 import { AiEntrance, TableEntrance } from "@/components/landing/table-entrance"
 import { IndexState } from "@/components/landing/index-state"
+import { CurrentTable } from "@/components/landing/current-table"
 import { AiOrderLauncher } from "@/components/group/ai-order-launcher"
 import { eventLabel } from "@/lib/utils/event-label"
 import { indexIdentity, loadTableIndex, getMyLatestPayment } from "@/lib/services/table-index"
@@ -14,7 +15,7 @@ import "./home.css"
 
 export async function generateMetadata() {
   const { accountId, guestCookie } = await indexIdentity()
-  return accountId || guestCookie ? privatePage("参加中のテーブル") :
+  return accountId || guestCookie ? privatePage("ホーム") :
     publicPage("/", "飲み会の割り勘・注文記録とタクシー割り勘", "注文をみんなで記録して、誰が誰にいくら払うか確認できます。途中で降りる人がいるタクシーの割り勘や、ChatGPT・Claudeを使ったレシートの読み取りにも対応。")
 }
 
@@ -29,6 +30,14 @@ export default async function HomePage() {
   const { user, tables: [latest], status } = await loadTableIndex(true)
   const member = user && !user.isGuest
   const payment = latest && user ? await getMyLatestPayment(user.id, latest.id) : null
+  const start = <div className="home-main home-start">
+    <div className="home-meal"><TableArt /></div>
+    <div className="home-intro">
+      <h1 className="page-title">飲み会の割り勘</h1>
+      <p className="home-text">注文から支払いまで、<wbr />みんなで確認できます。</p>
+      <TableEntrance />
+    </div>
+  </div>
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -59,16 +68,14 @@ export default async function HomePage() {
 
   return <>
     {!user && <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
-    <SiteHeader>
-      <Link href={member ? "/settings" : "/auth/login"}><UserRound size={17} aria-hidden />{member ? "設定" : "ログイン"}</Link>
-    </SiteHeader>
+    <SiteHeader />
     <main className="home work-width">
       <IndexState status={status} />
-      <div className={latest ? "home-main home-resume" : "home-main home-start"}>
-        {latest ? <>
+      {latest ? <CurrentTable key={latest.id + latest.admission_ends_at} closesAt={latest.admission_ends_at} fallback={start}>
+        <div className="home-main home-resume">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="note">参加中のテーブル</span>
+              <span className="note">開催中のテーブル</span>
               <Link href="/group" className="action-link">すべて見る<ChevronRight size={15} /></Link>
             </div>
             <div className="last-table receipt">
@@ -86,15 +93,8 @@ export default async function HomePage() {
             <AiOrderLauncher table={latest.name} date={latest.event_date} guest={!member} className="action-link mb-1" />
             <TableEntrance compact />
           </div>
-        </> : <>
-          <div className="home-meal"><TableArt /></div>
-          <div className="home-intro">
-            <h1 className="page-title">飲み会の割り勘</h1>
-            <p className="home-text">注文から支払いまで、<wbr />みんなで確認できます。</p>
-            <TableEntrance />
-          </div>
-        </>}
-      </div>
+        </div>
+      </CurrentTable> : start}
       <div className="home-links">
         <AiEntrance />
         <nav aria-label="割り勘と記録">

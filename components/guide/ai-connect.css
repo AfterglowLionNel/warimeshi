@@ -3,7 +3,7 @@
 .ai-choice {
   display: grid; align-content: center; justify-items: center; row-gap: 2px; text-align: center;
   border: 1px solid var(--control); border-radius: 8px; background: var(--background);
-  color: var(--foreground); padding: 8px 4px; min-height: 64px; line-height: 1.45;
+  color: var(--foreground); padding: 8px 4px; min-height: 46px; line-height: 1.45;
 }
 .ai-choice strong, .ai-choice span { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .ai-choice strong { font-size: 1rem; font-weight: 700; }
@@ -11,36 +11,17 @@
 .ai-choice span { color: var(--muted-ink); font-size: .81rem; }
 .ai-choice:is(:hover,:focus-visible) { border-color: var(--primary); color: var(--primary); }
 .ai-choice.linked span { color: #266146; }
-.ai-phone { display: none; }
 .setup-feedback:not(:empty) { margin: 10px 0 0; line-height: 1.65; font-size: .91rem; overflow-wrap: anywhere; }
 .setup-feedback code { display: block; font: inherit; font-weight: 600; user-select: all; padding-block: 8px; }
 .setup-feedback a { color: var(--primary); text-underline-offset: .22em; text-decoration: underline; }
 .setup-feedback div { display: flex; flex-wrap: wrap; column-gap: 18px; }
 .setup-feedback div a { display: inline-flex; gap: 3px; align-items: center; min-height: 44px; }
-.pc-link { display: grid; justify-items: start; }
-.pc-address { width: 100%; display: flex; gap: 8px; align-items: center; padding-inline: 12px 8px; background: var(--wm-surface); border-radius: 8px; }
-.pc-address bdi { font-weight: 600; font-size: 1rem; user-select: all; }
-.pc-address .copy-action { margin-left: auto; }
-.pc-address .action-link { white-space: nowrap; min-height: 44px; font-size: .86rem; gap: 4px; }
-.pc-address:has(textarea) { display: block; padding: 10px; }
-.pc-address:has(textarea) > svg { display: inline-block; margin-right: 6px; }
-.pc-share { font-size: .91rem; }
-[data-slot="dialog-content"].pc-handoff { width: min(420px, calc(100% - 28px)); gap: 12px; padding: 24px 20px 12px; }
-.pc-handoff .action-link { justify-self: start; }
-.pc-handoff [data-slot=dialog-title] { padding-right: 24px; line-height: 1.4; }
-@media (pointer: coarse) and (hover: none) {
-  .ai-web { display: none; }
-  .ai-phone { display: grid; }
-}
 @media (scripting: none) {
-  .ai-phone, .ai-web { display: none; }
+  .ai-install { display: none; }
   .ai-choices noscript { display: contents; }
 }
 @media (max-width: 359px) {
   .ai-choices { gap: 7px; }
   .ai-choice strong { font-size: .94rem; }
   .ai-choice span { font-size: .76rem; }
-  .pc-address { padding-inline: 6px; gap: 5px; }
-  .pc-address bdi { font-size: .91rem; }
-  .pc-address > svg { display: none; }
 }

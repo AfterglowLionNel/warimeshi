@@ -1,7 +1,6 @@
 // Only public, fixed values belong in an external install link. Never use the
 // current route (which can contain a private table token) or a local dev origin.
 export const endpoint = "https://warimeshi.com/api/mcp"
-export const setupLink = "https://warimeshi.com/gpt"
 
 export const providers = {
   ChatGPT: {

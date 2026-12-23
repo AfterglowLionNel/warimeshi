@@ -44,19 +44,13 @@
 
 .connection-value:has(textarea) { display: block; padding: 10px; }
 .open-provider { width: 100%; }
-.gpt-install, .guide-handoff { display: grid; gap: 12px; }
+.gpt-install { display: grid; gap: 12px; }
 .connection-value.no-script-only { display: none; }
-.guide-handoff { display: none; }
 .gpt-install .main-action { font-size: .94rem; padding-inline: 6px; gap: 4px; }
-@media (pointer: coarse) and (hover: none) {
-  .guide-handoff { display: grid; }
-  .gpt-install { order: 2; }
-  .guide-instructions:has(.guide-handoff) .connection-value { order: 3; }
-}
 @media (scripting: none) {
   .gpt-install .main-action { display: none; }
   .connection-value.no-script-only { display: flex; }
-  .connection-value .copy-action, .pc-link, .guide-handoff { display: none; }
+  .connection-value .copy-action { display: none; }
 }
 .quick-install { margin-block: 14px 6px; }
 .guide-instructions .switch-entry { min-height: 44px; font-size: .91rem; }

@@ -15,12 +15,12 @@ export const metadata = publicPage("/guide/ai", "ChatGPT・Claudeで注文を記
 
 const screens = {
   consent: { width: 780, height: 1216, alt: "サンプルAIの接続確認画面。戻り先、ログイン中のアカウント、許可する操作が並び、最後に許可する・許可しないのボタンがある。" },
-  settings: { width: 780, height: 892, alt: "設定の「AIアプリの連携」。サンプルAIの右に連携を解除ボタンがあり、許可した日と操作が下に表示されている。" },
+  settings: { width: 780, height: 856, alt: "設定の「AIアプリの連携」。サンプルAIの右に連携を解除ボタンがあり、許可した日と操作が下に表示されている。" },
 }
 
 function Screen({ name, caption }: { name: keyof typeof screens; caption: string }) {
   const screen = screens[name]
-  const path = name === "settings" ? "/guide/ai-settings.png" : "/guide/consent.png"
+  const path = name === "settings" ? "/guide/ai-settings.png?v=2" : "/guide/consent.png"
   return <figure className={"guide-screen shot-" + name}>
     <ImageViewer title={name === "consent" ? "連携の許可画面" : "連携の解除画面"} src={path} {...screen}>
       <Image src={path} width={screen.width} height={screen.height} alt={screen.alt} unoptimized />

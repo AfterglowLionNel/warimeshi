@@ -1,6 +1,6 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react"
 import Link from "next/link"
-import { ClaudeConnect, OpenChat, PcLink, useChatGPTLaunch } from "@/components/guide/ai-connect"
+import { ClaudeConnect, OpenChat, useChatGPTLaunch } from "@/components/guide/ai-connect"
 import { CopyAction } from "@/components/layout/controls"
 import { endpoint, providers, type Provider } from "@/lib/ai-setup"
 
@@ -21,22 +21,16 @@ export function ConnectionInstructions({ app, manual, connected }: { app: Provid
       <ClaudeConnect className="main-action open-provider quick-install" />
       <a className="action-link switch-entry" href="#claude-manual">入力されないときは手動で追加<ArrowRight size={15} aria-hidden /></a>
     </> : <>
-      {gpt ? <>
-        <div className="guide-handoff">
-          <p>初回はPCのブラウザーで、次のアドレスを開いてください。</p>
-          <PcLink />
-        </div>
-        <div className="gpt-install">
-          {feedback ? <>
-            <p role="status" className="note">{feedback === "copied" ? "URLをコピーしました。名前をwarimeshiにして「接続」欄に貼り付けてください。" : "自動コピーができませんでした。下のURLを選んでコピーしてください。"}</p>
-            <a className="outline-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer">
-              ChatGPTを開く<ArrowUpRight size={16} aria-hidden />
-            </a>
-          </> : <a className="main-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer" onClick={launch}>
-            URLをコピーしてChatGPTを開く<ArrowUpRight size={16} aria-hidden />
-          </a>}
-        </div>
-      </>
+      {gpt ? <div className="gpt-install">
+        {feedback ? <>
+          <p role="status" className="note">{feedback === "copied" ? "URLをコピーしました。名前をwarimeshiにして「接続」欄に貼り付けてください。" : "自動コピーができませんでした。下のURLを選んでコピーしてください。"}</p>
+          <a className="outline-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer">
+            ChatGPTを開く<ArrowUpRight size={16} aria-hidden />
+          </a>
+        </> : <a className="main-action open-provider" href={provider.url} target="_blank" rel="noopener noreferrer" onClick={launch}>
+          URLをコピーしてChatGPTを開く<ArrowUpRight size={16} aria-hidden />
+        </a>}
+      </div>
         : <p>Claudeにログインしたら、まず<a href="#claude" className="guide-text-link">「Claudeに追加」</a>をもう一度お試しください。入力欄が空なら下のURLをコピーします。</p>}
       <div className={gpt && !feedback ? "connection-value no-script-only" : "connection-value"} role="group" aria-label="接続先のURL">
         <code dir="ltr">{endpoint}</code>

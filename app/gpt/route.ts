@@ -1,4 +1,4 @@
-// Short address to type on a PC. Do not carry arbitrary query parameters over.
+// Short address for the ChatGPT guide. Do not carry arbitrary query parameters over.
 export function GET() {
   return new Response(null, {
     status: 307,

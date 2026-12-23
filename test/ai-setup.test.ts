@@ -1,5 +1,9 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { claudeInstallUrl, copyAndOpen, endpoint, providerForRedirects, providers, setupLink } from "@/lib/ai-setup"
+import { GET as openGuide } from "@/app/gpt/route"
+import { ConnectChoices } from "@/components/guide/ai-connect"
+import { claudeInstallUrl, copyAndOpen, endpoint, providerForRedirects, providers } from "@/lib/ai-setup"
 
 describe("AI setup shortcuts", () => {
   it("uses public URLs only and pre-fills the two Claude fields", () => {
@@ -11,7 +15,16 @@ describe("AI setup shortcuts", () => {
     ])
     expect(endpoint).toBe("https://warimeshi.com/api/mcp")
     expect(providers.ChatGPT.url).toBe("https://chatgpt.com/plugins")
-    expect(setupLink).toBe("https://warimeshi.com/gpt")
+    expect(openGuide().headers.get("Location")).toBe("/guide/ai#chatgpt")
+  })
+
+  it.each([true, false])("offers the same two single-line links on any device (guide=%s)", (guide) => {
+    const markup = renderToStaticMarkup(createElement(ConnectChoices, { guide }))
+    const links = markup.replace(/<noscript>[\s\S]*?<\/noscript>/g, "").match(/<a [^>]*>[\s\S]*?<\/a>/g) ?? []
+    expect(links.map(a => a.replace(/<[^>]*>/g, ""))).toEqual(["Claude", "ChatGPT"])
+    expect(links[0]).toContain('href="https://claude.ai/customize/connectors?')
+    expect(links[1]).toContain('href="https://chatgpt.com/plugins"')
+    for (const link of links) expect(link).toContain('rel="noopener noreferrer"')
   })
 
   it("never uses a self-declared name, an unrelated host or an ambiguous client as a service identity", () => {

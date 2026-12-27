@@ -1,7 +1,8 @@
+// 少なめ 0.5 : 普通 1 : 多め 1.5。小数の誤差が出ないように、2倍した整数で持つ。
 export const WEIGHT_MULTIPLIERS = {
-  less: 0.5,
-  normal: 1,
-  more: 1.5,
+  less: 1,
+  normal: 2,
+  more: 3,
 } as const
 
 export const FUN_ADJUSTMENT_TYPES = [

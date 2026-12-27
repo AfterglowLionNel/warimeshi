@@ -52,7 +52,7 @@ describe("table billing", () => {
     for (const rate of [8, 10] as const) for (let subtotal = 0; subtotal < 310; subtotal += 7) {
       const bill = calculateBill(subtotal, { ...DEFAULT_BILLING, taxMode: "excluded", taxRate: rate, chargeUnitPrice: 98, coverUnitPrice: 99 }, 3)
       for (const mode of ["equal", "weighted"] as const) {
-        const amounts = splitBill(bill, [0.5, 1, 1.5], mode)
+        const amounts = splitBill(bill, [1, 2, 3], mode)
         expect(amounts.every(value => Number.isInteger(value) && value >= 0)).toBe(true)
         expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(bill.totalAmount)
       }

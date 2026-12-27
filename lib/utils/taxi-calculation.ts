@@ -101,7 +101,9 @@ export function calculateTaxi(value: unknown): TaxiResult | null {
   }
 
   const segments = input.segments
-  if (segments.length === 0 || segments.some(s => s.distanceKm <= 0) || new Set(segments.map(s => s.id)).size !== segments.length) return null
+  // 端数を誤差なく比べるため、距離は mm の整数でも持つ。
+  const millimeters = segments.map(s => Math.round(s.distanceKm * 1_000_000))
+  if (segments.length === 0 || millimeters.some(mm => mm <= 0) || new Set(segments.map(s => s.id)).size !== segments.length) return null
   const totalDistance = segments.reduce((n, s) => n + s.distanceKm, 0)
   const totalPassengers = segments.reduce((n, s) => n + s.dropCount, 0)
   if (totalDistance > 10_000 || totalPassengers > 990) return null
@@ -114,26 +116,24 @@ export function calculateTaxi(value: unknown): TaxiResult | null {
   const pricePerKm = (totalFare - equalSurcharge) / totalDistance
   const pickupPerPersonRaw = equalSurcharge / totalPassengers
   let dropped = 0
-  let cumulativePerPerson = 0
   let distanceFromStart = 0
-  const segmentWeights: number[] = []
-  const riddenKm: number[] = []
   const segmentResults = segments.map(s => {
     const riderCount = totalPassengers - dropped
     const segmentFare = s.distanceKm * pricePerKm
     const perPersonShare = segmentFare / riderCount
-    cumulativePerPerson += perPersonShare
     distanceFromStart += s.distanceKm
-    segmentWeights.push(cumulativePerPerson + pickupPerPersonRaw)
-    riddenKm.push(distanceFromStart)
     dropped += s.dropCount
     return { ...s, riderCount, segmentFare: Math.round(segmentFare), perPersonShare: Math.round(perPersonShare), distanceFromStart }
   })
-  // distance: 各自の重み = 距離分の運賃 × (自分が乗った距離 ÷ 全員の乗った距離の合計) + 均等に割る加算分。
-  const totalRiddenKm = segments.reduce((n, s, i) => n + riddenKm[i] * s.dropCount, 0)
-  const weights = input.splitMethod === "distance"
-    ? riddenKm.map(km => (totalFare - equalSurcharge) * km / totalRiddenKm + pickupPerPersonRaw)
-    : segmentWeights
+  // 各自の比率 = 距離分の運賃 × (自分の距離 ÷ 全員の距離の合計) + 均等に割る加算分 ÷ 人数。
+  // 自分の距離は、distance では乗った距離、segment では区間ごとの距離を乗っている人数で割ったものの合計。
+  // どちらも割り算をせず、分母を掛けた整数で計算する。
+  const perRider = input.splitMethod === "segment"
+  const denominator = perRider ? segmentResults.reduce((n, s) => n * BigInt(s.riderCount), BigInt(1)) : BigInt(1)
+  let ridden = BigInt(0)
+  const rides = segmentResults.map((s, i) => ridden += BigInt(millimeters[i]) * (perRider ? denominator / BigInt(s.riderCount) : BigInt(1)))
+  const allRides = rides.reduce((n, ride, i) => n + ride * BigInt(segments[i].dropCount), BigInt(0))
+  const weights = rides.map(ride => BigInt(totalFare - equalSurcharge) * BigInt(totalPassengers) * ride + BigInt(equalSurcharge) * allRides)
   const amounts = allocateTaxiCohorts(totalFare, segments.map((s, i) => ({ count: s.dropCount, weight: weights[i] })))
   return { mode, splitMethod: input.splitMethod, totalDistance, totalFare, pricePerKm, equalSurcharge, pickupPerPerson: Math.round(pickupPerPersonRaw), totalPassengers, segments: segmentResults,
     passengers: segments.map((s, i) => ({ id: s.id, name: s.name || `降車 ${i + 1}`, ...amounts[i] })) }

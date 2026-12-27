@@ -1,6 +1,6 @@
 import { allocateYen } from "./money"
 
-export function allocateTaxiCohorts(total: number, cohorts: { count: number; weight: number }[]) {
+export function allocateTaxiCohorts(total: number, cohorts: { count: number; weight: number | bigint }[]) {
   if (cohorts.some(c => !Number.isInteger(c.count) || c.count < 1 || c.count > 99) || cohorts.reduce((n, c) => n + c.count, 0) > 990) {
     throw new RangeError("人数は1組99人、全体990人以内で入力してください")
   }

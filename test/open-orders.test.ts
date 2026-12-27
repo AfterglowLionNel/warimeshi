@@ -164,6 +164,23 @@ describe("taxi split saved to a bill", () => {
     expect((await saveTaxiRecord(outsider, total(1000, 2))).status).toBe(403)
     expect((await getTaxiRecord(outsider, tableId)).status).toBe(403)
   })
+  it("recalculates a saved record from its input so the page and the connector agree", async () => {
+    const stops = [{ id: "1", name: "", distanceKm: 2, dropCount: 2 }, { id: "2", name: "", distanceKm: 2, dropCount: 5 }]
+    const body = taxiSaveSchema.parse({ ...total(3200, 7), mode: "segments", input: { segmentMeterFare: "3200", segments: stops } })
+    type Saved = { id: string; result: { passengers: { amount: number; extraYenCount: number; totalAmount: number }[] } }
+    const saved = (await (await saveTaxiRecord(owner, body)).json()).data as Saved
+    const read = async () => ((await (await getTaxiRecord(guest, tableId)).json()).data as Saved).result
+    // 7人の端数は等しいので、先に降りる2人から1円ずつ配る。以前は後から降りる4人に配っていた。
+    expect(saved.result.passengers).toMatchObject([{ amount: 229, extraYenCount: 0, totalAmount: 458 }, { amount: 548, extraYenCount: 2, totalAmount: 2742 }])
+    const [first, second] = saved.result.passengers
+    const before = { ...saved.result, passengers: [{ ...first, amount: 228, totalAmount: 456 }, { ...second, extraYenCount: 4, totalAmount: 2744 }] }
+    const change = (values: object) => database.update(schema.taxiRecords).set(values).where(eq(schema.taxiRecords.id, saved.id))
+    await change({ result: before })
+    expect(await read()).toEqual(saved.result)
+    // 入力から計算できない記録は、保存した結果をそのまま返す。
+    await change({ input: null })
+    expect(await read()).toEqual(before)
+  })
   it("keeps the revision check for the page", async () => {
     const body = { tableId, vehicleType: "taxi", mode: "total", settings: { baseKm: 1, basePrice: 500, perKmPrice: 300, pickupFee: 0 }, input: { totalAmount: "3000", totalPersonCount: 3 } }
     const first = await saveTaxi(apiRequest("POST", { ...body, baseRevision: null }))

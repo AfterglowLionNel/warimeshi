@@ -113,7 +113,8 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     }
 
     // 払った人（複数のこともある）。額の大きい順に並べ、いちばん多く払った人を payerId として残す。
-    const paidBy: SettlementPayer[] = (body.payers?.length ? body.payers : [{ memberId: payerId, amount: totalAmount }]).filter((p, _, all) => p.amount > 0 || all.length === 1)
+    // 0円の人は除く。全員が0円の会計（無料の注文だけのとき）では、payerId がいなくならないように残す。
+    const paidBy: SettlementPayer[] = (body.payers?.length ? body.payers : [{ memberId: payerId, amount: totalAmount }]).filter((p, _, all) => p.amount > 0 || all.every(other => other.amount === 0))
     if (new Set(paidBy.map(p => p.memberId)).size !== paidBy.length || paidBy.some(p => !members.some(m => m.id === p.memberId))) {
       return NextResponse.json({ error: "会計者がメンバーに存在しません" }, { status: 400 })
     }

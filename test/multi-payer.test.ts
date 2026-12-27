@@ -72,6 +72,17 @@ describe("several people paid the restaurant", () => {
     expect((await settle(apiRequest("POST", body({ payers: [{ memberId: a, amount: 10000 }, { memberId: a, amount: 10000 }] })))).status).toBe(400)
     expect(await rows()).toHaveLength(0)
   })
+  it("settles a free bill when every payer paid 0 yen, but not a bill nobody paid", async () => {
+    const nobody = [{ memberId: b, amount: 0 }, { memberId: a, amount: 0 }]
+    const unpaid = await settle(apiRequest("POST", body({ payers: nobody })))
+    expect(unpaid.status).toBe(400)
+    expect((await unpaid.json()).code).toBe("payers_total_mismatch")
+    await database.update(schema.orders).set({ unitPrice: 0, lineTotal: 0 }).where(eq(schema.orders.tableId, tableId))
+    const free = await settle(apiRequest("POST", body({ payers: nobody })))
+    expect(free.status).toBe(200)
+    expect(await free.json()).toMatchObject({ payerId: a, totalAmount: 0, memberAmounts: { [a]: 0, [b]: 0, [c]: 0, [d]: 0 } })
+    expect(await rows()).toHaveLength(0)
+  })
   it("keeps paid transfers and refuses a change that would alter them", async () => {
     const payers = [{ memberId: a, amount: 12000 }, { memberId: b, amount: 8000 }]
     expect((await settle(apiRequest("POST", body({ payers })))).status).toBe(200)

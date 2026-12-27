@@ -20,7 +20,17 @@ describe("what each payer paid", () => {
       total: 8000,
       remaining: 800,
       invalid: false,
+      complete: false,
     })
+  })
+
+  it("is complete only when valid amounts add up to the bill", () => {
+    const isComplete = (amounts: Record<string, string>, total: number) =>
+      readPaidAmounts(people("a", "b", "c"), amounts, total).complete
+    expect(isComplete({ a: "5000", b: "3800" }, 8800)).toBe(true)
+    expect(isComplete({ a: "5000", b: "3801" }, 8800)).toBe(false)
+    expect(isComplete({ a: "5000", b: "3800", c: "x" }, 8800)).toBe(false)
+    expect(isComplete({}, 0)).toBe(false)
   })
 
   it("reports a negative remainder when the payers entered too much", () => {

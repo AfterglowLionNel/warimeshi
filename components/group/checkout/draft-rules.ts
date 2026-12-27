@@ -1,7 +1,7 @@
 import type { TableMember } from "@/lib/types/group"
 import type { FunAdjustment } from "@/lib/utils/bill-adjustments"
 
-/** 複数人で払ったときの入力を読む。会計の合計と同じになったら確定できる。 */
+/** 複数人で払ったときの入力を読む。会計の合計と同じになると complete が true になり、確定できる。 */
 export function readPaidAmounts(
   members: Pick<TableMember, "id">[],
   paidAmounts: Record<string, string>,
@@ -18,7 +18,9 @@ export function readPaidAmounts(
     }))
     .filter(p => p.amount > 0 && Number.isSafeInteger(p.amount))
   const total = entries.reduce((sum, p) => sum + p.amount, 0)
-  return { entries, total, remaining: totalAmount - total, invalid }
+  const remaining = totalAmount - total
+  const complete = entries.length > 0 && !invalid && remaining === 0
+  return { entries, total, remaining, invalid, complete }
 }
 
 /** 参加者・立替者・免除の人が変わったあとに、成り立たなくなった割引や抽選の結果を外す。 */

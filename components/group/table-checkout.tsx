@@ -3,13 +3,14 @@
 import { useState } from "react"
 import Link from "next/link"
 import type { Bill, BillingSettings } from "@/lib/utils/billing"
-import { BillBreakdown } from "./bill-breakdown"
 import { BillingEditor } from "./billing-editor"
 import { ChevronRight, Pencil } from "lucide-react"
 import { TaxiArt } from "@/components/layout/illustrations"
 import type { Table, TableMember, Order } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
+import { CheckoutTotal } from "./checkout/checkout-total"
 import { ConfirmActions } from "./checkout/confirm-actions"
+import { NothingToSplit, PaymentsPanel } from "./checkout/payments-panel"
 import { RecordDialog } from "./checkout/record-dialog"
 import { SplitSettings } from "./checkout/split-settings"
 import { useCheckoutDraft } from "./checkout/use-checkout-draft"
@@ -81,10 +82,7 @@ export function TableCheckout({
     canSettle &&
     (!hasSettlement || editing || draft.dirty || !!saved?.needsRecalculation || changed)
   const readyToSplit = hasItems && members.length >= 2
-  const { paid } = draft
-  const valid =
-    readyToSplit &&
-    (!draft.multiPayer || (!!paid.entries.length && !paid.invalid && paid.remaining === 0))
+  const valid = readyToSplit && (!draft.multiPayer || draft.paid.complete)
   const canPreview =
     active &&
     settingsLoaded &&
@@ -113,57 +111,45 @@ export function TableCheckout({
 
   if (!active) return null
   const closed = hasSettlement && !showDraft && !saved.needsRecalculation
-  const receipt = closed ? saved.bill : bill
   return (
     <>
       <div className="payment-panel" id="payments-panel">
-        {failed ? (
-          <p role="alert">
-            会計を取得できませんでした。
-            <button className="action-link" onClick={refresh}>
-              再試行
-            </button>
-          </p>
-        ) : loading ? (
-          <p role="status" className="note">
-            会計を確認中…
-          </p>
-        ) : (
-          saved &&
-          (showDraft && !readyToSplit ? (
-            <NothingToSplit
-              needsMembers={members.length < 2}
-              onInvite={onInvite}
-              onOrder={onOrder}
-            />
-          ) : (
-            <PaymentTracker
-              settlement={saved}
-              preview={confirmation.preview}
-              showDraft={showDraft}
-              shareBlocked={syncFailed}
-              weighted={draft.splitMode === "weighted"}
-              weights={draft.memberWeights}
-              exemptId={draft.exemptMemberId}
-              setWeight={(id, weight) =>
-                draft.setMemberWeights(prev => ({ ...prev, [id]: weight }))
-              }
-              readOnly={table.is_archived || syncFailed || confirmation.saving}
-              isOwner={isTableOwner}
-              currentUserId={currentUserId}
-              tableName={table.name}
-              eventDate={table.event_date}
-              currentMemberId={currentMemberId}
-              memberColorMap={memberColorMap}
-              members={members}
-              orders={orders}
-              canSettle={canSettle}
-              payeeNote={payeeNote}
-              recordUrl={recordUrl}
-              refresh={refresh}
-            />
-          ))
-        )}
+        <PaymentsPanel failed={failed} loading={loading} onRetry={refresh}>
+          {saved &&
+            (showDraft && !readyToSplit ? (
+              <NothingToSplit
+                needsMembers={members.length < 2}
+                onInvite={onInvite}
+                onOrder={onOrder}
+              />
+            ) : (
+              <PaymentTracker
+                settlement={saved}
+                preview={confirmation.preview}
+                showDraft={showDraft}
+                shareBlocked={syncFailed}
+                weighted={draft.splitMode === "weighted"}
+                weights={draft.memberWeights}
+                exemptId={draft.exemptMemberId}
+                setWeight={(id, weight) =>
+                  draft.setMemberWeights(prev => ({ ...prev, [id]: weight }))
+                }
+                readOnly={table.is_archived || syncFailed || confirmation.saving}
+                isOwner={isTableOwner}
+                currentUserId={currentUserId}
+                tableName={table.name}
+                eventDate={table.event_date}
+                currentMemberId={currentMemberId}
+                memberColorMap={memberColorMap}
+                members={members}
+                orders={orders}
+                canSettle={canSettle}
+                payeeNote={payeeNote}
+                recordUrl={recordUrl}
+                refresh={refresh}
+              />
+            ))}
+        </PaymentsPanel>
       </div>
       <section
         className="split-settings"
@@ -171,32 +157,23 @@ export function TableCheckout({
         aria-label="お会計"
         data-draft={showDraft}
       >
-        <div className="checkout-total">
-          <div className="receipt-row">
-            <h2 className="font-semibold">
-              {closed ? "確定した合計" : "お会計"}
-              <small>{members.length}人</small>
-            </h2>
-            {isTableOwner && !table.is_archived && !closed && (
-              <BillingEditor
-                compact
-                tableId={table.id}
-                version={table.billing_version ?? 0}
-                value={billing}
-                orderSubtotal={bill.orderSubtotal}
-                memberCount={members.length}
-                onSaved={refresh}
-              />
-            )}
-          </div>
-          <strong className="yen">
-            {receipt.totalAmount.toLocaleString("ja-JP")}
-            <small>円</small>
-          </strong>
-          {(receipt.coverSubtotal > 0 ||
-            receipt.chargeSubtotal > 0 ||
-            receipt.taxMode === "excluded") && <BillBreakdown bill={receipt} hideTotal />}
-        </div>
+        <CheckoutTotal
+          bill={closed ? saved.bill : bill}
+          closed={closed}
+          memberCount={members.length}
+        >
+          {isTableOwner && !table.is_archived && !closed && (
+            <BillingEditor
+              compact
+              tableId={table.id}
+              version={table.billing_version ?? 0}
+              value={billing}
+              orderSubtotal={bill.orderSubtotal}
+              memberCount={members.length}
+              onSaved={refresh}
+            />
+          )}
+        </CheckoutTotal>
 
         {showDraft && saved?.needsRecalculation && (
           <p role="status" className="line-note">
@@ -260,33 +237,6 @@ export function TableCheckout({
         </Link>
       </section>
     </>
-  )
-}
-
-function NothingToSplit({
-  needsMembers,
-  onInvite,
-  onOrder,
-}: {
-  needsMembers: boolean
-  onInvite: (button: HTMLButtonElement) => void
-  onOrder: () => void
-}) {
-  return (
-    <div className="checkout-empty">
-      <h2 className="title-2">
-        {needsMembers ? "参加者を招待しましょう" : "まだ注文がありません"}
-      </h2>
-      {needsMembers ? (
-        <button type="button" className="outline-action" onClick={e => onInvite(e.currentTarget)}>
-          参加者を追加
-        </button>
-      ) : (
-        <button type="button" className="outline-action" onClick={onOrder}>
-          注文画面へ
-        </button>
-      )}
-    </div>
   )
 }
 

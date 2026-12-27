@@ -1,0 +1,70 @@
+// だれの注文か（1人、またはシェアする複数人）と商品の組で1行。
+export type CartLine = { itemId: string; memberIds: string[]; qty: number }
+export type SavedCart = { cart: CartLine[]; who: string[]; share: boolean }
+type LineTarget = { itemId: string; memberIds: readonly string[] }
+
+export const MAX_LINES = 50
+export const MAX_QTY = 99
+
+/** 選んだ順番が違っても、同じ人の組なら同じ値になる。 */
+export const peopleKey = (memberIds: readonly string[]) => [...memberIds].sort().join(",")
+
+export function findLine<Line extends CartLine>(
+  lines: Line[],
+  { itemId, memberIds }: LineTarget,
+): Line | undefined {
+  const key = peopleKey(memberIds)
+  return lines.find(line => line.itemId === itemId && peopleKey(line.memberIds) === key)
+}
+
+/** 1行の数量を増減する。0になった行は消し、行数と数量は上限で止める。 */
+export function changeQuantity(lines: CartLine[], target: LineTarget, delta: number) {
+  const current = findLine(lines, target)
+  if (!current) {
+    if (delta <= 0 || lines.length >= MAX_LINES) return lines
+    return [...lines, { itemId: target.itemId, memberIds: [...target.memberIds], qty: 1 }]
+  }
+  const qty = Math.min(MAX_QTY, current.qty + delta)
+  return qty <= 0
+    ? lines.filter(line => line !== current)
+    : lines.map(line => (line === current ? { ...line, qty } : line))
+}
+
+export function readCart(storageKey: string): SavedCart | null {
+  try {
+    const raw = JSON.parse(
+      sessionStorage.getItem(storageKey) || "null",
+    ) as Partial<SavedCart> | null
+    if (!raw || !Array.isArray(raw.cart)) return null
+    const cart = raw.cart
+      .filter(
+        (l): l is CartLine =>
+          !!l &&
+          typeof l.itemId === "string" &&
+          Array.isArray(l.memberIds) &&
+          l.memberIds.every(id => typeof id === "string") &&
+          Number.isInteger(l.qty) &&
+          l.qty > 0 &&
+          l.qty <= MAX_QTY,
+      )
+      .slice(0, MAX_LINES)
+    return {
+      cart,
+      who: Array.isArray(raw.who)
+        ? raw.who.filter((id): id is string => typeof id === "string")
+        : [],
+      share: raw.share === true,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function saveCart(storageKey: string, saved: SavedCart) {
+  try {
+    if (saved.cart.length) sessionStorage.setItem(storageKey, JSON.stringify(saved))
+    else sessionStorage.removeItem(storageKey)
+  } catch {
+    /* 保存できない環境では、画面を開いている間だけ保持する */
+  }
+}

@@ -50,7 +50,7 @@ export function useChatGPTLaunch() {
   async function launch(event: MouseEvent<HTMLAnchorElement>) {
     if (!ordinaryClick(event)) return
     event.preventDefault()
-    setFeedback(await copyAndOpen(endpoint, "plugins"))
+    setFeedback(await copyAndOpen(endpoint, providers.ChatGPT.url))
   }
   return { feedback, setFeedback, launch }
 }

@@ -13,7 +13,7 @@ import {
 import { CopyAction } from "@/components/layout/controls"
 import { ConnectChoices } from "@/components/guide/ai-connect"
 import { useAiConnections } from "@/components/guide/use-ai-connections"
-import { copyAndOpen, providers, type Provider } from "@/lib/ai-setup"
+import { chatUrl, type Provider } from "@/lib/ai-setup"
 import { PhotoArt } from "@/components/layout/illustrations"
 
 export function AiOrderLauncher({
@@ -97,7 +97,7 @@ function OrderActions({ request, menu }: { request: string; menu: boolean }) {
   if (result.status === "ready" && !active.length)
     return (
       <>
-        <p>使うAIを選んでください。連携後、この画面から依頼文をコピーできます。</p>
+        <p>使うAIを選んで連携してください。連携が済むと、依頼文を入れてチャットを開けます。</p>
         <ConnectChoices />
         <button type="button" className="plain-action" onClick={reload}>
           連携状況を再確認
@@ -119,12 +119,12 @@ function OrderActions({ request, menu }: { request: string; menu: boolean }) {
         </p>
       )}
       <p className="note">
-        依頼文をチャットに貼り付け、
-        {menu ? "店名・支店名かメニューの写真" : "レシートの写真や注文内容"}と一緒に送ってください。
+        {apps.length ? "依頼文に" : "依頼文をチャットに貼り付け、"}
+        {menu ? "店名・支店名かメニューの写真" : "レシートの写真や注文内容"}を添えて送ってください。
       </p>
       <p className="rounded-md bg-[var(--wm-surface)] p-4 text-[.94rem] select-all">{request}</p>
       {apps.length ? (
-        <CopyToChat key={request} apps={apps} request={request} />
+        <OpenChatWithRequest key={request} apps={apps} request={request} />
       ) : (
         <CopyAction text={request} label="依頼文をコピー" />
       )}
@@ -132,54 +132,55 @@ function OrderActions({ request, menu }: { request: string; menu: boolean }) {
   )
 }
 
-function CopyToChat({ apps, request }: { apps: Provider[]; request: string }) {
-  const [feedback, setFeedback] = useState<"copied" | "manual">()
+// 依頼文を入力欄に入れてチャットを開く。文を受け取らないアプリもあるので、同じ文をコピーしておく。
+function OpenChatWithRequest({ apps, request }: { apps: Provider[]; request: string }) {
+  const [copied, setCopied] = useState<boolean>()
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(request)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+  const single = apps.length === 1
   return (
-    <div className="order-copy">
-      {feedback && (
-        <p role="status" className="note mb-2">
-          {feedback === "copied"
-            ? "コピーしました。チャットに貼り付けてください。"
-            : "自動コピーができませんでした。上の依頼文を選んでコピーしてください。"}
-        </p>
-      )}
-      <div className={apps.length === 1 ? "grid" : "ai-choices"}>
-        {apps.map(app =>
-          feedback ? (
-            <a
-              className="outline-action"
-              key={app}
-              href={providers[app].chat}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {app}を開く
-              <ArrowUpRight size={16} aria-hidden />
-            </a>
-          ) : (
-            <button
-              key={app}
-              type="button"
-              className={apps.length === 1 ? "main-action" : "ai-choice"}
-              onClick={async () => setFeedback(await copyAndOpen(request, app))}
-            >
-              {apps.length === 1 ? (
-                <>
-                  コピーして{app}を開く
-                  <ArrowUpRight size={16} aria-hidden />
-                </>
-              ) : (
-                <>
-                  <strong>
-                    {app}
-                    <ArrowUpRight size={15} aria-hidden />
-                  </strong>
-                  <span>コピーして開く</span>
-                </>
-              )}
-            </button>
-          ),
+    <div>
+      <div role="status">
+        {copied !== undefined && (
+          <p className="note mb-2">
+            {copied
+              ? "入力欄が空のときは、貼り付けてください。依頼文はコピーしてあります。"
+              : "入力欄が空のときは、上の依頼文をコピーして貼り付けてください。"}
+          </p>
         )}
+      </div>
+      <div className={single ? "grid" : "ai-choices"}>
+        {apps.map(app => (
+          <a
+            key={app}
+            className={single ? "main-action" : "ai-choice"}
+            href={chatUrl(app, request)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={copy}
+          >
+            {single ? (
+              <>
+                依頼文を入れて{app}を開く
+                <ArrowUpRight size={16} aria-hidden />
+              </>
+            ) : (
+              <>
+                <strong>
+                  {app}
+                  <ArrowUpRight size={15} aria-hidden />
+                </strong>
+                <span>依頼文を入れて開く</span>
+              </>
+            )}
+          </a>
+        ))}
       </div>
       <CopyAction text={request} label="依頼文だけコピー" className="plain-action w-full mt-1" />
     </div>

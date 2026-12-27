@@ -117,7 +117,9 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 
 連携状況は本人の許可に対して、現在の接続先で有効なアクセストークンか更新トークンが残っているかで判断する。許可だけで止まった場合や期限が切れた場合も、設定から許可を取り消せる。サービス別のボタンは登録された戻り先がすべて同じサービスの既知の形式に合うときだけ切り替える。[Claudeの戻り先](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)と[ChatGPTの戻り先](https://developers.openai.com/plugins/build/auth)を参照。これは表示上の判定で、認可の可否や操作権限は変更しない。
 
-「コピーして開く」はクリップボードへの書き込み後、固定URLを別タブで開く。テーブルの依頼文はユーザーが貼り付けて送信する。名前、テーブル、招待情報、依頼文はアプリの起動URLに含めない。コピーに失敗したら元の画面に残り、文字列を選んでコピーできる。
+接続先のURLは、クリップボードへの書き込みが済んでから、固定のURLを別タブで開く。コピーに失敗したら元の画面に残り、文字列を選んでコピーできる。
+
+テーブルの「AIで記録」は、依頼文を `q` に入れたURLでチャットを開く（`https://chatgpt.com/?q=…`、`https://claude.ai/new?q=…`）。入力欄に文が入った状態になり、送信は本人が行う。URLに入るのは画面に見せている依頼文だけで、日付とテーブル名を含み、招待URLは含まない。この開き方は、ChatGPTのWeb版にもClaudeのWeb版にも公式の説明がなく、受け取り方が変わることがある。文が入らなかったときに貼り付けられるように、押したときに同じ文をコピーする。Claudeのデスクトップ版には、同じ `q` を使う[公式の開き方](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link)がある。
 
 ## Claude から使う
 

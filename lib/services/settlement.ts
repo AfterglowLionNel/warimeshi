@@ -1,40 +1,23 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { eq, and, isNull } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { orders, tableMembers, payments, tables } from "@/lib/db/schema"
+import { tableRead, type TableReader } from "@/lib/db/table-read"
 import { tableWrite } from "@/lib/db/table-write"
 import { MAX_PAYMENT_AMOUNT } from "@/lib/utils/money"
+import { WEIGHT_MULTIPLIERS, FUN_ADJUSTMENT_TYPES, applyMemberExemption, applyFunAdjustment, type FunAdjustment } from "@/lib/utils/bill-adjustments"
 import { calculateBill, splitBill, type Bill } from "@/lib/utils/billing"
 import { matchesSettlementSnapshot, settlementSnapshot } from "@/lib/utils/settlement-snapshot"
-import { netTransfers } from "@/lib/utils/settlement-transfers"
+import { byMemberOrder, netTransfers } from "@/lib/utils/settlement-transfers"
 import { canManageMember } from "@/lib/auth/table-policy"
 
 // Web の精算 API と MCP の精算ツールが同じ計算と保存を使うための処理。
 // 戻り値は route handler と同じ NextResponse。MCP 側は JSON と status を読む。
 
-const WEIGHT_MULTIPLIERS = {
-  less: 0.5,
-  normal: 1,
-  more: 1.5,
-} as const
-
-export const FUN_ADJUSTMENT_TYPES = [
-  "none",
-  "remainder_roulette",
-  "lucky_discount",
-  "organizer_bonus",
-  "full_burden_roulette",
-] as const
-
-type FunAdjustmentType = typeof FUN_ADJUSTMENT_TYPES[number]
-
-export type FunAdjustment = {
-  type: FunAdjustmentType
-  targetMemberId?: string
-  amount?: number
-}
+export { FUN_ADJUSTMENT_TYPES, type FunAdjustment } from "@/lib/utils/bill-adjustments"
 
 export const settleBodySchema = z.object({
   tableId: z.string().uuid(), payerId: z.string().uuid(),
@@ -55,92 +38,6 @@ function normalizeExemptMemberId(value: unknown, memberIds: string[]) {
   return typeof value === "string" && memberIds.includes(value) ? value : null
 }
 
-function distributeAmount(memberAmounts: Record<string, number>, memberIds: string[], amount: number) {
-  if (amount <= 0 || memberIds.length === 0) return
-
-  const base = Math.floor(amount / memberIds.length)
-  let remainder = amount - base * memberIds.length
-
-  for (const id of memberIds) {
-    memberAmounts[id] = (memberAmounts[id] || 0) + base + (remainder > 0 ? 1 : 0)
-    if (remainder > 0) remainder -= 1
-  }
-}
-
-function applyMemberDiscount(
-  memberAmounts: Record<string, number>,
-  memberIds: string[],
-  targetMemberId: string | undefined,
-  amount: number,
-) {
-  if (!targetMemberId || !memberIds.includes(targetMemberId)) return
-
-  const currentAmount = memberAmounts[targetMemberId] || 0
-  const discount = Math.min(amount, Math.max(0, currentAmount))
-  if (discount <= 0) return
-
-  const recipients = memberIds.filter((id) => id !== targetMemberId)
-  if (recipients.length === 0) return
-
-  memberAmounts[targetMemberId] = currentAmount - discount
-  distributeAmount(memberAmounts, recipients, discount)
-}
-
-function applyMemberExemption(
-  memberAmounts: Record<string, number>,
-  memberIds: string[],
-  exemptMemberId: string | null,
-) {
-  if (!exemptMemberId || !memberIds.includes(exemptMemberId)) return
-
-  const currentAmount = memberAmounts[exemptMemberId] || 0
-  if (currentAmount <= 0) {
-    memberAmounts[exemptMemberId] = 0
-    return
-  }
-
-  memberAmounts[exemptMemberId] = 0
-  distributeAmount(memberAmounts, memberIds.filter((id) => id !== exemptMemberId), currentAmount)
-}
-
-function applyFunAdjustment(
-  memberAmounts: Record<string, number>,
-  memberIds: string[],
-  funAdjustment: FunAdjustment,
-  exemptMemberId: string | null,
-) {
-  if (funAdjustment.type === "none") return
-  const eligibleMemberIds = memberIds.filter((id) => id !== exemptMemberId)
-  if (!funAdjustment.targetMemberId || !eligibleMemberIds.includes(funAdjustment.targetMemberId)) return
-
-  if (funAdjustment.type === "full_burden_roulette") {
-    const totalAmount = memberIds.reduce((sum, id) => sum + (memberAmounts[id] || 0), 0)
-    for (const id of memberIds) {
-      memberAmounts[id] = id === funAdjustment.targetMemberId ? totalAmount : 0
-    }
-    return
-  }
-
-  if (funAdjustment.type === "remainder_roulette") {
-    const unit = 100
-    let carriedAmount = 0
-
-    for (const id of eligibleMemberIds) {
-      if (id === funAdjustment.targetMemberId) continue
-      const currentAmount = memberAmounts[id] || 0
-      if (currentAmount <= 0) continue
-      const roundedAmount = Math.floor(currentAmount / unit) * unit
-      memberAmounts[id] = roundedAmount
-      carriedAmount += currentAmount - roundedAmount
-    }
-
-    memberAmounts[funAdjustment.targetMemberId] = (memberAmounts[funAdjustment.targetMemberId] || 0) + carriedAmount
-    return
-  }
-
-  applyMemberDiscount(memberAmounts, eligibleMemberIds, funAdjustment.targetMemberId, funAdjustment.amount || 500)
-}
-
 export type SettleOptions = {
   // true なら保存せず、保存したときと同じ計算結果と支払済みとの食い違いだけを返す。
   dryRun?: boolean
@@ -148,6 +45,12 @@ export type SettleOptions = {
   ownerOnly?: boolean
   // MCP の確認コード用。計算時点の会計の状態が一致するときだけ保存する。
   expectedSnapshot?: string
+  // 別端末から割り方を更新したとき、先に開いていた画面で上書きしない。
+  expectedRevision?: string
+}
+
+function settlementRevision(settings: unknown) {
+  return createHash("sha256").update(JSON.stringify(settings ?? null)).digest("hex")
 }
 
 export async function settleTable(userId: string, body: SettleBody, options: SettleOptions = {}) {
@@ -177,6 +80,10 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
       return NextResponse.json({ error: "精算の確定は幹事だけができます", code: "owner_only" }, { status: 403 })
     }
 
+    if (options.expectedRevision && options.expectedRevision !== settlementRevision(lockedTable.settlementSettings)) {
+      return NextResponse.json({ error: "別の画面で割り方が更新されました。最新の会計を確認してください。", code: "stale_settings" }, { status: 409 })
+    }
+
     // Get all members
     const members = await db
       .select({ id: tableMembers.id, displayName: tableMembers.displayName })
@@ -195,18 +102,19 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
       .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
     let bill: Bill
-    try { bill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), lockedTable.billingSettings) }
+    try { bill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), lockedTable.billingSettings, members.length) }
     catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }) }
     const totalAmount = bill.totalAmount
     if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_PAYMENT_AMOUNT || totalAmount < 0) {
       return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 })
     }
-    if (allOrders.length === 0 && bill.coverSubtotal === 0) {
+    if (allOrders.length === 0 && bill.coverSubtotal === 0 && bill.chargeSubtotal === 0) {
       return NextResponse.json({ error: "注文がありません" }, { status: 400 })
     }
 
     // 払った人（複数のこともある）。額の大きい順に並べ、いちばん多く払った人を payerId として残す。
-    const paidBy: SettlementPayer[] = (body.payers?.length ? body.payers : [{ memberId: payerId, amount: totalAmount }]).filter((p, _, all) => p.amount > 0 || all.length === 1)
+    // 0円の人は除く。全員が0円の会計（無料の注文だけのとき）では、payerId がいなくならないように残す。
+    const paidBy: SettlementPayer[] = (body.payers?.length ? body.payers : [{ memberId: payerId, amount: totalAmount }]).filter((p, _, all) => p.amount > 0 || all.every(other => other.amount === 0))
     if (new Set(paidBy.map(p => p.memberId)).size !== paidBy.length || paidBy.some(p => !members.some(m => m.id === p.memberId))) {
       return NextResponse.json({ error: "会計者がメンバーに存在しません" }, { status: 400 })
     }
@@ -248,6 +156,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     // 各自の差額（負担額 − 払った額）から送金を決める。払った人が1人なら、全員がその人へ自分の負担額を送る。
     const transfers = netTransfers(memberIds, memberAmounts, Object.fromEntries(payers.map(p => [p.memberId, p.amount])))
     const paymentValues = transfers.map((t) => ({ tableId, fromMemberId: t.from, toMemberId: t.to, amount: t.amount, splitMode }))
+      .sort(byMemberOrder(members))
 
     // 払う人と受け取る人の組ごとに1行。
     const pairKey = (p: { fromMemberId: string; toMemberId: string }) => `${p.fromMemberId}|${p.toMemberId}`
@@ -258,7 +167,8 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     const paidConflicts = existing.filter(p => p.isPaid && nextByPair.get(pairKey(p))?.amount !== p.amount)
     if (options.dryRun) {
       return NextResponse.json({
-        preview: true, memberAmounts, totalAmount, bill, memberCount: members.length, payerId: mainPayerId, payerName: payer.displayName, payers, transfers, splitMode,
+        preview: true, memberAmounts, totalAmount, bill, memberCount: members.length, payerId: mainPayerId, payerName: payer.displayName, payers, splitMode,
+        transfers: paymentValues.map(p => ({ from: p.fromMemberId, to: p.toMemberId, amount: p.amount })),
         exemptMemberId, snapshot,
         members: members.map(m => ({ id: m.id, displayName: m.displayName })),
         paidConflicts: paidConflicts.map(p => ({ fromMemberId: p.fromMemberId, toMemberId: p.toMemberId, paidAmount: p.amount, nextAmount: nextByPair.get(pairKey(p))?.amount ?? 0 })),
@@ -269,7 +179,12 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
     }
     // Preserve record IDs and paid timestamps for unchanged obligations.
     for (const old of existing) {
-      if (!nextByPair.has(pairKey(old))) await db.delete(payments).where(eq(payments.id, old.id))
+      // A stale Web, LINE or MCP action includes only the previous payment ID. It must
+      // never be able to confirm a different amount, even for the same two people.
+      const key = pairKey(old)
+      if (nextByPair.get(key)?.amount === old.amount) continue
+      await db.delete(payments).where(eq(payments.id, old.id))
+      byPair.delete(key)
     }
     const inserted: (typeof payments.$inferSelect)[] = []
     for (const value of paymentValues) {
@@ -297,6 +212,10 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
 }
 
 export async function getSettlement(userId: string, tableId: string) {
+  return tableRead(tx => readSettlement(tx, userId, tableId))
+}
+
+async function readSettlement(db: TableReader, userId: string, tableId: string) {
   // Verify membership
   const [member] = await db
     .select({ id: tableMembers.id })
@@ -352,6 +271,8 @@ export async function getSettlement(userId: string, tableId: string) {
     .select({ id: tableMembers.id, displayName: tableMembers.displayName })
     .from(tableMembers)
     .where(eq(tableMembers.tableId, tableId))
+    .orderBy(tableMembers.joinedAt, tableMembers.id)
+  paymentsData.sort(byMemberOrder(memberNames))
 
   const nameMap = Object.fromEntries(memberNames.map((m) => [m.id, m.displayName]))
 
@@ -361,7 +282,7 @@ export async function getSettlement(userId: string, tableId: string) {
     .from(orders)
     .where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)))
 
-  const currentBill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), tableRow?.billingSettings)
+  const currentBill = calculateBill(allOrders.reduce((s, o) => s + o.lineTotal, 0), tableRow?.billingSettings, memberNames.length)
   const totalAmount = settings.totalAmount ?? currentBill.totalAmount
 
   // Determine payer（複数人で払った会計では、いちばん多く払った人）
@@ -395,6 +316,7 @@ export async function getSettlement(userId: string, tableId: string) {
 
   return NextResponse.json({
     data: enriched,
+    revision: settlementRevision(tableRow?.settlementSettings),
     needsRecalculation: !!payerMemberId && !matchesSettlementSnapshot(settings.snapshot, memberNames, allOrders, tableRow?.billingSettings),
     memberAmounts,
     totalAmount,

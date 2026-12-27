@@ -1,15 +1,13 @@
-import type { Metadata } from "next";
-export const metadata: Metadata = {
-  alternates: { canonical: null }, robots: { index: false, follow: false } };
+import { privatePage } from "@/lib/page-metadata"
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { requestUserId } from "@/lib/auth/request-user";
 import { db } from "@/lib/db";
 import { tables, tableMembers } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { TaxiCalculator } from "@/components/taxi/taxi-calculator";
-import { ArrowLeft, Calendar, Users } from "lucide-react";
 import { ArchivedTableNotice } from "@/components/group/archived-table-notice";
+
+export const metadata = privatePage("テーブルのタクシー割り勘")
 
 export default async function TableTaxiPage({
   params,
@@ -20,7 +18,7 @@ export default async function TableTaxiPage({
 
   // Get table by invite token
   const [table] = await db
-    .select()
+    .select({ id: tables.id, name: tables.name, isArchived: tables.isArchived, ownerUserId: tables.ownerUserId })
     .from(tables)
     .where(eq(tables.inviteToken, token))
     .limit(1);
@@ -31,7 +29,7 @@ export default async function TableTaxiPage({
 
   const userId = await requestUserId();
   if (!userId) redirect(`/group/join/${token}`);
-  if (table.isArchived && table.ownerUserId !== userId) return <ArchivedTableNotice tableName="この会計" eventDate="" ownerName="幹事" />;
+  if (table.isArchived && table.ownerUserId !== userId) return <ArchivedTableNotice />;
 
   // Check if user is a member
   const [membership] = await db
@@ -44,42 +42,10 @@ export default async function TableTaxiPage({
     redirect(`/group/join/${token}`);
   }
 
-  // Get member count
-  const members = await db
-    .select({ id: tableMembers.id })
-    .from(tableMembers)
-    .where(eq(tableMembers.tableId, table.id));
-
-  return (
-    <main className="min-h-screen flex flex-col">
-      {/* Header */}
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4">
-          <Link
-            href={`/group/table/${token}`}
-            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-2"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            テーブルに戻る
-          </Link>
-          <h1 className="text-xl font-bold text-primary">{table.name}</h1>
-          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Calendar className="h-3 w-3" />
-              {table.eventDate.toLocaleDateString("ja-JP")}
-            </span>
-            <span className="flex items-center gap-1">
-              <Users className="h-3 w-3" />
-              {members.length}人
-            </span>
-          </div>
-          <p className="text-sm text-muted-foreground mt-2">タクシー・代行計算</p>
-        </div>
-      </header>
-
-      <div className="flex-1 container mx-auto px-4 py-4 max-w-lg">
-        <TaxiCalculator showBackLink={false} tableId={table.id} currentUserId={userId} />
-      </div>
-    </main>
-  );
+  return <TaxiCalculator key={table.id} table={{
+    id: table.id,
+    name: table.name,
+    href: `/group/table/${token}`,
+    archived: table.isArchived,
+  }} />
 }

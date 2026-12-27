@@ -8,6 +8,7 @@ coverage/
 .env
 .env.*
 !.env.example
+client_secret*.json
 
 .DS_Store
 .vscode/
@@ -35,3 +36,6 @@ cookies.txt
 _attic/
 .artifacts/
 .next-*/
+
+# Google Fonts cache for builds (scripts/google-fonts-offline.cjs)
+.font-cache/

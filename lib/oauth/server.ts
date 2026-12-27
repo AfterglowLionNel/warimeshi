@@ -1,7 +1,8 @@
 import "server-only"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, exists, gt, inArray, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { oauthAuthRequests, oauthCodes, oauthGrants, oauthTokens, users } from "@/lib/db/schema"
+import { oauthAuthRequests, oauthClients, oauthCodes, oauthGrants, oauthTokens, users } from "@/lib/db/schema"
+import { providerForRedirects } from "@/lib/ai-setup"
 import {
   ACCESS_TOKEN_TTL_SEC, AUTH_CODE_TTL_SEC, AUTH_REQUEST_TTL_SEC, REFRESH_TOKEN_TTL_SEC,
   hashToken, issuer, mcpResource, parseScopes, randomToken, redirectMatches, sameResource, userAllowed, verifyPkce,
@@ -32,8 +33,9 @@ export async function createAuthRequest(params: AuthorizeParams): Promise<{ ok: 
   if (!scopes) return { ok: false, error: "invalid_scope", description: "対応していない権限が含まれています。", redirectable }
   if (!sameResource(params.resource)) return { ok: false, error: "invalid_target", description: "resource が warimeshi の MCP の URL と一致しません。", redirectable }
   if (params.state && params.state.length > 1024) return { ok: false, error: "invalid_request", description: "state が長すぎます。", redirectable }
+  const scope = params.scope?.split(/\s+/).includes("offline_access") ? [...scopes, "offline_access"] : scopes
   const [row] = await db.insert(oauthAuthRequests).values({
-    clientId: client.clientId, redirectUri, codeChallenge: params.code_challenge, scope: scopes.join(" "), resource: mcpResource(),
+    clientId: client.clientId, redirectUri, codeChallenge: params.code_challenge, scope: scope.join(" "), resource: mcpResource(),
     state: params.state ?? null, expiresAt: new Date(Date.now() + AUTH_REQUEST_TTL_SEC * 1000),
   }).returning({ id: oauthAuthRequests.id })
   return { ok: true, requestId: row.id }
@@ -62,6 +64,8 @@ export async function decideAuthRequest(requestId: string, userId: string, appro
     if (!approve) return { ok: true as const, redirect: withParams(row.redirectUri, { error: "access_denied", error_description: "利用者が連携を許可しませんでした", state: row.state, iss: issuer() }) }
     const [user] = await tx.select().from(users).where(eq(users.id, userId))
     if (!user || !userAllowed(user)) return { ok: false as const, status: 403, error: "このアカウントでは AI アプリとの連携を使えません。" }
+    // 同じ AI アプリをつなぎ直したときは、前の連携を外す。設定画面に古い連携が増え続けないようにする。
+    await tx.update(oauthGrants).set({ revokedAt: new Date() }).where(and(eq(oauthGrants.userId, userId), eq(oauthGrants.clientId, row.clientId), isNull(oauthGrants.revokedAt)))
     const [grant] = await tx.insert(oauthGrants).values({ userId, clientId: row.clientId, scope: row.scope, resource: row.resource }).returning()
     const code = randomToken()
     await tx.insert(oauthCodes).values({ codeHash: hashToken(code), grantId: grant.id, redirectUri: row.redirectUri, codeChallenge: row.codeChallenge, expiresAt: new Date(Date.now() + AUTH_CODE_TTL_SEC * 1000) })
@@ -150,8 +154,31 @@ export async function verifyAccessToken(token: string): Promise<Actor | null> {
   return { userId: row.grant.userId, grantId: row.grant.id, clientId: row.grant.clientId, scopes: (parseScopes(row.grant.scope) ?? []) }
 }
 
+// Approval alone does not mean a connection completed. A usable refresh
+// token keeps a connected account active after its short access token expires.
+function activeConnection() {
+  return and(eq(oauthGrants.resource, mcpResource()),
+    exists(db.select({ one: sql`1` }).from(oauthTokens).where(and(
+      eq(oauthTokens.grantId, oauthGrants.id), inArray(oauthTokens.kind, ["access", "refresh"]),
+      isNull(oauthTokens.replacedAt), gt(oauthTokens.expiresAt, new Date()),
+    ))))
+}
+
+export async function hasActiveAiConnection(userId: string) {
+  const [row] = await db.select({ id: oauthGrants.id }).from(oauthGrants)
+    .where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt), activeConnection()))
+    .limit(1)
+  return !!row
+}
+
 export async function listGrants(userId: string) {
-  return db.select().from(oauthGrants).where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt)))
+  const rows = await db.select({
+    id: oauthGrants.id, scope: oauthGrants.scope, createdAt: oauthGrants.createdAt, lastUsedAt: oauthGrants.lastUsedAt,
+    name: oauthClients.name, redirects: oauthClients.redirectUris, active: sql<boolean>`${activeConnection()}`,
+  }).from(oauthGrants)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, oauthGrants.clientId))
+    .where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt)))
+  return rows.map(({ redirects, ...grant }) => ({ ...grant, provider: providerForRedirects(redirects) }))
 }
 
 export async function revokeGrant(userId: string, grantId: string) {

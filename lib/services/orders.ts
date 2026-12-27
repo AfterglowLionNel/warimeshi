@@ -2,12 +2,14 @@ import "server-only"
 import { NextResponse } from "next/server"
 import { createHash, randomUUID } from "crypto"
 import { z } from "zod"
-import { eq, and, isNull, desc, inArray } from "drizzle-orm"
+import { eq, and, ne, isNull, isNotNull, desc, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
 import { MAX_ORDER_TOTAL, orderTotal, allocateYen } from "@/lib/utils/money"
+import { participantCount } from "./bill-inputs"
 import { calculateBill } from "@/lib/utils/billing"
+import { sharedOrderSource } from "@/lib/utils/shared-order"
 
 // Web の注文 API と MCP の注文ツールが同じ検証・冪等・保存を使うための処理。
 // 権限: 会計の参加者なら、だれの名義の注文でも追加・変更・削除できる。
@@ -102,7 +104,7 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
     }
 
     if (options.expectedBillingVersion !== undefined && options.expectedBillingVersion !== table.billingVersion) {
-      return NextResponse.json({ error: "税・お通しの設定がプレビューのあとに変わりました。もう一度プレビューしてください。", code: "stale_preview" }, { status: 409 });
+      return NextResponse.json({ error: "税・お通し・チャージの設定がプレビューのあとに変わりました。もう一度プレビューしてください。", code: "stale_preview" }, { status: 409 });
     }
 
     // 全ての member_id / member_ids が同じテーブルに属していることを保証する。
@@ -127,7 +129,7 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
 
     try {
       for (const input of ordersList) {
-        if (input.billing_version !== undefined && input.billing_version !== table.billingVersion) return NextResponse.json({ error: "税・お通しの設定が変更されています。最新の設定を確認してください。" }, { status: 409 });
+        if (input.billing_version !== undefined && input.billing_version !== table.billingVersion) return NextResponse.json({ error: "税・お通し・チャージの設定が変更されています。最新の設定を確認してください。" }, { status: 409 });
         if (input.menu_item_id) {
           const [item] = await db.select().from(menuItems).where(and(eq(menuItems.id, input.menu_item_id), eq(menuItems.tableId, tableId), isNull(menuItems.deletedAt)));
           if (!item || item.version !== input.menu_version || input.billing_version !== table.billingVersion) return NextResponse.json({ error: "メニューまたは税の設定が変更されています。最新の内容を確認してから追加してください。" }, { status: 409 });
@@ -136,7 +138,7 @@ export async function createOrders(userId: string, body: OrdersBody, options: Cr
         }
       }
       const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
-      calculateBill(active.reduce((sum, row) => sum + row.total, 0) + ordersList.reduce((sum, row) => sum + orderTotal(row.unit_price, row.quantity), 0), table.billingSettings);
+      calculateBill(active.reduce((sum, row) => sum + row.total, 0) + ordersList.reduce((sum, row) => sum + orderTotal(row.unit_price, row.quantity), 0), table.billingSettings, await participantCount(db, tableId));
       // Expand orders with member_ids into individual orders with shared_group_id
       const expandedOrders: (OrderInsertPayload & { line_total: number; sourceUnitPrice: number; sourceQuantity: number })[] = [];
       for (const input of ordersList) {
@@ -208,7 +210,7 @@ export async function updateSharedOrder(userId: string, data: z.infer<typeof sha
     const [billingTable] = await tx.select({ billing: tables.billingSettings }).from(tables).where(eq(tables.id, data.tableId));
     const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, data.tableId), isNull(orders.deletedAt)));
     const groupIds = new Set(group.map(order => order.id));
-    try { calculateBill(active.reduce((sum, row) => sum + (groupIds.has(row.id) ? 0 : row.total), data.totalAmount), billingTable?.billing); }
+    try { calculateBill(active.reduce((sum, row) => sum + (groupIds.has(row.id) ? 0 : row.total), data.totalAmount), billingTable?.billing, await participantCount(tx, data.tableId)); }
     catch { return NextResponse.json({ error: "会計の合計額が対応範囲を超えています" }, { status: 400 }); }
     const updated = [];
     for (let i = 0; i < group.length; i++) {
@@ -252,8 +254,10 @@ export async function reassignSharedOrder(userId: string, data: z.infer<typeof s
     const byMember = new Map(group.map(row => [row.memberId, row]))
     const now = new Date()
     const saved = []
+    // 使う行だけを残す。同じ人の行が2つあるときも、余った行を消さないと合計が増える。
+    const kept = new Set(data.memberIds.map(id => byMember.get(id)?.id))
     for (const row of group) {
-      if (!data.memberIds.includes(row.memberId)) await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(eq(orders.id, row.id))
+      if (!kept.has(row.id)) await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(eq(orders.id, row.id))
     }
     for (let i = 0; i < data.memberIds.length; i++) {
       const existing = byMember.get(data.memberIds[i])
@@ -265,6 +269,34 @@ export async function reassignSharedOrder(userId: string, data: z.infer<typeof s
     }
     return NextResponse.json({ success: true, data: saved })
   }, userId)
+}
+
+/**
+ * 同じ会計の参加者 from を to にまとめるときに、from の注文を to へ移す（ゲストの引き継ぎ、会員の統合）。
+ * シェアした料理は1人1行にする。2人とも加わっていた料理は1行に合算し、ほかの人の負担額は変えない。
+ * 1人1行はデータベースの制約でもあるので、余った行を消してから、最後に注文の持ち主を書き換える。
+ * 会計の行をロックしてから呼ぶ。
+ */
+export async function moveMemberOrders(tx: SharedTx, fromId: string, toId: string) {
+  const shares = await tx.select().from(orders)
+    .where(and(inArray(orders.memberId, [fromId, toId]), isNotNull(orders.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
+  const dishes = new Map<string, typeof shares>()
+  for (const row of shares) dishes.set(row.sharedGroupId!, [...(dishes.get(row.sharedGroupId!) ?? []), row])
+  const now = new Date()
+  for (const [sharedGroupId, [kept, ...extra]] of dishes) {
+    if (!extra.length) continue
+    const lineTotal = extra.reduce((sum, row) => sum + row.lineTotal, kept.lineTotal)
+    await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(inArray(orders.id, extra.map(row => row.id)))
+    const [other] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.sharedGroupId, sharedGroupId), ne(orders.id, kept.id), isNull(orders.deletedAt))).limit(1)
+    if (other) {
+      await tx.update(orders).set({ unitPrice: lineTotal, quantity: 1, lineTotal, updatedAt: now }).where(eq(orders.id, kept.id))
+      continue
+    }
+    // シェアする相手がいなくなったので、1人の注文に戻す。
+    const { unitPrice, quantity } = sharedOrderSource([{ source_unit_price: kept.sourceUnitPrice, source_quantity: kept.sourceQuantity, line_total: lineTotal }]) ?? { unitPrice: lineTotal, quantity: 1 }
+    await tx.update(orders).set({ unitPrice, quantity, lineTotal, sourceUnitPrice: unitPrice, sourceQuantity: quantity, isShared: false, sharedGroupId: null, updatedAt: now }).where(eq(orders.id, kept.id))
+  }
+  await tx.update(orders).set({ memberId: toId }).where(eq(orders.memberId, fromId))
 }
 
 /** シェアした料理を、全員分まとめて消す。 */
@@ -372,6 +404,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
     if (options.expectedLineTotal !== undefined && options.expectedLineTotal !== order.lineTotal) {
       return NextResponse.json({ error: "注文の金額が確認した内容と違います。一覧を確認してからやり直してください。", code: "stale_order" }, { status: 409 })
     }
+    if (remove && order.sharedGroupId) return NextResponse.json({ error: "シェアした料理は全員分をまとめて削除してください。" }, { status: 409 })
     if (remove) {
       await tx.update(orders).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(orders.id, id))
       return NextResponse.json({ success: true })
@@ -393,7 +426,7 @@ export async function mutateOrder(userId: string, id: string, updates: z.infer<t
       lineTotal = orderTotal(unitPrice, quantity)
       const active = await tx.select({ id: orders.id, total: orders.lineTotal }).from(orders)
         .where(and(eq(orders.tableId, table.id), isNull(orders.deletedAt)))
-      calculateBill(active.reduce((sum, row) => sum + (row.id === id ? lineTotal : row.total), 0), table.billingSettings)
+      calculateBill(active.reduce((sum, row) => sum + (row.id === id ? lineTotal : row.total), 0), table.billingSettings, await participantCount(tx, table.id))
     } catch { return NextResponse.json({ error: "注文の合計額が上限を超えています" }, { status: 400 }) }
     const [saved] = await tx.update(orders).set({ memberId, itemName: data.item_name === undefined ? order.itemName : data.item_name, unitPrice, quantity, lineTotal, sourceUnitPrice: unitPrice, sourceQuantity: quantity, updatedAt: new Date() }).where(eq(orders.id, id)).returning()
     return NextResponse.json({ success: true, data: saved })

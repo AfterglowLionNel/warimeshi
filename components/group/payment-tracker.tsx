@@ -1,192 +1,103 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
-import { formatCurrency } from "@/lib/utils/format"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Loader2, CreditCard } from "lucide-react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { getGuestToken } from "@/lib/guest/guest-session"
+import { formatYen } from "@/lib/utils/format"
+import { myPayment } from "@/lib/utils/my-payment"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ConfirmAction, Yen } from "@/components/layout/controls"
 import { SettlementShareButton } from "./settlement-share-button"
 import type { Order, TableMember } from "@/lib/types/group"
-import type { Bill } from "@/lib/utils/billing"
-import { BillBreakdown } from "./bill-breakdown"
-
-interface PaymentData {
-  id: string
-  fromMemberId: string
-  toMemberId: string
-  fromName: string
-  toName: string
-  amount: number
-  isPaid: boolean
-  paidAt: string | null
-}
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { ArrowRight } from "lucide-react"
+import type { Preview, SavedPayment, Settlement } from "./use-settlement"
 
 interface PaymentTrackerProps {
-  readOnly?: boolean
-  isOwner?: boolean
+  settlement: Settlement
+  preview?: Preview
+  showDraft: boolean
+  shareBlocked: boolean
+  weighted: boolean
+  weights: Record<string, "more" | "normal" | "less">
+  exemptId: string | null
+  setWeight: (id: string, weight: "more" | "normal" | "less") => void
+  readOnly: boolean
+  isOwner: boolean
   currentUserId: string
-  tableId: string
   tableName: string
   eventDate?: string | null
-  refreshTrigger?: number
   currentMemberId: string
-  memberColorMap?: Record<string, string>
-  members?: TableMember[]
-  orders?: Order[]
-  adjustmentSummary?: string | null
+  memberColorMap: Record<string, string>
+  members: TableMember[]
+  orders: Order[]
+  canSettle: boolean
   payeeNote?: string | null
   recordUrl?: string | null
-  // 幹事だけに渡す。記録のリンクの共有を始める・止める。
-  onRecordChange?: (enabled: boolean) => Promise<void>
+  refresh: () => void
 }
 
 export function PaymentTracker({
-  readOnly = false, isOwner = false, currentUserId,
-  tableId,
-  tableName,
-  eventDate,
-  refreshTrigger,
-  currentMemberId,
-  memberColorMap = {},
-  members = [],
-  orders = [],
-  adjustmentSummary = null,
-  payeeNote = null,
-  recordUrl = null,
-  onRecordChange,
+  settlement, preview, showDraft, shareBlocked, weighted, weights, exemptId, setWeight, readOnly, isOwner, currentUserId,
+  tableName, eventDate, currentMemberId, memberColorMap, members,
+  orders, canSettle, payeeNote, recordUrl, refresh,
 }: PaymentTrackerProps) {
-  const [fetchError, setFetchError] = useState(false)
-  const [needsRecalculation, setNeedsRecalculation] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
-  const generation = useRef(0)
-  const [payments, setPayments] = useState<PaymentData[]>([])
-  const [memberAmounts, setMemberAmounts] = useState<Record<string, number>>({})
-  const [totalAmount, setTotalAmount] = useState(0)
-  const [bill, setBill] = useState<Bill | null>(null)
-  const [payerId, setPayerId] = useState<string | null>(null)
-  const [payerName, setPayerName] = useState<string | null>(null)
-  // 店に払った人。2人以上のときは、負担額と送金を分けて見せる。
-  const [payers, setPayers] = useState<{ memberId: string; amount: number; name: string }[]>([])
-  const [memberCount, setMemberCount] = useState(0)
-  const [isLoading, setIsLoading] = useState(true)
-
-  const getApiHeaders = (): Record<string, string> => {
-    const headers: Record<string, string> = {}
-    const guestToken = getGuestToken()
-    if (guestToken) {
-      headers["X-Guest-Token"] = guestToken
-    }
-    return headers
-  }
-
-  const fetchPayments = useCallback(async () => {
-    const attempt = ++generation.current
-    try {
-      const res = await fetch(`/api/payments?tableId=${tableId}`, { headers: getApiHeaders() })
-      if (!res.ok) throw new Error("fetch")
-      if (res.ok) {
-        const json = await res.json()
-        if (attempt !== generation.current) return
-        setFetchError(false)
-        setNeedsRecalculation(!!json.needsRecalculation)
-        setPayments(json.data || [])
-        setMemberAmounts(json.memberAmounts || {})
-        setTotalAmount(json.totalAmount || 0)
-        setBill(json.bill ?? null)
-        setPayerId(json.payerId || null)
-        setPayerName(json.payerName || null)
-        setPayers(Array.isArray(json.payers) ? json.payers : [])
-        setMemberCount(json.memberCount || 0)
-      }
-    } catch {
-      if (attempt === generation.current) setFetchError(true)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [tableId])
-
-  const invalidate = useCallback(() => { generation.current++ }, [])
-  useEffect(() => {
-    void fetchPayments()
-    return invalidate
-  }, [fetchPayments, refreshTrigger, invalidate])
-
   const togglePaid = async (paymentId: string, isPaid: boolean) => {
     if (pending) return
     setPending(paymentId)
     try {
+      const token = getGuestToken()
       const res = await fetch(`/api/payments/${paymentId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...getApiHeaders() },
+        method: "PATCH", signal: AbortSignal.timeout(15000),
+        headers: { "Content-Type": "application/json", ...(token ? { "X-Guest-Token": token } : {}) },
         body: JSON.stringify({ isPaid }),
       })
-
-      if (!res.ok) {
-        throw new Error((await res.json()).error || "更新に失敗しました")
-      }
-
-      await fetchPayments()
-      toast.success(isPaid ? "支払い済み" : "未払いに戻しました")
+      if (res.status === 404) throw new Error("この支払いは変更されました。最新の金額と支払い先を確認してください。")
+      if (!res.ok) throw new Error((await res.json()).error || "更新に失敗しました")
+      toast.success(isPaid ? "支払い済みにしました" : "未払いに戻しました")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "更新に失敗しました")
-    } finally { setPending(null) }
+      toast.error(error instanceof Error && error.name === "Error" ? error.message : "支払い状況を確認できません。最新の状態を確認してください。")
+    } finally {
+      refresh()
+      setPending(null)
+    }
   }
-
-  if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="py-8 text-center">
-          <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (fetchError) return <div role="alert">支払い情報を取得できませんでした。<button onClick={fetchPayments}>再試行</button></div>
-
-  if (!payerId || totalAmount < 0) {
-    return null
-  }
-
-  // Share button entries
+  const { settings: saved, needsRecalculation, payerName } = settlement
+  const { memberAmounts, totalAmount, bill, payers } = preview ?? settlement
+  const stale = !showDraft && needsRecalculation
+  const nameMap = new Map(members.map(m => [m.id, m.display_name]))
+  for (const m of preview?.members ?? []) nameMap.set(m.id, m.displayName)
+  const name = (id: string) => nameMap.get(id) ?? "不明"
+  const payments: SavedPayment[] = preview ? preview.transfers.map(({ from, to, amount }) => {
+    const prior = settlement.data.find(p => p.fromMemberId === from && p.toMemberId === to && p.amount === amount)
+    return { id: `${from}:${to}`, fromMemberId: from, toMemberId: to, amount,
+      fromName: name(from), toName: name(to), isPaid: !!prior?.isPaid, paidAt: prior?.paidAt ?? null }
+  }) : settlement.data
+  const canMark = (p: SavedPayment) => !readOnly && (isOwner || p.fromMemberId === currentMemberId || p.toMemberId === currentMemberId ||
+    members.some(m => (m.id === p.fromMemberId || m.id === p.toMemberId) && !m.user_id && m.added_by_user_id === currentUserId))
+  const mine = myPayment(payments, currentMemberId)
+  const paid = payments.filter(payment => payment.isPaid).length
+  const paidByMember = new Map(payers.map(p => [p.memberId, p.amount]))
   const multiPayer = payers.length > 1
-  const paidByMember = new Map(payers.map((p) => [p.memberId, p.amount]))
-  const shareEntries = payments.map((p) => ({
-    memberName: p.fromName,
-    amount: p.amount,
-    isPaid: p.isPaid,
-    ...(multiPayer ? { toName: p.toName } : {}),
+  const shareMembers = Array.from(nameMap, ([id, name]) => ({ id, name })).filter(m => Object.hasOwn(memberAmounts, m.id))
+  const shareEntries = payments.map(p => ({
+    memberName: p.fromName, amount: p.amount, isPaid: p.isPaid, ...(multiPayer ? { toName: p.toName } : {}),
   }))
-  const canMark = (fromId: string, toId: string) => isOwner || fromId === currentMemberId || toId === currentMemberId || members.some(m => (m.id === fromId || m.id === toId) && !m.user_id && m.added_by_user_id === currentUserId)
-
-  const paymentByMemberId = new Map(payments.map((payment) => [payment.fromMemberId, payment]))
-  const displayMembers = members.length
-    ? members.map((member) => ({ id: member.id, name: member.display_name }))
-    : [
-        { id: payerId, name: payerName || "不明" },
-        ...payments.map((payment) => ({ id: payment.fromMemberId, name: payment.fromName })),
-      ]
-
-  const allMemberEntries = displayMembers
-    .map((member) => ({
-      id: member.id,
-      name: member.name,
-      amount: memberAmounts[member.id] || 0,
-      isPayer: multiPayer ? paidByMember.has(member.id) : member.id === payerId,
-      payment: paymentByMemberId.get(member.id),
-    }))
-    .sort((a, b) => Number(b.isPayer) - Number(a.isPayer) || b.amount - a.amount)
-
-  const shareMembers = members.length
-    ? members.map((member) => ({ id: member.id, name: member.display_name }))
-    : allMemberEntries.map((entry) => ({ id: entry.id, name: entry.name }))
-
+  const target = members.find(member => member.id === saved.funAdjustment?.targetMemberId)
+  const exempt = members.find(member => member.id === saved.exemptMemberId)
+  const adjustment = saved.funAdjustment
+  const adjustmentSummary = [
+    exempt && `${exempt.display_name} は支払い0円`,
+    target && adjustment && adjustment.type !== "none" &&
+      target.display_name + (adjustment.type === "full_burden_roulette" ? " が全額担当" :
+        adjustment.type === "remainder_roulette" ? " が100円未満の端数を担当" :
+          ` が${adjustment.amount ?? 500}円引き`),
+  ].filter(Boolean).join(" / ") || null
   const shareMemberSummaries = shareMembers.map((member) => ({
     memberName: member.name,
     amount: memberAmounts[member.id] || 0,
-    isPayer: multiPayer ? paidByMember.has(member.id) : member.id === payerId,
+    isPayer: paidByMember.has(member.id),
     color: memberColorMap[member.id],
   }))
 
@@ -207,96 +118,111 @@ export function PaymentTracker({
     }
   })
 
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">支払い</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {bill && <BillBreakdown bill={bill} />}
-        {needsRecalculation && <p role="status" className="text-sm text-destructive">注文・メンバー・条件に変更があります。以下は前回の会計です。「この条件で会計を更新」で最新の負担額を確認してください。支払い済みの訂正はここで行えます。</p>}
-        {multiPayer && (
-          <>
-            <h3 className="pt-1 text-sm font-semibold">各自の負担</h3>
-            {allMemberEntries.map((entry) => (
-              <div key={entry.id} className={`flex items-center gap-3 rounded-lg p-3 ${entry.isPayer ? "border-2 border-primary/50" : "border"}`} style={{ backgroundColor: memberColorMap[entry.id] || "#f8fafc" }}>
-                {entry.isPayer ? <CreditCard className="h-4 w-4 flex-shrink-0 text-primary" /> : <span className="h-4 w-4 flex-shrink-0" />}
-                <span className="min-w-0 flex-1 text-sm font-medium">
-                  {entry.name}{entry.id === currentMemberId && " (あなた)"}
-                  {entry.isPayer && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">店に払った額 {formatCurrency(paidByMember.get(entry.id) || 0)}</span>}
-                </span>
-                <span className="text-sm font-bold">{formatCurrency(entry.amount)}</span>
-              </div>
-            ))}
-            <h3 className="pt-2 text-sm font-semibold">送金</h3>
-            {payments.length === 0 && <p className="text-sm text-muted-foreground">送金はありません。</p>}
-            {payments.map((payment) => (
-              <div key={payment.id} className={`flex items-center gap-3 rounded-lg border p-3 ${payment.isPaid ? "opacity-60" : ""}`} style={{ backgroundColor: payment.isPaid ? "#f0fdf4" : "#f8fafc" }}>
-                <Checkbox
-                  aria-label={`${payment.fromName}から${payment.toName}への支払い済み`}
-                  disabled={readOnly || pending !== null || (needsRecalculation && !payment.isPaid) || !canMark(payment.fromMemberId, payment.toMemberId)}
-                  checked={payment.isPaid}
-                  onCheckedChange={(checked) => togglePaid(payment.id, !!checked)}
-                />
-                <span className={`min-w-0 flex-1 text-sm font-medium ${payment.isPaid ? "text-muted-foreground line-through" : ""}`}>{payment.fromName} → {payment.toName}</span>
-                <span className={`text-sm font-bold ${payment.isPaid ? "text-muted-foreground" : ""}`}>{formatCurrency(payment.amount)}</span>
-              </div>
-            ))}
-          </>
-        )}
-        {!multiPayer && allMemberEntries.map((entry) => (
-          <div
-            key={entry.id}
-            className={`flex items-center gap-3 p-3 rounded-lg ${
-              entry.isPayer ? "border-2 border-primary/50" : "border"
-            } ${entry.payment?.isPaid ? "opacity-60" : ""}`}
-            style={{
-              backgroundColor: entry.payment?.isPaid
-                ? "#f0fdf4"
-                : memberColorMap[entry.id] || "#f8fafc",
-            }}
-          >
-            {entry.isPayer ? (
-              <CreditCard className="h-4 w-4 text-primary flex-shrink-0" />
-            ) : entry.payment ? (
-              <Checkbox
-                aria-label={`${entry.name}の支払い済み`}
-                disabled={readOnly || pending !== null || (needsRecalculation && !entry.payment?.isPaid) || !canMark(entry.id, payerId)}
-                checked={entry.payment?.isPaid || false}
-                onCheckedChange={(checked) => entry.payment && togglePaid(entry.payment.id, !!checked)}
-              />
-            ) : (
-              <span className="h-4 w-4 flex-shrink-0" />
-            )}
-            <span className={`flex-1 text-sm font-medium ${entry.payment?.isPaid ? "line-through text-muted-foreground" : ""}`}>
-              {entry.name}
-              {entry.id === currentMemberId && " (あなた)"}
-            </span>
-            <span className={`font-bold text-sm ${entry.isPayer ? "text-primary" : entry.payment?.isPaid ? "text-muted-foreground" : ""}`}>
-              {formatCurrency(entry.amount)}
-            </span>
-          </div>
-        ))}
-        <p className="text-xs text-muted-foreground text-center pt-1">
-          合計 {formatCurrency(totalAmount)} / {memberCount}人
-        </p>
-        {!needsRecalculation && <SettlementShareButton
-          tableName={tableName}
-          eventDate={eventDate}
-          perPerson={memberAmounts[currentMemberId] || 0}
-          entries={shareEntries}
-          totalAmount={totalAmount}
-          bill={bill}
-          payerName={payerName}
-          adjustmentSummary={adjustmentSummary}
-          memberSummaries={shareMemberSummaries}
-          breakdowns={shareBreakdowns}
-          payeeNote={payeeNote}
-          recordUrl={recordUrl}
-          payers={multiPayer ? payers.map((p) => ({ name: p.name, amount: p.amount })) : undefined}
-          onRecordChange={onRecordChange}
-        />}
-      </CardContent>
-    </Card>
-  )
+  const canShare = !showDraft && !stale && !!settlement.payerId && !shareBlocked
+  const rows = showDraft ? members.map(member => ({ id: member.id, name: member.display_name })) : shareMembers
+  const adjusting = showDraft && weighted
+  const showAdvances = multiPayer && !adjusting && (!showDraft || !!preview)
+  const waiting = showDraft && !preview
+  const burdens = <table className={totalAmount >= 10_000_000 ? "burdens large-amounts" : "burdens"} aria-label="各自の負担">
+    <thead><tr>
+      <th scope="col">名前</th>
+      {adjusting && <th scope="col">割合</th>}
+      {showAdvances && <th scope="col">立替額</th>}
+      <th scope="col">負担額</th>
+    </tr></thead>
+    <tbody>{rows.map(m => <tr key={m.id}>
+      <th scope="row"><bdi>{m.name}</bdi>{m.id === currentMemberId && <small>自分</small>}</th>
+      {adjusting && <td>
+        {exemptId === m.id ? "免除" : <select value={weights[m.id] ?? "normal"} aria-label={m.name + "の負担"}
+          disabled={readOnly} className="straight-input weight-input" onChange={event => {
+            const next = event.target.value
+            if (next === "less" || next === "normal" || next === "more") setWeight(m.id, next)
+          }}>
+          <option value="less">少なめ</option><option value="normal">普通</option><option value="more">多め</option>
+        </select>}
+      </td>}
+      {showAdvances && <td>{formatYen(paidByMember.get(m.id) ?? 0)}</td>}
+      <td>{waiting || !Object.hasOwn(memberAmounts, m.id) ? "—" : formatYen(memberAmounts[m.id])}</td>
+    </tr>)}</tbody>
+  </table>
+
+  const transfers = payments.length === 0 ? <p className="py-3">参加者間の送金はありません。</p> : <ul className="transfer-list">
+    {payments.map(p => {
+      const self = p.fromMemberId === currentMemberId || p.toMemberId === currentMemberId
+      const allowed = !showDraft && canMark(p) && (!stale || p.isPaid)
+      return <li key={p.id}>
+        <label className={`transfer-line${allowed ? " editable" : ""}${self ? " involved" : ""}`}>
+          <span className="transfer-parties">
+            <bdi>{p.fromName}</bdi><ArrowRight size={15} aria-hidden /><span className="sr-only">から</span>
+            <bdi>{p.toName}</bdi><span className="sr-only">へ</span>
+          </span>
+          <strong>{formatYen(p.amount)}</strong>
+          {!showDraft && <span className="transfer-check">
+            <Checkbox aria-label={`${p.fromName}から${p.toName}への支払い済み`}
+              disabled={!allowed || !!pending} checked={p.isPaid}
+              onCheckedChange={checked => void togglePaid(p.id, !!checked)} />
+            <span>{p.isPaid ? "済み" : "未払い"}</span>
+          </span>}
+        </label>
+      </li>
+    })}
+  </ul>
+
+  if (!showDraft && !settlement.payerId) return <p className="note">まだ会計が確定していません。</p>
+  const detail = showDraft ? "送金先を確認" : "各自の負担を見る"
+  const detailDialog = <Dialog>
+    <DialogTrigger asChild><button type="button" className="action-link" disabled={waiting}>{detail}</button></DialogTrigger>
+    <DialogContent className="sm:max-w-lg">
+      <DialogHeader className="text-left">
+        <DialogTitle>{showDraft ? "確定後の送金先" : "各自の負担"}</DialogTitle>
+        <DialogDescription>{tableName} ・ {formatYen(totalAmount)}</DialogDescription>
+      </DialogHeader>
+      {showDraft ? transfers : burdens}
+      {!showDraft && adjustmentSummary && <p className="note">{adjustmentSummary}</p>}
+    </DialogContent>
+  </Dialog>
+
+  if (showDraft) return <section aria-label="確定前の金額" className="payment-tracker">
+    <div className="tracker-heading">
+      <h2 className="title-2">各自の負担</h2>{detailDialog}
+    </div>
+    {adjusting && <p className="line-note mb-3">注文分は少なめが半分、多めが1.5倍です。お通しとチャージは均等に割ります。</p>}
+    {burdens}
+    {!!preview?.paidConflicts.length && <div className="payment-warning" role="alert">
+      <strong>支払い済みの記録と金額が合いません。</strong>
+      <p className="note">割り方を見直してください。チェックが間違っていたときだけ、未払いに戻せます。</p>
+      {preview.paidConflicts.map(row => {
+        const old = settlement.data.find(p => p.fromMemberId === row.fromMemberId && p.toMemberId === row.toMemberId && p.isPaid)
+        const line = `${name(row.fromMemberId)} → ${name(row.toMemberId)} ${formatYen(row.paidAmount)}`
+        return <div className="flex flex-wrap items-center justify-between gap-x-2" key={line}>
+          <span>{line}（変更後 {formatYen(row.nextAmount)}）</span>
+          {old && canMark(old) && <ConfirmAction title="未払いに戻しますか？" detail={line + " の支払い済みのチェックを外します。"}
+            action="未払いに戻す" onConfirm={() => void togglePaid(old.id, false)}>
+            <button className="action-link" disabled={!!pending}>未払いに戻す</button>
+          </ConfirmAction>}
+        </div>
+      })}
+    </div>}
+  </section>
+
+  return <section aria-label="確定した支払い" className="payment-tracker">
+    {stale ? <p className="form-error" role="status">
+      {canSettle ? "前回の会計です。注文や参加者、料金を確認してください。" : "幹事が更新するまで前回の会計を表示します。"}
+    </p> : <div className="my-transfer" aria-live="polite" aria-atomic="true">
+      <div><span className="note"><bdi>{name(currentMemberId)}</bdi>（自分）</span>
+        <strong className="block">{mine.label}</strong></div>
+      {mine.amount > 0 && <Yen amount={mine.amount} />}
+    </div>}
+    <div className="tracker-heading">
+      <h2 className="title-2">{stale ? "前回の支払い" : "みんなの支払い"}</h2>
+      {payments.length > 0 && <span className="note">{paid} / {payments.length}件 支払い済み</span>}
+    </div>
+    {transfers}
+    <div className="text-right">{detailDialog}</div>
+    {canShare && <SettlementShareButton tableName={tableName} eventDate={eventDate}
+      perPerson={memberAmounts[currentMemberId] || 0} entries={shareEntries} totalAmount={totalAmount} bill={bill}
+      payerName={payerName} adjustmentSummary={adjustmentSummary} memberSummaries={shareMemberSummaries}
+      breakdowns={shareBreakdowns} payeeNote={payeeNote} recordUrl={recordUrl}
+      payers={multiPayer ? settlement.payers.map(p => ({ name: p.name, amount: p.amount })) : undefined} />}
+  </section>
 }

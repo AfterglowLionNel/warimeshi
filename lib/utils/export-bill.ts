@@ -1,4 +1,4 @@
-import type { Bill } from "./billing"
+import { feeLines, type Bill } from "./billing"
 import { formatEventDate } from "./format-settlement"
 
 // 会計の内容を、そのまま貼れる文章にする（MCP の export_bill）。
@@ -11,7 +11,7 @@ export type ExportSection = (typeof EXPORT_SECTIONS)[number]
 export type ExportRecord = {
   name: string
   eventDate: string
-  bill: Pick<Bill, "orderSubtotal" | "coverCount" | "coverUnitPrice" | "coverSubtotal" | "taxMode" | "taxRate" | "taxAmount" | "totalAmount">
+  bill: Pick<Bill, "orderSubtotal" | "coverCount" | "coverUnitPrice" | "coverSubtotal" | "chargeCount" | "chargeUnitPrice" | "chargeSubtotal" | "taxMode" | "taxRate" | "taxAmount" | "totalAmount">
   settlement: "none" | "confirmed" | "stale"
   payerName: string | null
   payers: { name: string; amount: number }[]
@@ -132,7 +132,7 @@ export function formatBillExport(record: ExportRecord, options: { format?: Expor
   if (wanted.has("summary")) {
     const bill = record.bill
     const rows: string[][] = [[`注文（${priceMode}）`, yen(bill.orderSubtotal)]]
-    if (bill.coverCount > 0) rows.push([`お通し ${bill.coverCount}人 x ${yen(bill.coverUnitPrice)}`, yen(bill.coverSubtotal)])
+    for (const fee of feeLines(bill)) rows.push([`${fee.name} ${fee.count}人 x ${yen(fee.unitPrice)}`, yen(fee.subtotal)])
     if (bill.taxMode === "excluded") rows.push([`消費税 ${bill.taxRate}%`, yen(bill.taxAmount)])
     rows.push(["合計", yen(bill.totalAmount)])
     heading("合計")

@@ -1,10 +1,11 @@
 /* global URL, fetch, AbortSignal, URLSearchParams */
 // Local-only end-to-end check of the AI connector: OAuth (DCR + PKCE + consent) and every MCP tool.
 // Uses synthetic users and bills in the dedicated development database. Never point it at production.
+import { TextDecoder } from "node:util"
 import { setTimeout as delay } from "node:timers/promises"
 import assert from "node:assert/strict"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import postgres from "postgres"
 import { encode } from "next-auth/jwt"
@@ -47,7 +48,54 @@ async function connect(user, scope) {
   const back = new URL((await decision.json()).redirect)
   const token = await fetch(origin + "/api/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code: back.searchParams.get("code"), code_verifier: verifier, redirect_uri: redirect, client_id: client.client_id, resource: origin + "/api/mcp" }) })
   const tokens = await token.json()
-  return { reg: reg.status, client, authorize: authorize.status, consentStatus: page.status, consentShowsApprove: html.includes("許可する"), decision: decision.status, stateKept: back.searchParams.get("state") === state, iss: back.searchParams.get("iss"), code: back.searchParams.get("code"), verifier, redirect, tokenStatus: token.status, tokens }
+  return { reg: reg.status, client, authorize: authorize.status, consentStatus: page.status, consentShowsApprove: html.includes("許可する") && html.includes("操作の詳細を見る") && !/<details\b/i.test(html), decision: decision.status, stateKept: back.searchParams.get("state") === state, iss: back.searchParams.get("iss"), code: back.searchParams.get("code"), verifier, redirect, tokenStatus: token.status, tokens }
+}
+
+async function legacyRefresh(token) {
+  const res = await fetch(origin + "/api/mcp", {
+    headers: { "MCP-Protocol-Version": "2025-11-25", Accept: "text/event-stream", Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(8000),
+  })
+  const reader = res.body.getReader()
+  let events = ""
+  try {
+    while (events.length < 1000 && !events.includes("notifications/resources/list_changed")) {
+      const { done, value } = await reader.read()
+      if (done) break
+      events += new TextDecoder().decode(value)
+    }
+  } finally { await reader.cancel().catch(() => {}) }
+  return res.status === 200 && events.includes("notifications/tools/list_changed") && events.includes("notifications/resources/list_changed")
+}
+
+async function readSubscription(token) {
+  const version = "2026-07-28"
+  const method = "subscriptions/listen"
+  const params = {
+    notifications: { toolsListChanged: true },
+    _meta: {
+      "io.modelcontextprotocol/protocolVersion": version,
+      "io.modelcontextprotocol/clientInfo": { name: "mcp-smoke", version: "1" },
+      "io.modelcontextprotocol/clientCapabilities": {},
+    },
+  }
+  const res = await fetch(origin + "/api/mcp", {
+    method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": version, "Mcp-Method": method, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+  })
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let data = ""
+  try {
+    while (data.length < 20000 && data.split("data:").length < 3) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      data += decoder.decode(chunk.value, { stream: true })
+    }
+  } finally { await reader.cancel().catch(() => {}) }
+  return data.split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)))
 }
 
 let rpcId = 0
@@ -82,12 +130,19 @@ try {
   const owner = await account("MCP幹事")
   const other = await account("MCP参加者")
 
+  async function notice(user, path = "/") {
+    const res = await fetch(origin + path, { headers: { Cookie: user.cookie } })
+    assert.equal(res.status, 200)
+    return (await res.text()).includes('class="ai-notice"')
+  }
+
   const prm = await fetch(origin + "/.well-known/oauth-protected-resource/api/mcp")
   const prmBody = await prm.json()
   check("metadata: protected resource", prm.status === 200 && prmBody.resource === origin + "/api/mcp" && prmBody.authorization_servers?.[0] === origin, { body: prmBody })
   const asm = await fetch(origin + "/.well-known/oauth-authorization-server")
   const asmBody = await asm.json()
-  check("metadata: authorization server", asm.status === 200 && asmBody.code_challenge_methods_supported?.includes("S256") && asmBody.authorization_response_iss_parameter_supported === true && !!asmBody.registration_endpoint)
+  check("metadata: authorization server", asm.status === 200 && asmBody.code_challenge_methods_supported?.includes("S256") && asmBody.authorization_response_iss_parameter_supported === true && !!asmBody.registration_endpoint &&
+    asmBody.scopes_supported?.includes("offline_access"))
 
   const noAuth = await rpc(null, "tools/list", {})
   check("mcp: 401 with WWW-Authenticate without token", noAuth.status === 401 && /resource_metadata=/.test(noAuth.headers["www-authenticate"] || ""))
@@ -106,17 +161,44 @@ try {
   const wrongVerifier = await connect(owner)
   check("oauth: wrong PKCE verifier rejected", (await (await fetch(origin + "/api/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code: "nope", code_verifier: "a".repeat(43), client_id: wrongVerifier.client.client_id }) })).json()).error === "invalid_grant")
 
+  const prompts = await Promise.all(["/", "/group", "/guide"].map(path => notice(owner, path)))
+  check("connected accounts skip setup on all three pages while other accounts see it", prompts.every(show => !show) && await notice(other))
   const init = await rpc(access, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "mcp-smoke", version: "1" } })
   check("mcp: initialize (2025-11-25 client)", init.status === 200 && init.data.result?.serverInfo?.name === "warimeshi" && /list_bills/.test(init.data.result?.instructions || "") , { protocolVersion: init.data.result?.protocolVersion })
+  const modern = await readSubscription(access)
+  check("mcp: subscribed clients receive a catalog refresh after acknowledgement",
+    modern[0]?.method === "notifications/subscriptions/acknowledged" && modern[1]?.method === "notifications/tools/list_changed")
+  check("mcp: 2025 authenticated SSE can refresh tools and widgets", await legacyRefresh(access))
+  const catalog = await rpc(access, "tools/list", { _meta: {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "mcp-smoke", version: "1" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  } }, { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" })
+  const schema = catalog.data.result?.tools?.find(t => t.name === "preview_bill_settings")?.inputSchema
+  check("mcp: private no-cache catalog advertises prices without manual headcounts",
+    catalog.data.result?.ttlMs === 0 && catalog.data.result?.cacheScope === "private" &&
+    catalog.headers["cache-control"]?.includes("no-store") && schema?.properties?.chargeUnitPrice &&
+    !("coverCount" in schema.properties) && !schema.required?.includes("chargeUnitPrice"))
   const list = await rpc(access, "tools/list", {})
   const names = (list.data.result?.tools ?? []).map(t => t.name)
-  // share_record は、記録ページを公開するまで出さない。
   const recordReady = names.includes("share_record")
-  check(`mcp: tools/list has ${recordReady ? 40 : 39} tools with annotations`, names.length === (recordReady ? 40 : 39) && list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
+  const photosEnabled = process.env.LINE_IMAGES_ENABLED === "1"
+  const expected = [
+    "list_bills", "get_bill", "get_menu", "list_orders", "get_settlement", "get_share_link", "calculate_taxi", "get_taxi_split",
+    "export_bill", "preview_settlement", "create_bill", "add_members", "remove_member", "save_menu", "set_payee_note", "share_record",
+    "prepare_orders", "commit_orders", "update_order", "delete_order", "update_shared_order", "open_order_pad", "submit_pad_orders",
+    "reassign_shared_order", "delete_shared_order", "rename_member", "edit_menu_item", "delete_menu_item", "update_bill_info",
+    "set_join_lock", "archive_bill", "preview_transfer_ownership", "transfer_ownership", "preview_delete_bill", "delete_bill",
+    "save_taxi_split", "preview_bill_settings", "update_bill_settings", "confirm_settlement", "mark_paid",
+    ...(photosEnabled ? ["list_line_images", "get_line_image", "finish_line_image"] : []),
+  ]
+  check(`mcp: tools/list has ${expected.length} named tools with annotations`,
+    names.length === expected.length && expected.every(name => names.includes(name)) &&
+    list.data.result.tools.every(t => t.annotations && typeof t.annotations.readOnlyHint === "boolean" && t.title), { names })
 
-  const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
+  const created = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, chargeUnitPrice: 100, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   const billId = created.data?.billId
-  const createdAgain = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, coverCount: 2, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
+  const createdAgain = await tool(access, "create_bill", { name: `MCP検証 ${run} 金曜の飲み会`, eventDate: "2026-11-27", displayName: "幹事", billing: { taxMode: "excluded", taxRate: 10, chargeUnitPrice: 100, coverUnitPrice: 300 }, idempotencyKey: `k-${run}` })
   check("create_bill: created and idempotent on retry", !!billId && createdAgain.data?.billId === billId && createdAgain.data?.replayed === true)
   await tool(access, "create_bill", { name: `MCP検証 ${run} 土曜の旅行`, eventDate: "2026-11-28", idempotencyKey: `k2-${run}` })
   const search = await tool(access, "list_bills", { query: `${run}` })
@@ -132,16 +214,16 @@ try {
   const bill = await tool(access, "get_bill", { billId })
   const members = bill.data.members
   const tanaka = members.find(m => m.displayName === "田中"), sato = members.find(m => m.displayName === "佐藤"), self = members.find(m => m.isSelf)
-  check("get_bill: members and billing", members.length === 3 && bill.data.billing.taxMode === "excluded" && bill.data.totals.totalAmount === 660 && !JSON.stringify(bill.data).includes("@example.invalid"))
+  check("get_bill: members and billing", members.length === 3 && bill.data.billing.taxMode === "excluded" && bill.data.totals.totalAmount === 1320 && bill.data.totals.chargeSubtotal === 300 && bill.data.totals.coverCount === 3 && !JSON.stringify(bill.data).includes("@example.invalid"))
 
   const lines = [{ itemName: "生ビール", unitPrice: 500, quantity: 2 }, { itemName: "唐揚げ", unitPrice: 600, quantity: 1, sharedMemberIds: [self.memberId, tanaka.memberId, sato.memberId] }]
   const wrong = await tool(access, "prepare_orders", { billId, orders: lines, expectedOrderSubtotal: 1700 })
   check("prepare_orders: printed subtotal mismatch blocks confirmCode", wrong.data?.confirmCode === null && wrong.data?.mismatch?.orderSubtotal?.calculated === 1600)
-  const prep = await tool(access, "prepare_orders", { billId, orders: lines, expectedOrderSubtotal: 1600, expectedBillTotal: 2420 })
-  check("prepare_orders: totals in tax-excluded mode (1,600 + 600 cover + 10%)", prep.data?.billAfter?.totalAmount === 2420 && !!prep.data?.confirmCode, { billAfter: prep.data?.billAfter })
-  const tampered = await tool(access, "commit_orders", { billId, orders: [{ ...lines[0], unitPrice: 50 }, lines[1]], expectedOrderSubtotal: 1600, expectedBillTotal: 2420, confirmCode: prep.data.confirmCode })
+  const prep = await tool(access, "prepare_orders", { billId, orders: lines, expectedOrderSubtotal: 1600, expectedBillTotal: 3080 })
+  check("prepare_orders: totals in tax-excluded mode (1,600 + 900 cover + 300 charge + 10%)", prep.data?.billAfter?.totalAmount === 3080 && !!prep.data?.confirmCode, { billAfter: prep.data?.billAfter })
+  const tampered = await tool(access, "commit_orders", { billId, orders: [{ ...lines[0], unitPrice: 50 }, lines[1]], expectedOrderSubtotal: 1600, expectedBillTotal: 3080, confirmCode: prep.data.confirmCode })
   check("commit_orders: changed input after preview is rejected", tampered.isError && tampered.data?.code === "stale_preview")
-  const commitArgs = { billId, orders: lines, expectedOrderSubtotal: 1600, expectedBillTotal: 2420, confirmCode: prep.data.confirmCode }
+  const commitArgs = { billId, orders: lines, expectedOrderSubtotal: 1600, expectedBillTotal: 3080, confirmCode: prep.data.confirmCode }
   const commits = await Promise.all(Array.from({ length: 5 }, () => tool(access, "commit_orders", commitArgs)))
   const orderCount = await sql`select count(*)::int as n from orders where table_id = ${billId} and deleted_at is null`
   check("commit_orders: 5 concurrent commits save once", commits.every(r => !r.isError) && orderCount[0].n === 4, { saved: orderCount[0].n })
@@ -163,10 +245,20 @@ try {
   const delShared = await tool(access, "delete_order", { orderId: sharedRow2.orderId, expectedUpdatedAt: sharedRow2.updatedAt, expectedLineTotal: sharedRow2.lineTotal })
   check("delete_order: shared dish must be edited in the app", delShared.isError && delShared.data?.code === "shared_order")
 
-  const ps = await tool(access, "preview_bill_settings", { billId, taxMode: "excluded", taxRate: 8, coverCount: 2, coverUnitPrice: 300 })
-  const us = await tool(access, "update_bill_settings", { billId, taxMode: "excluded", taxRate: 8, coverCount: 2, coverUnitPrice: 300, confirmCode: ps.data.confirmCode })
-  check("bill settings: preview then update (10% -> 8%)", ps.data?.after?.taxRate === 8 && us.data?.totals?.taxRate === 8 && us.data?.totals?.totalAmount === Math.floor((2900 + 600) * 1.08), { totals: us.data?.totals })
+  const ps = await tool(access, "preview_bill_settings", { billId, taxMode: "excluded", taxRate: 8, chargeUnitPrice: 100, coverUnitPrice: 300 })
+  const us = await tool(access, "update_bill_settings", { billId, taxMode: "excluded", taxRate: 8, chargeUnitPrice: 100, coverUnitPrice: 300, confirmCode: ps.data.confirmCode })
+  check("bill settings: preview then update (10% -> 8%)", ps.data?.after?.taxRate === 8 && us.data?.totals?.taxRate === 8 && us.data?.totals?.totalAmount === Math.floor((2900 + 1200) * 1.08), { totals: us.data?.totals })
 
+  const legacySettings = { billId, taxMode: "excluded", taxRate: 8, coverUnitPrice: 300, coverCount: 99 }
+  const compat = await tool(access, "preview_bill_settings", legacySettings)
+  const compatible = await tool(access, "update_bill_settings", { ...legacySettings, confirmCode: compat.data?.confirmCode })
+  check("mcp: old catalog uses live attendance and preserves unmentioned charges",
+    compat.data?.after?.coverCount === 3 && compatible.data?.totals?.chargeUnitPrice === 100 &&
+    compatible.data?.totals?.totalAmount === us.data?.totals?.totalAmount)
+  const preserved = await tool(access, "preview_bill_settings", { billId, taxMode: "excluded" })
+  check("mcp: tax-only change leaves the other rates and prices intact",
+    preserved.data?.after?.taxRate === 8 && preserved.data?.after?.chargeUnitPrice === 100 &&
+    preserved.data?.after?.coverUnitPrice === 300 && preserved.data?.after?.totalAmount === us.data?.totals?.totalAmount)
   const settleArgs = { billId, payerMemberId: self.memberId, splitMode: "weighted", weights: [{ memberId: tanaka.memberId, weight: "more" }], exemptMemberId: null }
   const pv = await tool(access, "preview_settlement", settleArgs)
   const sum = pv.data.members.reduce((s, m) => s + m.amount, 0)
@@ -191,8 +283,8 @@ try {
   const perLeg = await tool(access, "calculate_taxi", { ...taxiArgs, stops: [{ distanceKm: 3, dropCount: 1 }, { distanceKm: 4, dropCount: 2 }] })
   const amounts = (r) => (r.data?.stops || []).map(s => s.amountPerPerson).join("/")
   check("calculate_taxi: distance from start equals per-leg distance", amounts(fromStart) === "800/2000" && amounts(perLeg) === "800/2000" && fromStart.data?.stops?.[1]?.distanceFromStartKm === 7, { fromStart: fromStart.data?.stops, perLeg: perLeg.data?.stops })
-  const proportional = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceFromStartKm: 5, dropCount: 1 }, { distanceFromStartKm: 6, dropCount: 1 }, { distanceFromStartKm: 7, dropCount: 1 }] })
-  check("calculate_taxi: proportional to distance by default", proportional.data?.splitMethod === "distance" && amounts(proportional) === "833/1000/1167", { stops: proportional.data?.stops })
+  const sharedLegs = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceFromStartKm: 5, dropCount: 1 }, { distanceFromStartKm: 6, dropCount: 1 }, { distanceFromStartKm: 7, dropCount: 1 }] })
+  check("calculate_taxi: splits each leg between passengers still riding", sharedLegs.data?.splitMethod === "segment" && amounts(sharedLegs) === "714/929/1357", { stops: sharedLegs.data?.stops })
   const mixed = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceKm: 3, distanceFromStartKm: 3, dropCount: 1 }] })
   const backwards = await tool(access, "calculate_taxi", { mode: "dropoff", meterFare: 3000, stops: [{ distanceFromStartKm: 7, dropCount: 1 }, { distanceFromStartKm: 3, dropCount: 1 }] })
   check("calculate_taxi: ambiguous or decreasing distances are rejected", mixed.isError && backwards.isError)
@@ -327,7 +419,7 @@ try {
   check("set_join_lock: closes and reopens joining", locked.data?.isLocked === true && unlocked.data?.isLocked === false && typeof unlocked.data.autoLockAt === "string", { locked: locked.data, unlocked: unlocked.data })
 
   // タクシーの割り勘を会計に保存する
-  const keptTaxiArgs = { mode: "dropoff", meterFare: 4200, equalSurcharge: 600, splitMethod: "distance", stops: [{ name: "駅", distanceFromStartKm: 3, dropCount: 1 }, { name: "家", distanceFromStartKm: 7, dropCount: 2 }] }
+  const keptTaxiArgs = { mode: "dropoff", meterFare: 4200, equalSurcharge: 600, stops: [{ name: "駅", distanceFromStartKm: 3, dropCount: 1 }, { name: "家", distanceFromStartKm: 7, dropCount: 2 }] }
   const keptTaxiNone = await tool(access, "get_taxi_split", { billId })
   const keptTaxiCalc = await tool(access, "calculate_taxi", keptTaxiArgs)
   const keptTaxiSaved = await tool(access, "save_taxi_split", { billId, ...keptTaxiArgs })
@@ -347,7 +439,7 @@ try {
   check("member preview has no confirmCode (organizer only)", !memberPreview.isError && memberPreview.data?.confirmCode === null)
   const forged = await tool(otherToken, "confirm_settlement", { billId, payerMemberId: otherMemberId, splitMode: "equal", weights: [], exemptMemberId: otherMemberId, confirmCode: pv.data.confirmCode })
   check("member cannot confirm a settlement", forged.isError)
-  const memberSettings = await tool(otherToken, "preview_bill_settings", { billId, taxMode: "included", taxRate: 10, coverCount: 0, coverUnitPrice: 0 })
+  const memberSettings = await tool(otherToken, "preview_bill_settings", { billId, taxMode: "included", taxRate: 10, chargeUnitPrice: 0, coverUnitPrice: 0 })
   check("member cannot change tax settings", memberSettings.isError && memberSettings.data?.code === "owner_only")
   // 参加者は、ほかの人の名義の注文を登録・変更・削除できる
   const forOrganizerSaved = await tool(otherToken, "commit_orders", { billId, orders: [{ itemName: "幹事の分", unitPrice: 300, quantity: 1, memberId: self.memberId }], confirmCode: forOrganizer.data?.confirmCode })
@@ -405,9 +497,32 @@ try {
   void t
 
   // 読み取りだけの連携
-  const ro = await connect(owner, "bills.read")
+  const ro = await connect(owner, "bills.read offline_access")
+  check("oauth: offline access allows refresh without adding tool permissions",
+    !!ro.tokens.refresh_token && ro.tokens.scope === "bills.read offline_access")
   const roList = await rpc(ro.tokens.access_token, "tools/list", {})
   check("read-only scope exposes only read tools", (roList.data.result?.tools ?? []).every(x => x.annotations.readOnlyHint === true))
+
+  if (photosEnabled) {
+    // A local fixture and two synthetic members without LINE accounts. No LINE request is made.
+    const icon = (await readFile("public/icon-192.png")).toString("base64")
+    const [image] = await sql`insert into line_images (user_id, mime_type, data, width, height, expires_at)
+      values (${owner.id}, 'image/png', ${icon}, 192, 192, now() + interval '10 minutes') returning id`
+    const imageId = image.id
+    const readTools = roList.data.result.tools.map(t => t.name)
+    const pending = await tool(ro.tokens.access_token, "list_line_images", {})
+    const picture = await rpc(ro.tokens.access_token, "tools/call", { name: "get_line_image", arguments: { imageId } })
+    check("photos: read scope lists and retrieves own image, does not expose deletion",
+      readTools.includes("list_line_images") && readTools.includes("get_line_image") && !readTools.includes("finish_line_image") &&
+      pending.data?.images?.some(i => i.imageId === imageId) && picture.data.result?.content?.some(i => i.type === "image" && i.data === icon))
+    const hiddenImage = await tool(otherToken, "get_line_image", { imageId })
+    const untouched = await tool(otherToken, "finish_line_image", { imageId })
+    check("photos: another member cannot read or remove the image", hiddenImage.isError && untouched.data?.deleted === false)
+    const finished = await tool(access, "finish_line_image", { imageId })
+    const after = await tool(access, "get_line_image", { imageId })
+    check("photos: finish removes only the owner's image without sending a notification",
+      finished.data?.deleted === true && finished.data.notifiedOnLine === false && after.isError)
+  }
 
   // refresh token のローテーションと再利用の検知
   const r1 = await fetch(origin + "/api/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: conn.tokens.refresh_token, client_id: conn.client.client_id }) })
@@ -418,9 +533,14 @@ try {
 
   // 設定画面からの解除
   const grants = await (await fetch(origin + "/api/oauth/grants", { headers: { Cookie: owner.cookie } })).json()
-  const target = grants.grants.find(g => g.id)
+  const [readOnlyGrant] = await sql`select id from oauth_grants where user_id = ${owner.id} and client_id = ${ro.client.client_id}`
+  const target = grants.grants.find(g => g.id === readOnlyGrant?.id)
+  check("settings: active test client has no provider badge or private client fields",
+    target?.active === true && target.provider === null &&
+    grants.grants.every(g => Object.keys(g).sort().join() === "active,createdAt,id,lastUsedAt,name,provider,scope"))
   const del = await fetch(origin + "/api/oauth/grants", { method: "DELETE", headers: { "Content-Type": "application/json", Origin: origin, Cookie: owner.cookie }, body: JSON.stringify({ grantId: target.id }) })
   check("settings: list and revoke a grant", grants.grants.length >= 1 && del.status === 200)
+  check("settings: grant revocation blocks subsequent MCP calls", (await rpc(ro.tokens.access_token, "tools/list", {})).status === 401)
   const audit = await sql`select tool, outcome from mcp_audit_log where user_id = ${owner.id}`
   check("audit log records tool calls without contents", audit.length > 10 && !JSON.stringify(audit).includes("生ビール"), { rows: audit.length })
 } catch (error) {

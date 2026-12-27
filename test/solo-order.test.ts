@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { applySoloOrderUpdate } from "@/lib/utils/solo-order"
+import { applySoloOrderUpdate, removeSoloOrder, restoreSoloOrder } from "@/lib/utils/solo-order"
 import type { SoloOrder } from "@/lib/types/solo"
 
 const original: SoloOrder = { id: "order-a", itemName: "料理", unitPrice: 300, quantity: 2, lineTotal: 600, createdAt: 1 }
@@ -32,5 +32,18 @@ describe("solo order edits against the latest stored record", () => {
     const latest = [{ ...original, quantity: 10000, lineTotal: 3_000_000 }]
     expect(() => applySoloOrderUpdate(latest, original.id, { unitPrice: 10_000_000 }, original)).toThrow()
     expect(latest[0].lineTotal).toBe(3_000_000)
+  })
+})
+
+describe("ソロ注文を削除して戻す", () => {
+  const order = { id: "s1", itemName: "刺身", unitPrice: 500, quantity: 1, lineTotal: 500, createdAt: 1 }
+  const other = { ...order, id: "s2", createdAt: 2 }
+  it("前の画面のまま別タブの編集を削除しない", () => {
+    expect(() => removeSoloOrder([{ ...order, itemName: "お造り" }], order)).toThrow("最新の内容")
+  })
+  it("削除後の新規注文と元の並びを保ち、復元を繰り返しても重複しない", () => {
+    const rest = [...removeSoloOrder([order], order), other]
+    const restored = restoreSoloOrder(rest, order)
+    expect(restoreSoloOrder(restored, order)).toEqual([order, other])
   })
 })

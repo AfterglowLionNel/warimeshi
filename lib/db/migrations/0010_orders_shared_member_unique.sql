@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "orders_shared_group_member_unique" ON "orders" USING btree ("shared_group_id","member_id") WHERE "orders"."shared_group_id" IS NOT NULL AND "orders"."deleted_at" IS NULL;

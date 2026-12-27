@@ -27,10 +27,16 @@ describe("offline privacy boundaries", () => {
     expect(await response.text()).toBe("offline fallback")
   })
   it("does not send HTML as an API or RSC response", async () => {
-    for (const [path, headers] of [["/api/payments?tableId=private", {}], ["/calc?_rsc=1", { RSC: "1" }]] as const) {
+    for (const [path, headers] of [["/api/payments?tableId=private", {}], ["/calc?_rsc=1", { RSC: "1" }], ["/", { "Next-Router-Prefetch": "1" }], ["/.well-known/oauth-authorization-server", {}]] as const) {
       const response = await worker().request(path, "cors", headers)
       expect(response.status).toBe(503)
+      expect(response.headers.get("cache-control")).toBe("no-store")
       expect(await response.text()).toBe("Offline")
+    }
+  })
+  it("never substitutes an offline document for events, scripts or image requests", async () => {
+    for (const path of ["/api/tables/local/events", "/_next/static/chunk.js", "/icon.svg"]) {
+      expect(await worker().request(path, "cors")).toBeUndefined()
     }
   })
   it("only removes this app's old caches during activation", async () => {

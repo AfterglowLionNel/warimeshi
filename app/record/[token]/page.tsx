@@ -1,5 +1,9 @@
+import { feeLines } from "@/lib/utils/billing"
 import type { Metadata } from "next"
-import Link from "next/link"
+import { SiteHeader } from "@/components/layout/site-header"
+import { TicketArt } from "@/components/layout/illustrations"
+import { formatYen as yen } from "@/lib/utils/format"
+import "./record.css"
 import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { getRecordByToken, RECORD_PAGE_READY } from "@/lib/services/record"
@@ -20,8 +24,6 @@ export const metadata: Metadata = {
   openGraph: { title: "会計の記録 | warimeshi", description: "注文の内訳と各自の金額を確認できます。" },
 }
 
-const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`
-
 export default async function RecordPage({ params }: { params: Promise<{ token: string }> }) {
   if (!RECORD_PAGE_READY) notFound()
   const { token } = await params
@@ -33,127 +35,93 @@ export default async function RecordPage({ params }: { params: Promise<{ token: 
   if (!record) notFound()
 
   const bill = record.bill
-  const settled = record.settlement !== "none"
-  const priceNote = [bill.taxMode === "excluded" ? "税抜" : null, bill.coverCount > 0 ? "お通しは別" : null].filter(Boolean).join("・")
-  const members = [...record.members].sort((a, b) => Number(b.isPayer) - Number(a.isPayer))
+  const confirmed = record.settlement === "confirmed"
+  const stale = record.settlement === "stale"
   const payee = payeeNoteParts(record.payeeNote)
-  const multiPayer = record.payers.length > 1
-  const paidAmount = new Map(record.payers.map(p => [p.name, p.amount]))
+  const received = record.transfers.filter(payment => payment.isPaid).length
 
-  return (
-    <main className="min-h-screen bg-background pb-8">
-      <header className="border-b border-[var(--wm-line)]">
-        <div className="mx-auto w-full max-w-md px-4 py-3.5">
-          <p className="text-[12px] text-[var(--wm-ink-3)]">会計の記録</p>
-          <h1 className="mt-1 break-words text-[20px] font-bold leading-snug tracking-tight">{record.name}</h1>
-          <p className="mt-0.5 text-[12px] text-[var(--wm-ink-3)]">{formatEventDate(record.eventDate)} · {record.members.length}人</p>
+  return <>
+    <SiteHeader minimal />
+    <main className="work-width record-page">
+      <div className="page-heading">
+        <div>
+          <p className="note mb-1">会計の記録</p>
+          <h1>{record.name}</h1>
+          <p className="line-note">{formatEventDate(record.eventDate)} ・ {record.members.length}人</p>
         </div>
-      </header>
-
-      <div className="mx-auto w-full max-w-md space-y-5 px-4 pt-4">
-        <section aria-label="合計" className="rounded-2xl p-5" style={{ background: "var(--wm-ink)", color: "#fff" }}>
-          <div className="text-[11px] font-semibold tracking-[.1em] opacity-60">合計</div>
-          <div className="wm-num mt-1 text-[30px] font-bold leading-none tracking-tight">{yen(bill.totalAmount)}</div>
-          {(bill.taxMode === "excluded" || bill.coverSubtotal > 0) && (
-            <div className="wm-num mt-2.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11.5px] opacity-75">
-              <span>注文 {yen(bill.orderSubtotal)}</span>
-              {bill.coverSubtotal > 0 && <span>＋ お通し {bill.coverCount}人 {yen(bill.coverSubtotal)}</span>}
-              {bill.taxMode === "excluded" && <span>＋ 消費税{bill.taxRate}％ {yen(bill.taxAmount)}</span>}
-            </div>
-          )}
-        </section>
-
-        {record.settlement === "stale" && (
-          <p role="status" className="rounded-[12px] border border-[var(--wm-line-strong)] bg-card px-3.5 py-3 text-[13px] leading-relaxed">
-            精算のあとに注文か参加者が変わっています。下の「各自の金額」は前回の精算のものです。幹事が会計を更新すると、ここも新しくなります。
-          </p>
-        )}
-
-        <section aria-labelledby="record-amounts" className="space-y-2.5">
-          <h2 id="record-amounts" className="wm-h3 text-[14px] font-semibold">各自の金額</h2>
-          {settled ? (
-            <>
-              <ul className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
-                {members.map((member, index) => (
-                  <li key={`${member.name}-${index}`} className={`flex items-center gap-3 px-3.5 py-3 ${index ? "border-t border-[var(--wm-line)]" : ""}`}>
-                    <div className="min-w-0 flex-1">
-                      <div className="break-words text-[14.5px] font-medium">{member.name}</div>
-                      <div className="wm-meta mt-0.5">
-                        {multiPayer
-                          ? [member.isPayer ? `店に払った額 ${yen(paidAmount.get(member.name) ?? 0)}` : null, member.paid === null ? null : member.paid ? "送金済み" : "まだ送っていません"].filter(Boolean).join(" · ") || "送金なし"
-                          : member.isPayer ? "会計した人（受け取る人）" : member.amount === 0 ? "支払いなし" : member.paid ? "支払い済み" : "まだ払っていません"}
-                      </div>
-                    </div>
-                    <span className="wm-num text-[16px] font-bold">{yen(member.amount ?? 0)}</span>
-                  </li>
-                ))}
-              </ul>
-              {!multiPayer && record.payerName && <p className="text-[13px] text-[var(--wm-ink-2)]">{record.payerName} さんに、それぞれの金額を送ります。</p>}
-              {multiPayer && (
-                <div className="space-y-1.5">
-                  <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">送金</h3>
-                  <ul className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
-                    {record.transfers.map((transfer, index) => (
-                      <li key={index} className={`flex items-center gap-3 px-3.5 py-2.5 ${index ? "border-t border-[var(--wm-line)]" : ""}`}>
-                        <span className="min-w-0 flex-1 break-words text-[14px]">{transfer.from} → {transfer.to}<span className="ml-1.5 text-[12px] text-[var(--wm-ink-3)]">{transfer.isPaid ? "済み" : "まだ"}</span></span>
-                        <span className="wm-num shrink-0 text-[14px] font-medium">{yen(transfer.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {payee.length > 0 && (
-                <div className="rounded-[12px] border border-[var(--wm-line)] bg-card px-3.5 py-3">
-                  <div className="text-[12px] font-semibold text-[var(--wm-ink-3)]">受け取り先</div>
-                  <p className="mt-1 whitespace-pre-wrap break-all text-[14px]">
-                    {payee.map((part, i) => part.href
-                      ? <a key={i} href={part.href} rel="noopener noreferrer nofollow" target="_blank" className="font-medium underline underline-offset-4">{part.text}</a>
-                      : <span key={i}>{part.text}</span>)}
-                  </p>
-                </div>
-              )}
-              {record.adjustments.length > 0 && <p className="text-[13px] text-[var(--wm-ink-2)]">調整: {record.adjustments.join(" / ")}</p>}
-            </>
-          ) : (
-            <p className="rounded-[12px] border border-dashed border-[var(--wm-line-strong)] px-3.5 py-3 text-[13px] text-[var(--wm-ink-2)]">まだ精算していません。幹事が会計を確定すると、各自の金額がここに出ます。</p>
-          )}
-        </section>
-
-        <section aria-labelledby="record-orders" className="space-y-2.5">
-          <h2 id="record-orders" className="wm-h3 text-[14px] font-semibold">
-            注文の内訳
-            {priceNote && <span className="ml-1.5 text-[11px] font-normal text-[var(--wm-ink-3)]">（{priceNote}）</span>}
-          </h2>
-          {members.map((member, index) => (
-            <div key={`${member.name}-${index}`} className="overflow-hidden rounded-[14px] border border-[var(--wm-line)] bg-card">
-              <div className="flex items-baseline justify-between gap-3 border-b border-[var(--wm-line)] bg-[var(--wm-surface)]/60 px-3.5 py-2">
-                <h3 className="min-w-0 break-words text-[13.5px] font-semibold">{member.name}</h3>
-                <span className="wm-num shrink-0 text-[12.5px] text-[var(--wm-ink-2)]">小計 {yen(member.orderSubtotal)}</span>
-              </div>
-              {member.orders.length === 0 ? (
-                <p className="px-3.5 py-2.5 text-[13px] text-[var(--wm-ink-3)]">注文なし</p>
-              ) : (
-                <ul>
-                  {member.orders.map((order, i) => (
-                    <li key={i} className={`flex items-baseline gap-3 px-3.5 py-2 ${i ? "border-t border-[var(--wm-line)]" : ""}`}>
-                      <span className="min-w-0 flex-1 break-words text-[14px]">
-                        {order.itemName || "名称なし"}
-                        {order.sharedWith ? <span className="ml-1.5 text-[12px] text-[var(--wm-ink-3)]">{order.sharedWith}人でシェア</span> : order.quantity > 1 ? <span className="wm-num ml-1.5 text-[12px] text-[var(--wm-ink-3)]">×{order.quantity}</span> : null}
-                      </span>
-                      <span className="wm-num shrink-0 text-[14px] font-medium">{yen(order.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))}
-          {priceNote && <p className="text-[12px] text-[var(--wm-ink-3)]">内訳の金額は注文そのままの額です。{bill.taxMode === "excluded" ? "消費税" : ""}{bill.taxMode === "excluded" && bill.coverCount > 0 ? "と" : ""}{bill.coverCount > 0 ? "お通し" : ""}は「各自の金額」に含まれます。</p>}
-        </section>
-
-        <p className="pt-2 text-center text-[12px] text-[var(--wm-ink-3)]">
-          <Link href="/" className="underline underline-offset-4">warimeshi</Link> で記録した会計です。このページは見るだけで、変更はできません。
-        </p>
+        <TicketArt />
       </div>
+      <div className="record-sheet">
+        <div className="min-w-0 space-y-6">
+          <section aria-label="合計" className="receipt">
+            <div className="receipt-row">
+              <h2 className="font-semibold">{confirmed ? "合計" : "現在の合計"}</h2>
+              <strong className="yen">{bill.totalAmount.toLocaleString("ja-JP")}<small>円</small></strong>
+            </div>
+            {(feeLines(bill).length > 0 || bill.taxMode === "excluded") && <div className="receipt-line space-y-1">
+              <p className="receipt-row"><span>注文</span><span>{yen(bill.orderSubtotal)}</span></p>
+              {feeLines(bill).map(fee => <p key={fee.name} className="receipt-row"><span>{fee.name} {fee.count}人分</span><span>{yen(fee.subtotal)}</span></p>)}
+              {bill.taxMode === "excluded" && <p className="receipt-row"><span>消費税 {bill.taxRate}％</span><span>{yen(bill.taxAmount)}</span></p>}
+            </div>}
+          </section>
+          {stale && <p role="status" className="form-error">
+            会計の確定後に内容が変わりました。幹事が会計を更新するまで、支払いはお待ちください。
+          </p>}
+          {record.settlement === "none" && <p className="note">まだ会計が確定していません。確定すると、ここに各自の負担額と支払い先が表示されます。</p>}
+          {confirmed && <section aria-labelledby="record-transfers">
+            <div className="receipt-row mb-2">
+              <h2 id="record-transfers" className="title-2">みんなの支払い</h2>
+              {record.transfers.length > 0 && <span className="note">{received} / {record.transfers.length}件 支払い済み</span>}
+            </div>
+            {record.transfers.length ? <ul>
+              {record.transfers.map((transfer, i) => <li className="record-line" key={i}>
+                <div>
+                  <div>{transfer.from} → {transfer.to}</div>
+                  <span className={transfer.isPaid ? "note" : "font-medium text-primary text-sm"}>{transfer.isPaid ? "支払い済み" : "未払い"}</span>
+                </div>
+                <strong>{yen(transfer.amount)}</strong>
+              </li>)}
+            </ul> : <p className="note">参加者どうしの支払いはありません。</p>}
+            {payee.length > 0 && <div className="mt-3">
+              <h3 className="font-semibold">受け取り先</h3>
+              <p className="whitespace-pre-wrap break-all">
+                {payee.map((part, i) => part.href
+                  ? <a key={i} href={part.href} rel="noopener noreferrer nofollow" target="_blank" className="action-link underline">{part.text}</a>
+                  : <span key={i}>{part.text}</span>)}
+              </p>
+            </div>}
+          </section>}
+          {confirmed && <section aria-labelledby="record-amounts">
+            <h2 className="title-2 mb-2" id="record-amounts">各自の負担</h2>
+            <ul>{record.members.map((member, index) => <li key={index} className="record-line">
+              <span>{member.name}</span><strong>{yen(member.amount ?? 0)}</strong>
+            </li>)}</ul>
+            {record.adjustments.map((line, i) => <p className="line-note" key={i}>{line}</p>)}
+            {record.payers.length > 0 && <div className="mt-5">
+              <h3 className="font-semibold">お店に払った金額</h3>
+              {record.payers.map((payer, i) => <p key={i} className="receipt-row mt-1"><span>{payer.name}</span><span>{yen(payer.amount)}</span></p>)}
+            </div>}
+          </section>}
+        </div>
+        <section className="min-w-0" aria-labelledby="record-orders">
+          <h2 id="record-orders" className="title-2">注文の内訳</h2>
+          {(bill.taxMode === "excluded" || feeLines(bill).length > 0) && <p className="line-note">
+            {bill.taxMode === "excluded" && "表示は税抜です。"}{feeLines(bill).length > 0 && "追加料金は合計に含まれます。"}
+          </p>}
+          {record.members.map((member, index) => <div key={index} className="mt-5">
+            <h3 className="receipt-row font-bold mb-2"><span>{member.name}</span><span>{yen(member.orderSubtotal)}</span></h3>
+            {member.orders.length === 0 ? <p className="line-note">注文なし</p> :
+              <ul>{member.orders.map((order, i) => <li key={i} className="record-line">
+                <span>{order.itemName || "品名なし"}
+                  {order.sharedWith ? <span className="note ml-2">{order.sharedWith}人でシェア</span> :
+                    order.quantity > 1 && <span className="note ml-2">× {order.quantity}</span>}
+                </span>
+                <span>{yen(order.amount)}</span>
+              </li>)}</ul>}
+          </div>)}
+        </section>
+      </div>
+      <p className="fine-rule pt-4 mt-8 note">この記録は閲覧専用です。幹事が共有を止めると、リンクは開けなくなります。</p>
     </main>
-  )
+  </>
 }

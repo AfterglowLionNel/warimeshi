@@ -75,6 +75,15 @@ describe("taxi inputs and persisted calculations", () => {
     expect(fair.passengers.map(p => p.amount)).toEqual([833, 1000, 1167])
     expect(fair.passengers.reduce((n, p) => n + p.totalAmount, 0)).toBe(3000)
   })
+  it("gives the extra yen to the first drop-off when the fractions are equal", () => {
+    // 10km ごとに1人ずつ降りて 3,000円。負担は 333⅓・833⅓・1,833⅓ 円で、端数はどれも⅓。
+    const stops = (km: number[], dropCount = 1) => km.map((distanceKm, i) => ({ id: String(i), name: "", distanceKm, dropCount }))
+    expect(seg({ segmentMeterFare: "3000", segments: stops([10, 10, 10]) }).passengers.map(p => p.amount)).toEqual([334, 833, 1833])
+    // 乗った距離の比は 1:2:3:4。100円は割り切れる。105円は 10½・21・31½・42円で、1人目と3人目の端数が等しい。
+    const distance = (fare: number) => seg({ segmentMeterFare: String(fare), splitMethod: "distance", segments: stops([0.1, 0.1, 0.1, 0.1]) }).passengers.map(p => p.amount)
+    expect(distance(100)).toEqual([10, 20, 30, 40])
+    expect(distance(105)).toEqual([11, 21, 31, 42])
+  })
   it("shares the equal surcharge evenly and conserves yen in the distance split", () => {
     const result = seg({ segmentMeterFare: "4200", segmentEqualSurcharge: "600", splitMethod: "distance", segments: [{ id: "a", name: "A", distanceKm: 3, dropCount: 1 }, { id: "b", name: "B", distanceKm: 4, dropCount: 2 }] })
     // 距離分 4,200円を 3 : 7 : 7 で分け（741.2 / 1,729.4 / 1,729.4）、均等分 200円ずつを足す。

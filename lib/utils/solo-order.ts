@@ -16,3 +16,16 @@ export function applySoloOrderUpdate(orders: SoloOrder[], id: string, updates: S
   const next = { ...current, ...updates }
   return orders.map(order => order.id === id ? { ...next, lineTotal: orderTotal(next.unitPrice, next.quantity) } : order)
 }
+
+export function removeSoloOrder(orders: SoloOrder[], expected: SoloOrder) {
+  const row = orders.find(o => o.id === expected.id)
+  if (!row || row.itemName !== expected.itemName || row.quantity !== expected.quantity || row.unitPrice !== expected.unitPrice) {
+    throw new Error("保存データの注文が変わりました。最新の内容を確認してから削除してください。")
+  }
+  return orders.filter(o => o.id !== expected.id)
+}
+
+export function restoreSoloOrder(orders: SoloOrder[], deleted: SoloOrder) {
+  if (orders.some(order => order.id === deleted.id)) return orders
+  return [...orders, deleted].sort((a, b) => a.createdAt - b.createdAt)
+}

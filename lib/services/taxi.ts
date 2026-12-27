@@ -59,7 +59,8 @@ export async function getTaxiRecord(userId: string, tableId: string) {
 
   try {
     const [data] = await db.select().from(taxiRecords).where(eq(taxiRecords.tableId, tableId)).orderBy(desc(taxiRecords.createdAt)).limit(1)
-    return NextResponse.json({ data: data ?? null })
+    // 画面は保存した入力から計算し直す。AI 連携でも同じ金額になるように、ここでも計算し直す。
+    return NextResponse.json({ data: data ? { ...data, result: calculateTaxi(data) ?? data.result } : null })
   } catch {
     console.error("Taxi records fetch failed")
     return NextResponse.json({ error: "Failed to fetch taxi records" }, { status: 400 })

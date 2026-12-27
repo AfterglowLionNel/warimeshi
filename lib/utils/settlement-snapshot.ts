@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto"
-import { billingSnapshot, type BillingSettings } from "./billing"
+import { billingSnapshot, type StoredBillingSettings } from "./billing"
 
 // Replacing an order with another of the same price invalidates the old receipt.
 export function settlementSnapshot(
   members: { id: string; displayName: string }[],
   orders: { id: string; memberId: string; lineTotal: number; updatedAt: Date }[],
-  billing?: BillingSettings | null,
+  billing?: StoredBillingSettings | null,
 ) {
   return createHash("sha256").update(JSON.stringify({
     members: [...members].sort((a, b) => a.id.localeCompare(b.id)),
@@ -20,7 +20,7 @@ export function matchesSettlementSnapshot(
   saved: string | undefined,
   members: Parameters<typeof settlementSnapshot>[0],
   orders: Parameters<typeof settlementSnapshot>[1],
-  billing?: BillingSettings | null,
+  billing?: StoredBillingSettings | null,
 ): boolean {
   if (!saved) return false
   if (!saved.startsWith("{")) return saved === settlementSnapshot(members, orders, billing)

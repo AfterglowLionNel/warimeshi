@@ -1,5 +1,7 @@
 "use client"
 
+import { normalizeNumber } from "@/components/layout/controls"
+
 import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -50,7 +52,7 @@ export function MenuEditor({ tableId, userId, items, categories, taxMode, billin
       if (draftBillingVersion !== billingVersion) throw new Error("税の設定が変更されています。最新の税区分で単価を確認してください。")
       const filled = drafts.filter(row => row.name.trim() || row.price.trim())
       if (!filled.length || filled.some(row => !row.name.trim() || !row.price.trim())) throw new Error("商品名と単価を入力してください。不要な行は除外できます。")
-      const payload = { billingVersion, items: filled.map(row => menuItemInputSchema.parse({ name: row.name, unitPrice: Number(row.price), ...(row.category.trim() ? { category: row.category } : {}) })) }
+      const payload = { billingVersion, items: filled.map(row => menuItemInputSchema.parse({ name: row.name, unitPrice: /^\d+$/.test(row.price) ? Number(row.price) : NaN, ...(row.category.trim() ? { category: row.category } : {}) })) }
       running.current = true; setBusy(true)
       const requestId = await operationId(saveKey, payload)
       const response = await fetch(`/api/tables/${tableId}/menu`, { method: "POST", headers: menuHeaders(), body: JSON.stringify({ ...payload, requestId }), signal: AbortSignal.timeout(15000) })
@@ -71,7 +73,7 @@ export function MenuEditor({ tableId, userId, items, categories, taxMode, billin
     try {
       const payload = remove
         ? { id: editing.id, version: editing.version }
-        : { id: editing.id, version: editing.version, billingVersion, ...menuItemInputSchema.parse({ name: editing.name, unitPrice: editing.price.trim() ? Number(editing.price) : NaN, category: editing.categoryText.trim() || null }) }
+        : { id: editing.id, version: editing.version, billingVersion, ...menuItemInputSchema.parse({ name: editing.name, unitPrice: /^\d+$/.test(editing.price) ? Number(editing.price) : NaN, category: editing.categoryText.trim() || null }) }
       running.current = true; setBusy(true)
       const response = await fetch(`/api/tables/${tableId}/menu`, { method: remove ? "DELETE" : "PATCH", headers: menuHeaders(), body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) })
       const result = await response.json()
@@ -97,7 +99,7 @@ export function MenuEditor({ tableId, userId, items, categories, taxMode, billin
             <legend className="sr-only">商品{index + 1}</legend>
             <div className="flex flex-wrap items-end gap-2">
               <label className="min-w-0 flex-1 basis-40 space-y-1"><span className="text-sm">商品名</span><Input maxLength={200} value={row.name} onChange={e => patchDraft(row.id, { name: e.target.value })} className="h-11 text-base" /></label>
-              <label className="w-28 space-y-1"><span className="text-sm">単価（円）</span><Input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={row.price} onChange={e => patchDraft(row.id, { price: e.target.value.replace(/[^\d]/g, "") })} className="h-11 text-base" /></label>
+              <label className="w-28 space-y-1"><span className="text-sm">単価（円）</span><Input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={row.price} onChange={e => patchDraft(row.id, { price: normalizeNumber(e.target.value) })} className="h-11 text-base" /></label>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="min-w-0 flex-1 space-y-1"><span className="text-sm">区分（任意。例: 飲み物）</span><Input list={listId} maxLength={MENU_CATEGORY_MAX} value={row.category} onChange={e => patchDraft(row.id, { category: e.target.value })} className="h-11 text-base" /></label>
@@ -123,7 +125,7 @@ export function MenuEditor({ tableId, userId, items, categories, taxMode, billin
                   <form className="space-y-3 py-1" onSubmit={e => { e.preventDefault(); void saveEdit(false) }}>
                     <label className="block space-y-1"><span className="text-sm">商品名</span><Input disabled={busy} required maxLength={200} value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} className="h-11 text-base" /></label>
                     <div className="flex flex-wrap gap-2">
-                      <label className="w-28 space-y-1"><span className="text-sm">単価（円・{priceLabel}）</span><Input disabled={busy} required type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={editing.price} onChange={e => setEditing({ ...editing, price: e.target.value.replace(/[^\d]/g, "") })} className="h-11 text-base" /></label>
+                      <label className="w-28 space-y-1"><span className="text-sm">単価（円・{priceLabel}）</span><Input disabled={busy} required type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={editing.price} onChange={e => setEditing({ ...editing, price: normalizeNumber(e.target.value) })} className="h-11 text-base" /></label>
                       <label className="min-w-0 flex-1 space-y-1"><span className="text-sm">区分（任意）</span><Input disabled={busy} list={listId} maxLength={MENU_CATEGORY_MAX} value={editing.categoryText} onChange={e => setEditing({ ...editing, categoryText: e.target.value })} className="h-11 text-base" /></label>
                     </div>
                     <div className="flex flex-wrap gap-2">

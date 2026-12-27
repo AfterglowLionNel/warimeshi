@@ -16,7 +16,8 @@ const snapshot = process.argv.includes("--snapshot")
 if (!manifest.auditRoot) throw new Error("knowledge-compliance.json に確認記録のフォルダー auditRoot が必要です。")
 const commands = [
   [join(root, "scripts/check-site-contract.mjs"), "--project", project, ...(snapshot ? ["--snapshot"] : release ? ["--release"] : [])],
-  ...(!snapshot ? [[join(root, "scripts/check-copied-site-audit.mjs"), "--project", project, "--audit", manifest.auditRoot, ...(release ? ["--release"] : [])]] : []),
+  // The v2 site-delivery checker validates reviews, matching screenshots and evidence itself.
+  ...(manifest.version === 1 && !snapshot ? [[join(root, "scripts/check-copied-site-audit.mjs"), "--project", project, "--audit", manifest.auditRoot, ...(release ? ["--release"] : [])]] : []),
 ]
 for (const args of commands) {
   const run = spawnSync(process.execPath, args, { stdio: "inherit" })

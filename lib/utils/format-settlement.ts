@@ -1,3 +1,5 @@
+import { feeLines } from "./billing"
+
 export interface SettlementEntry {
   memberName: string
   amount: number
@@ -41,7 +43,8 @@ interface SettlementFormatOptions {
 
 /** 内訳の小計は注文の金額そのまま。税抜の会計とお通しのある会計では、各自の金額と合わない理由を見出しに書く。 */
 export function breakdownHeading(bill?: import("./billing").Bill | null) {
-  const notes = [bill?.taxMode === "excluded" ? "税抜" : null, bill && bill.coverCount > 0 ? "お通しは別" : null].filter(Boolean)
+  const fees = bill && feeLines(bill).map(line => line.name).join("・")
+  const notes = [bill?.taxMode === "excluded" ? "税抜" : null, fees && fees + "は別"].filter(Boolean)
   return notes.length ? `食べた内訳（${notes.join("・")}）` : "食べた内訳"
 }
 
@@ -95,7 +98,7 @@ export function formatSettlement(
   if (options.bill) {
     const bill = options.bill
     lines.push(`注文小計（${bill.taxMode === "excluded" ? "税抜" : "税込"}）: ${formatYen(bill.orderSubtotal)}`)
-    if (bill.coverCount > 0) lines.push(`お通し ${bill.coverCount}人 × ${formatYen(bill.coverUnitPrice)}: ${formatYen(bill.coverSubtotal)}`)
+    for (const fee of feeLines(bill)) lines.push(`${fee.name} ${fee.count}人 × ${formatYen(fee.unitPrice)}: ${formatYen(fee.subtotal)}`)
     if (bill.taxMode === "excluded") lines.push(`消費税 ${bill.taxRate}％: ${formatYen(bill.taxAmount)}`)
   }
   lines.push("")

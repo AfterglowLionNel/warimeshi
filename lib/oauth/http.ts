@@ -1,5 +1,6 @@
 import "server-only"
 import { NextResponse } from "next/server"
+import { readText } from "@/lib/security/read-json"
 import { mcpEnabled } from "./config"
 
 // OAuth と MCP の公開エンドポイントの共通処理。機能フラグが無効なら存在しない扱いにする。
@@ -26,9 +27,8 @@ export function json(body: unknown, init: { status?: number; headers?: Record<st
 
 export async function readForm(request: Request, maxBytes = 16_384): Promise<URLSearchParams | null> {
   const type = request.headers.get("content-type") || ""
-  if (Number(request.headers.get("content-length")) > maxBytes) return null
-  const text = await request.text().catch(() => null)
-  if (text === null || text.length > maxBytes) return null
+  const text = await readText(request, maxBytes)
+  if (text === null) return null
   if (type.includes("application/x-www-form-urlencoded")) return new URLSearchParams(text)
   if (type.includes("application/json")) {
     try {

@@ -17,7 +17,7 @@ export interface UserSummary {
 }
 
 export interface Table {
-  billing_settings?: import("@/lib/utils/billing").BillingSettings | null
+  billing_settings?: import("@/lib/utils/billing").StoredBillingSettings | null
   billing_version?: number
   id: string
   owner_user_id: string | null

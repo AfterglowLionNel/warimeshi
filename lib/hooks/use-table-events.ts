@@ -18,7 +18,7 @@ interface UseTableEventsOptions {
 }
 
 export function useTableEvents({ tableId, onEvent, fallbackInterval = 30000 }: UseTableEventsOptions) {
-  const [connected, setConnected] = useState(false)
+  const [connected, setConnected] = useState<boolean | null>(null)
   const eventSourceRef = useRef<EventSource | null>(null)
   const fallbackRef = useRef<NodeJS.Timeout | null>(null)
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -106,5 +106,5 @@ export function useTableEvents({ tableId, onEvent, fallbackInterval = 30000 }: U
     }
   }, [startSSE, tableId, fallbackInterval])
 
-  return { connected }
+  return { connected: connected === true, disconnected: connected === false }
 }

@@ -1,5 +1,6 @@
 import { signOut } from "@/lib/auth";
-import { NextResponse } from "next/server";
+import { requireSameOrigin } from "@/lib/security/origin-check";
+import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 
 const AUTH_COOKIE_NAMES = [
@@ -17,48 +18,15 @@ const AUTH_COOKIE_NAMES = [
   "__Secure-authjs.nonce",
 ];
 
-function resolveOrigin(request: Request) {
-  const requestUrl = new URL(request.url);
-  const envOrigin = process.env.AUTH_URL || process.env.NEXT_PUBLIC_SITE_URL;
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const rawHost = request.headers.get("host");
-  const proto = forwardedProto ? `${forwardedProto}:` : requestUrl.protocol;
-
-  const candidates = [
-    envOrigin,
-    forwardedHost ? `${proto}//${forwardedHost}` : null,
-    rawHost ? `${proto}//${rawHost}` : null,
-    requestUrl.origin,
-  ];
-  const origin =
-    candidates.find((v) => v && !v.includes("0.0.0.0")) ??
-    candidates.find(Boolean) ??
-    requestUrl.origin;
-
-  return origin;
-}
-
-function clearAuthCookies(response: NextResponse, request: Request) {
-  const requestUrl = new URL(request.url);
-  const isSecureRequest =
-    requestUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
-
-  for (const name of AUTH_COOKIE_NAMES) {
-    const secure = isSecureRequest || name.startsWith("__");
-    const options = {
-      expires: new Date(0),
-      httpOnly: true,
-      maxAge: 0,
-      path: "/",
-      sameSite: "lax" as const,
-      secure,
-    };
-
-    response.cookies.set(name, "", options);
-    for (let i = 0; i < 8; i += 1) {
-      response.cookies.set(`${name}.${i}`, "", options);
-    }
+function clearAuthCookies(response: NextResponse, request: NextRequest) {
+  const secure = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+  // Expire only the Auth.js cookies and chunks actually sent, keeping headers small.
+  for (const { name } of request.cookies.getAll()) {
+    if (!AUTH_COOKIE_NAMES.includes(name.replace(/\.\d+$/, ""))) continue;
+    response.cookies.set(name, "", {
+      expires: new Date(0), httpOnly: true, maxAge: 0, path: "/", sameSite: "lax",
+      secure: secure || name.startsWith("__"),
+    });
   }
 }
 
@@ -76,15 +44,15 @@ async function clearServerSession() {
   revalidatePath("/settings");
 }
 
-export async function GET(request: Request) {
-  await clearServerSession();
-
-  const response = NextResponse.redirect(new URL("/", resolveOrigin(request)));
-  clearAuthCookies(response, request);
-  return addLogoutHeaders(response);
+// Opening an old bookmark or a prefetched link must never end a session.
+export function GET(request: NextRequest) {
+  const origin = process.env.AUTH_URL || process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin;
+  return NextResponse.redirect(new URL("/settings", origin));
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const originFail = requireSameOrigin(request);
+  if (originFail) return originFail;
   await clearServerSession();
 
   const response = NextResponse.json({ ok: true });

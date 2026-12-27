@@ -1,19 +1,16 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
+import { SITE_URL } from "@/lib/site"
 import { headers } from "next/headers"
-import Script from "next/script"
-import { Zen_Kaku_Gothic_New, Inter } from "next/font/google"
+import { Inter } from "next/font/google"
 import { AnalyticsConsent } from "@/components/layout/analytics-consent"
 import { Toaster } from "@/components/ui/sonner"
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar"
+import { SiteFooter } from "@/components/layout/site-footer"
+import { HeaderIdentity } from "@/components/layout/header-tools"
+import { indexIdentity } from "@/lib/services/table-index"
 import "./globals.css"
-
-const zenKakuGothicNew = Zen_Kaku_Gothic_New({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-zen-kaku",
-  display: "swap",
-})
+import "./workspace.css"
 
 const inter = Inter({
   subsets: ["latin"],
@@ -27,28 +24,24 @@ export const metadata: Metadata = {
     default: "warimeshi - 割り勘計算アプリ",
     template: "%s | warimeshi",
   },
-  description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ。グループで注文を共有し、公平に割り勘できます。",
-  keywords: ["割り勘", "割り勘アプリ", "飲み会", "幹事", "注文管理", "タクシー料金", "代行料金", "計算", "無料"],
+  description: "飲み会の注文をみんなで記録して、誰が誰にいくら払うか確認できます。タクシー割り勘とAIアプリからの注文登録にも対応。",
   authors: [{ name: "warimeshi" }],
   creator: "warimeshi",
-  metadataBase: new URL("https://warimeshi.com"),
-  alternates: {
-    canonical: "/",
-  },
+  metadataBase: new URL(SITE_URL),
   openGraph: {
     images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
     type: "website",
     locale: "ja_JP",
-    url: "https://warimeshi.com",
+    url: SITE_URL,
     siteName: "warimeshi",
     title: "warimeshi - 割り勘計算アプリ",
-    description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
+    description: "飲み会やタクシーの割り勘と、AIでの注文記録に対応。",
   },
   twitter: {
     card: "summary_large_image",
     images: ["/opengraph-image"],
     title: "warimeshi - 割り勘計算アプリ",
-    description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
+    description: "飲み会やタクシーの割り勘と、AIでの注文記録に対応。",
   },
   manifest: "/manifest.json",
   icons: {
@@ -60,7 +53,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#C8553D",
+  viewportFit: "cover",
+  themeColor: "#fffefa",
 }
 
 export default async function RootLayout({
@@ -69,93 +63,42 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const nonce = (await headers()).get("x-nonce") ?? undefined
+  const { accountId } = await indexIdentity()
   const enableAnalytics = process.env.NEXT_PUBLIC_VERCEL_ANALYTICS === "1"
-  // ホワイトリスト判定: "development" のときのみ SW を全削除する。本番は SW を有効化。
   const isDev = process.env.NODE_ENV === "development"
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "WebSite",
-        "@id": "https://warimeshi.com/#website",
-        url: "https://warimeshi.com",
-        name: "warimeshi",
-        description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
-        inLanguage: "ja",
-      },
-      {
-        "@type": "WebApplication",
-        "@id": "https://warimeshi.com/#app",
-        name: "warimeshi",
-        url: "https://warimeshi.com",
-        applicationCategory: "UtilityApplication",
-        operatingSystem: "All",
-        offers: {
-          "@type": "Offer",
-          price: "0",
-          priceCurrency: "JPY",
-        },
-        description: "飲み会の割り勘・注文管理とタクシー/代行料金計算を支援する無料アプリ",
-      },
-    ],
-  }
-
   return (
-    <html lang="ja" className={`${zenKakuGothicNew.variable} ${inter.variable}`}>
+    <html lang="ja" className={inter.variable}>
       <body className="font-sans antialiased">
-        <script
-          nonce={nonce}
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
-        <div className="pb-[68px] md:pb-0">{children}</div>
-        <footer className="flex justify-center flex-wrap gap-4 px-4 py-6 pb-24 text-sm"><a href="/privacy">データの取り扱い</a><a href="/contact">お問い合わせ</a></footer>
+        <div className="site-body">
+          <noscript><p className="site-width note py-3">注文の記録、割り勘の計算、ログインにはJavaScriptを有効にしてください。</p></noscript>
+          <HeaderIdentity signedIn={!!accountId}>{children}</HeaderIdentity>
+          {enableAnalytics ? <AnalyticsConsent /> : null}
+          <SiteFooter />
+        </div>
         <BottomTabBar />
         <Toaster position="top-center" richColors />
-        {enableAnalytics ? <AnalyticsConsent /> : null}
-        {isDev ? (
-          // dev モード: 既存の Service Worker と Cache を消す。
-          // next/script の beforeInteractive は CSP nonce のハイドレーション不整合を起こすので、
-          // プレーンな <script> を使う。
-          <script
-            nonce={nonce}
-            dangerouslySetInnerHTML={{
-              __html: `(function(){
-                if(!('serviceWorker' in navigator)) return;
-                navigator.serviceWorker.getRegistrations().then(function(regs){
-                  var hadAny = regs.length > 0;
-                  Promise.all(regs.map(function(r){return r.unregister()})).then(function(){
-                    if('caches' in window){
-                      caches.keys().then(function(keys){
-                        Promise.all(keys.map(function(k){return caches.delete(k)})).then(function(){
-                          if(hadAny || keys.length){
-                            if(!sessionStorage.getItem('__sw_cleared__')){
-                              sessionStorage.setItem('__sw_cleared__','1');
-                              location.reload();
-                            }
-                          }
-                        });
-                      });
-                    }
-                  });
-                });
-              })();`,
-            }}
-          />
-        ) : (
-          <Script id="sw-register" nonce={nonce} strategy="afterInteractive">
-            {`if('serviceWorker' in navigator){
-              if(localStorage.getItem('sw-disabled')==='1'){
-                navigator.serviceWorker.getRegistrations().then(function(regs){
-                  regs.forEach(function(r){r.unregister()})
-                })
-              }else{
-                navigator.serviceWorker.register('/sw.js').catch(function(){})
-              }
-            }`}
-          </Script>
-        )}
+        <script nonce={nonce} dangerouslySetInnerHTML={{
+          __html: `(async function(){
+            if (!("serviceWorker" in navigator)) return;
+            var dev = ${isDev};
+            var disabled = dev;
+            try { disabled = dev || localStorage.getItem("sw-disabled") === "1"; }
+            catch { disabled = true; }
+            if (!disabled) {
+              await navigator.serviceWorker.register("/sw.js");
+              return;
+            }
+            var reg = await navigator.serviceWorker.getRegistration("/");
+            var script = reg && (reg.active || reg.waiting || reg.installing);
+            var removed = script && new URL(script.scriptURL).pathname === "/sw.js" && await reg.unregister();
+            if ("caches" in window) {
+              var names = await caches.keys();
+              await Promise.all(names.filter(function(k){return k.startsWith("warimeshi-")}).map(function(k){return caches.delete(k)}));
+            }
+            if (dev && removed && navigator.serviceWorker.controller) location.reload();
+          })().catch(function(){});`,
+        }} />
       </body>
     </html>
   )

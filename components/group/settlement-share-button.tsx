@@ -3,8 +3,8 @@
 import type { Bill } from "@/lib/utils/billing"
 import { BillBreakdown } from "./bill-breakdown"
 import { useRef, useState } from "react"
-import html2canvas from "html2canvas"
-import { Button } from "@/components/ui/button"
+import { CopyAction } from "@/components/layout/controls"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Share2, Copy, Check, Download, ExternalLink } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { payeeNoteParts } from "@/lib/utils/payee-note"
@@ -31,9 +31,7 @@ interface SettlementShareButtonProps {
   memberSummaries?: (SettlementMemberSummary & { color?: string })[]
   breakdowns?: (SettlementBreakdownMember & { color?: string })[]
   payeeNote?: string | null
-  // 記録ページのリンク（共有中のときだけ）。幹事は onRecordChange で始める・止める。
   recordUrl?: string | null
-  onRecordChange?: (enabled: boolean) => Promise<void>
   // 店に払った人が複数いるときだけ渡す。
   payers?: { name: string; amount: number }[]
 }
@@ -43,7 +41,7 @@ function safeFileName(value: string) {
 }
 
 function yen(amount: number) {
-  return `¥${amount.toLocaleString("ja-JP")}`
+  return `${amount.toLocaleString("ja-JP")}円`
 }
 
 export function SettlementShareButton({
@@ -59,11 +57,9 @@ export function SettlementShareButton({
   breakdowns = [],
   payeeNote = null,
   recordUrl = null,
-  onRecordChange,
   payers,
 }: SettlementShareButtonProps) {
-  const [recordBusy, setRecordBusy] = useState(false)
-  const [linkCopied, setLinkCopied] = useState(false)
+  const [manual, setManual] = useState(false)
   const [isCopied, setIsCopied] = useState(false)
   const [isImageSharing, setIsImageSharing] = useState(false)
   const imageRef = useRef<HTMLDivElement | null>(null)
@@ -119,24 +115,8 @@ export function SettlementShareButton({
       await copyText()
       toast.success("内訳をコピーしました。送りたいアプリに貼り付けてください")
     } catch {
-      toast.error("共有に失敗しました")
+      setManual(true)
     }
-  }
-
-  const toggleRecord = async (enabled: boolean) => {
-    if (!onRecordChange || recordBusy) return
-    setRecordBusy(true)
-    try { await onRecordChange(enabled) } finally { setRecordBusy(false) }
-  }
-
-  const copyLink = async () => {
-    if (!recordUrl) return
-    try {
-      await navigator.clipboard.writeText(recordUrl)
-      setLinkCopied(true)
-      setTimeout(() => setLinkCopied(false), 2000)
-      toast.success("記録のリンクをコピーしました")
-    } catch { toast.error("コピーできませんでした。表示されたリンクを選択してコピーしてください") }
   }
 
   const handleCopy = async () => {
@@ -146,7 +126,7 @@ export function SettlementShareButton({
       toast.success("割り勘結果をコピーしました")
       setTimeout(() => setIsCopied(false), 2000)
     } catch {
-      toast.error("コピーに失敗しました")
+      setManual(true)
     }
   }
 
@@ -155,6 +135,8 @@ export function SettlementShareButton({
     setIsImageSharing(true)
 
     try {
+      const { default: html2canvas } = await import("html2canvas")
+      if (!imageRef.current) return
       const canvas = await html2canvas(imageRef.current, {
         scale: 2,
         backgroundColor: "#FAFAF7",
@@ -178,8 +160,6 @@ export function SettlementShareButton({
         return
       }
 
-      const copied = await copyText().then(() => true, () => false)
-
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
@@ -189,8 +169,6 @@ export function SettlementShareButton({
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
       toast.success("画像のダウンロードを開始しました")
-      if (copied) toast.success("テキストをコピーしました")
-      else toast.error("テキストのコピーはできませんでした")
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
       console.error("Failed to share settlement image", error)
@@ -213,51 +191,27 @@ export function SettlementShareButton({
             </p>
           </div>
         )}
-        <Button asChild className="min-h-12 w-full text-[15px]">
-          <a href={lineUrl} target="_blank" rel="noopener noreferrer">LINE で送る</a>
-        </Button>
-        <div className={`grid gap-2 ${canNativeShare ? "grid-cols-3" : "grid-cols-2"}`}>
-          {canNativeShare && (
-            <Button type="button" variant="outline" className="min-h-11 gap-1.5 bg-card px-2 text-[12.5px]" onClick={handleShare}>
-              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ほかのアプリ
-            </Button>
-          )}
-          <Button type="button" variant="outline" className="min-h-11 gap-1.5 bg-card px-2 text-[12.5px]" onClick={handleCopy}>
-            {isCopied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-            内訳をコピー
-          </Button>
-          <Button type="button" variant="outline" className="min-h-11 gap-1.5 bg-card px-2 text-[12.5px]" onClick={handleImageShare} disabled={isImageSharing}>
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            画像で保存
-          </Button>
-        </div>
-        {(onRecordChange || recordUrl) && (
-          <div className="space-y-2 rounded-[12px] border border-[var(--wm-line)] bg-card px-3.5 py-3">
-            {onRecordChange ? (
-              <label className="flex min-h-11 items-center justify-between gap-3 text-[13.5px] font-medium">
-                あとから見返せるリンクを付ける
-                <Switch checked={!!recordUrl} disabled={recordBusy} onCheckedChange={toggleRecord} />
-              </label>
-            ) : <div className="text-[13.5px] font-medium">あとから見返せるリンク</div>}
-            {recordUrl ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <input readOnly value={recordUrl} aria-label="記録のリンク" onFocus={(e) => e.currentTarget.select()} className="h-11 min-w-0 flex-1 rounded-md border border-[var(--wm-line-strong)] bg-background px-2.5 text-[12px]" />
-                  <Button type="button" variant="outline" size="icon" className="size-11 shrink-0 bg-card" onClick={copyLink} aria-label="記録のリンクをコピー">
-                    {linkCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-                  </Button>
-                  <Button asChild variant="outline" size="icon" className="size-11 shrink-0 bg-card">
-                    <a href={recordUrl} target="_blank" rel="noopener noreferrer" aria-label="記録のページを開く"><ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
-                  </Button>
-                </div>
-                <p className="text-[12px] leading-relaxed text-[var(--wm-ink-3)]">このリンクを知っている人は、ログインなしで注文の内訳と各自の金額{payee.length > 0 ? "、受け取り先" : ""}を見られます。{onRecordChange ? "スイッチを切ると、リンクは開けなくなります。" : ""}</p>
-              </>
-            ) : (
-              <p className="text-[12px] leading-relaxed text-[var(--wm-ink-3)]">付けると、LINE で送る文面にリンクが入ります。リンクを知っている人は、ログインなしで注文の内訳と各自の金額を見られます。</p>
-            )}
+        <div className="checkout-dock">
+          <div className="share-row">
+            <a href={lineUrl} target="_blank" rel="noopener noreferrer" className="main-action">LINEで送る</a>
+            <button type="button" className="plain-action" onClick={handleCopy} aria-label="内訳をコピー">
+              {isCopied ? <Check size={19} aria-hidden /> : <Copy size={19} aria-hidden />}コピー
+            </button>
+            <button type="button" className="plain-action" onClick={handleImageShare} disabled={isImageSharing} aria-label="画像で保存">
+              <Download size={19} aria-hidden />{isImageSharing ? "作成中" : "画像"}
+            </button>
           </div>
-        )}
+        </div>
+        {canNativeShare && <button type="button" className="action-link" onClick={handleShare}>
+          <Share2 size={17} aria-hidden />ほかのアプリで共有
+        </button>}
+        <Dialog open={manual} onOpenChange={setManual}>
+          <DialogContent>
+            <DialogTitle>内訳をコピー</DialogTitle>
+            <DialogDescription>自動でコピーできませんでした。下の文章を選択してコピーしてください。</DialogDescription>
+            <textarea className="straight-input" rows={10} autoFocus readOnly value={text} aria-label="会計の内訳" onFocus={e => e.target.select()} />
+          </DialogContent>
+        </Dialog>
       </section>
 
       <div className="pointer-events-none fixed left-[-10000px] top-0" aria-hidden="true">
@@ -474,4 +428,25 @@ export function SettlementShareButton({
       </div>
     </>
   )
+}
+
+export function RecordSharing({ url, onChange }: { url: string | null; onChange?: (enabled: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  if (!url && !onChange) return null
+  return <section aria-label="記録のリンク" className="record-settings fine-rule">
+    <div className="flex items-center justify-between min-h-11 gap-2">
+      <h3 className="font-semibold">記録のリンク</h3>
+      {onChange && <Switch aria-label="記録のリンクを有効にする" checked={!!url} disabled={busy}
+        onCheckedChange={async value => {
+          if (busy) return
+          setBusy(true)
+          try { await onChange(value) } finally { setBusy(false) }
+        }} />}
+    </div>
+    <p className="note">{url ? "リンクを知っている人は" : "有効にすると、リンクを知っている人は"}ログインせずに注文・負担額・受け取り先を確認できます。</p>
+    {url && <div className="flex flex-wrap items-start justify-between gap-x-3">
+      <CopyAction text={url} label="リンクをコピー" className="action-link" />
+      <a href={url} className="plain-action" target="_blank" rel="noreferrer">記録を見る<ExternalLink size={16} aria-hidden /></a>
+    </div>}
+  </section>
 }

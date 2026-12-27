@@ -59,8 +59,11 @@ describe("invite-password (AES-256-GCM)", () => {
   it("改竄された暗号文は null (GCM 認証タグ検証で失敗)", async () => {
     const { encryptInvitePassword, decryptInvitePassword } = await import("@/lib/crypto/invite-password");
     const enc = encryptInvitePassword("hello");
-    // ciphertext 部分の 1 文字を変える (base64 部分)
-    const tampered = enc.slice(0, -2) + (enc.endsWith("A") ? "B" : "A") + enc.slice(-1);
+    // 暗号文の最後の 1 ビットを反転する。base64 の文字を置き換えると、元と同じ文字になることがある
+    const prefix = "enc:v2:";
+    const bytes = Buffer.from(enc.slice(prefix.length), "base64");
+    bytes.writeUInt8(bytes.readUInt8(bytes.length - 1) ^ 1, bytes.length - 1);
+    const tampered = prefix + bytes.toString("base64");
     expect(decryptInvitePassword(tampered)).toBeNull();
   });
 

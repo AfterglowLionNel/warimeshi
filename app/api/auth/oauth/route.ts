@@ -2,6 +2,7 @@ import { readJson } from "@/lib/security/read-json";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSameOrigin } from "@/lib/security/origin-check";
+import { webLoginAvailable } from "@/lib/auth/login-config";
 
 // callbackUrl は同一オリジン内の相対パスのみ許可 (Open Redirect 防止)
 const postSchema = z.object({
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
   }
 
   const { provider, callbackUrl = "/group" } = parsed.data;
+  if (!webLoginAvailable[provider]) {
+    return NextResponse.json({ error: "このログイン方法は現在利用できません。" }, { status: 503 });
+  }
 
   // Return the Auth.js OAuth URL
   const baseUrl = process.env.AUTH_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://warimeshi.com";

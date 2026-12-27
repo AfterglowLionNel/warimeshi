@@ -1,13 +1,15 @@
+import { rateLimit } from "@/lib/security/rate-limit";
 import "server-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import bcrypt from "bcryptjs";
 import { eq, asc, and, or, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, tables, tableMembers, orders, payments } from "@/lib/db/schema";
+import { billInputs } from "./bill-inputs";
+import { calculateBill } from "@/lib/utils/billing";
 import { tableWrite } from "@/lib/db/table-write";
 import { canManageMember } from "@/lib/auth/table-policy";
-import { decryptInvitePassword, isEncryptedInvitePassword } from "@/lib/crypto/invite-password";
+import { matchesInvitePassword } from "./invite-password";
 
 // Web の参加者 API と MCP の参加者ツールが同じ参加・代理追加・一覧を使うための処理。
 
@@ -31,7 +33,8 @@ async function isUserTableMemberWithGuest(userId: string, tableId: string, _isGu
   return !!member;
 }
 
-export async function joinOrAddMember(userId: string, isGuestUser: boolean, data: z.infer<typeof joinMemberSchema>) {
+// viaLinkedGroup: 幹事が会計をつないだ LINE のグループから参加する。グループの人に限られるので、招待パスワードは求めない。
+export async function joinOrAddMember(userId: string, isGuestUser: boolean, data: z.infer<typeof joinMemberSchema>, options: { viaLinkedGroup?: boolean } = {}) {
   const { tableId, displayName, invitePassword, isGuest, inviteToken } = data;
   return tableWrite(tableId, "member:joined", async (db) => {
   // Ensure table exists and check archive/owner/lock status
@@ -40,6 +43,7 @@ export async function joinOrAddMember(userId: string, isGuestUser: boolean, data
       id: tables.id,
       ownerUserId: tables.ownerUserId,
       invitePassword: tables.invitePassword,
+      billingSettings: tables.billingSettings,
       inviteToken: tables.inviteToken,
       inviteTokenExpiresAt: tables.inviteTokenExpiresAt,
       isArchived: tables.isArchived,
@@ -76,34 +80,30 @@ export async function joinOrAddMember(userId: string, isGuestUser: boolean, data
   }
 
   // Check invite password (only for non-owner regular joins)
-  if (table.invitePassword && !isOwner && !isGuest) {
+  if (table.invitePassword && !isOwner && !isGuest && !options.viaLinkedGroup) {
     if (!invitePassword) {
       return NextResponse.json({ error: "招待パスワードが正しくありません" }, { status: 403 });
     }
-    const normalizedInput = invitePassword.trim().toUpperCase();
-    let isValid = false;
-    if (isEncryptedInvitePassword(table.invitePassword)) {
-      const decrypted = decryptInvitePassword(table.invitePassword);
-      isValid = decrypted !== null && normalizedInput === decrypted.toUpperCase();
-    } else if (table.invitePassword.startsWith("$2")) {
-      // 旧 bcrypt 形式 (移行期間用に残置)
-      isValid = await bcrypt.compare(normalizedInput, table.invitePassword);
-    } else {
-      // 旧平文形式 (移行期間用に残置)
-      isValid = normalizedInput === table.invitePassword.toUpperCase();
+    // パスワードは4文字なので、人や IP を変えて試されないように、テーブル全体でも回数を抑える。
+    if (!(await rateLimit(`invite-password:${tableId}`, { windowSec: 3600, max: 60 })).allowed) {
+      return NextResponse.json({ error: "このテーブルはパスワードの試行が多すぎます。1時間ほどたってから、もう一度お試しください。" }, { status: 429 });
     }
-    if (!isValid) {
+    if (!await matchesInvitePassword(table.invitePassword, invitePassword)) {
       return NextResponse.json({ error: "招待パスワードが正しくありません" }, { status: 403 });
     }
   }
 
-  if (isGuest) {
-    // Guest member creation - caller must already be a member
-    const isMember = await isUserTableMemberWithGuest(userId, tableId, isGuestUser, db);
-    if (!isMember) {
-      return NextResponse.json({ error: "アクセス権限がありません" }, { status: 403 });
-    }
+  if (isGuest && !existing) {
+    return NextResponse.json({ error: "アクセス権限がありません" }, { status: 403 });
+  }
 
+  if (table.billingSettings && (table.billingSettings.coverUnitPrice || ("chargeUnitPrice" in table.billingSettings && table.billingSettings.chargeUnitPrice))) {
+    const { orderSubtotal, memberCount } = await billInputs(db, tableId);
+    try { calculateBill(orderSubtotal, table.billingSettings, memberCount + 1) }
+    catch { return NextResponse.json({ error: "参加すると合計額が上限を超えます。幹事に料金の確認をお願いしてください。" }, { status: 409 }) }
+  }
+
+  if (isGuest) {
     try {
       const [newMember] = await db.insert(tableMembers).values({
         tableId,

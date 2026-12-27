@@ -1,0 +1,25 @@
+.group-index { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+.group-index .page-heading { margin-bottom: 14px; }
+.group-index .page-heading svg { max-width: 86px; }
+.group-index aside, .group-index main { min-width: 0; }
+.first-steps, .group-sessions { margin-top: 24px; }
+.first-steps li { position: relative; padding: 14px 0 14px 30px; counter-increment: step; border-bottom: 1px solid var(--wm-line); }
+.first-steps li::before { position: absolute; left: 0; color: var(--primary); content: counter(step) "."; font-weight: 700; }
+.first-steps span { display: block; color: var(--muted-ink); margin-top: 2px; font-size: .9375rem; }
+.group-sessions li { display: flex; align-items: center; border-bottom: 1px solid var(--wm-line); }
+.session-link { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 2px; padding-block: 16px; padding-right: 12px; }
+.group-sessions li > button { flex: none; align-self: center; color: var(--muted-ink); }
+.group-sessions li > button:hover { color: var(--primary); background: var(--muted); }
+.session-link h2 { font-size: 1.15rem; font-weight: 700; }
+.session-link:hover h2 { color: var(--primary); text-decoration: underline; }
+.session-link .group-brief { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; justify-content: space-between; }
+.session-link .group-brief strong { font-size: 1.125rem; }
+@media (max-width: 359px) {
+  .group-index .entry-actions { grid-template-columns: 1fr; }
+  .group-sessions .text-tabs button { font-size: .8125rem; }
+}
+@media (min-width: 900px) {
+  .group-index aside { position: sticky; top: 24px; }
+  .group-index .entry-actions button { min-height: 54px; }
+  .group-index { grid-template-columns: minmax(0, 1fr) clamp(360px, 36vw, 465px); gap: var(--work-gap); align-items: start; }
+}

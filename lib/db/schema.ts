@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
-import type { BillingSettings } from "@/lib/utils/billing";
+import type { StoredBillingSettings } from "@/lib/utils/billing";
 
 // =====================================================
 // Auth.js Adapter Tables
@@ -95,7 +95,7 @@ export const tables = pgTable("tables", {
   isLocked: boolean("is_locked").default(false).notNull(),
   autoLockAt: timestamp("auto_lock_at", { mode: "date", withTimezone: true }),
   settlementSettings: jsonb("settlement_settings"),
-  billingSettings: jsonb("billing_settings").$type<BillingSettings>(),
+  billingSettings: jsonb("billing_settings").$type<StoredBillingSettings>(),
   billingVersion: integer("billing_version").default(0).notNull(),
   creationRequestId: uuid("creation_request_id"),
   creationPayloadHash: text("creation_payload_hash"),
@@ -178,7 +178,11 @@ export const orders = pgTable("orders", {
   deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-}, (order) => [check("orders_money_valid", sql`${order.unitPrice} >= 0 AND ${order.quantity} BETWEEN 1 AND 10000 AND ${order.lineTotal} BETWEEN 0 AND 100000000 AND ${order.lineTotal}::bigint = ${order.unitPrice}::bigint * ${order.quantity}::bigint`)]);
+}, (order) => [
+  check("orders_money_valid", sql`${order.unitPrice} >= 0 AND ${order.quantity} BETWEEN 1 AND 10000 AND ${order.lineTotal} BETWEEN 0 AND 100000000 AND ${order.lineTotal}::bigint = ${order.unitPrice}::bigint * ${order.quantity}::bigint`),
+  // シェアした料理は1人1行。2行あると、シェアする人を変えたときに料理の合計が増える。
+  uniqueIndex("orders_shared_group_member_unique").on(order.sharedGroupId, order.memberId).where(sql`${order.sharedGroupId} IS NOT NULL AND ${order.deletedAt} IS NULL`),
+]);
 
 export const orderRequests = pgTable("order_requests", {
   tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
@@ -278,6 +282,47 @@ export const mcpAuditLog = pgTable("mcp_audit_log", {
   outcome: text("outcome").notNull(),
   affected: jsonb("affected").$type<string[]>(),
 }, log => [index("mcp_audit_log_created_idx").on(log.createdAt)]);
+
+// =====================================================
+// LINE 公式アカウント（docs/line.md）
+// 利用者は accounts（provider = 'line'）で LINE の利用者 ID と結び付ける。
+// =====================================================
+
+// 届いた Webhook の出来事。LINE が同じ出来事を送り直しても、1回だけ処理する。
+export const lineEvents = pgTable("line_events", {
+  webhookEventId: text("webhook_event_id").primaryKey(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, event => [index("line_events_created_idx").on(event.createdAt)]);
+
+// LINE で選んでいる会計と、グループで画像を受け付ける期限。
+export const lineUserState = pgTable("line_user_state", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  currentTableId: uuid("current_table_id").references(() => tables.id, { onDelete: "set null" }),
+  uploadGroupId: text("upload_group_id"),
+  uploadUntil: timestamp("upload_until", { mode: "date", withTimezone: true }),
+  updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+});
+
+// LINE のグループと、そのグループで使う会計（1つのグループに1つ）。
+export const lineGroups = pgTable("line_groups", {
+  groupId: text("group_id").primaryKey(),
+  tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),
+  linkedByUserId: uuid("linked_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+}, group => [index("line_groups_table_idx").on(group.tableId)]);
+
+// LINE で預かった画像。本人の AI アプリだけが受け取り、登録後か期限（24時間）で消す。
+export const lineImages = pgTable("line_images", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tableId: uuid("table_id").references(() => tables.id, { onDelete: "set null" }),
+  mimeType: text("mime_type").notNull(),
+  data: text("data").notNull(), // base64
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+}, image => [index("line_images_user_idx").on(image.userId, image.createdAt), index("line_images_expires_idx").on(image.expiresAt)]);
 
 export const taxiRecords = pgTable("taxi_records", {
   id: uuid("id").defaultRandom().primaryKey(),

@@ -2,13 +2,15 @@ import "server-only"
 import { NextResponse } from "next/server"
 import { createHash, randomBytes } from "node:crypto"
 import { z } from "zod"
-import { eq, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
+import { eq, gt, inArray, desc, isNull, and, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { users, tables, tableMembers, orders, payments } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
 import { tableEvents } from "@/lib/events/table-events"
 import { generateInviteToken } from "@/lib/utils/invite-token"
 import { encryptInvitePassword, decryptInvitePassword } from "@/lib/crypto/invite-password"
+import { matchesInvitePassword } from "./invite-password"
+import { billInputs } from "./bill-inputs"
 import { billingSettingsSchema, DEFAULT_BILLING, calculateBill } from "@/lib/utils/billing"
 import { isUserTableMember } from "@/lib/auth/permissions"
 
@@ -131,6 +133,8 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
       if (!source.some(member => member.userId === userId)) return NextResponse.json({ error: "写す元の会計に参加していません", code: "copy_source_forbidden" }, { status: 403 });
       copiedNames = [...new Set(source.filter(member => member.userId !== userId && member.userId !== ownerId).map(member => member.displayName))].slice(0, 99);
     }
+    try { calculateBill(0, data.billingSettings, 1 + Number(!!owner) + copiedNames.length) }
+    catch { return NextResponse.json({ error: "参加人数に対してお通しまたはチャージの金額が大きすぎます。" }, { status: 400 }) }
     const [newTable] = await db
       .insert(tables)
       .values({
@@ -151,7 +155,7 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
     if (!newTable) {
       if (data.requestId) {
         const [previous] = await db.select().from(tables).where(and(eq(tables.ownerUserId, ownerId), eq(tables.creationRequestId, data.requestId)));
-        if (previous?.creationPayloadHash === payloadHash) return NextResponse.json({ success: true, replayed: true, tableId: previous.id, inviteToken: previous.inviteToken, invitePassword: previous.invitePassword ? decryptInvitePassword(previous.invitePassword) : null });
+        if (previous?.creationPayloadHash === payloadHash) return NextResponse.json({ success: true, replayed: true, tableId: previous.id, inviteToken: previous.inviteToken, invitePassword: userId === ownerId && previous.invitePassword ? decryptInvitePassword(previous.invitePassword) : null });
         return NextResponse.json({ error: "同じ作成操作の内容が変わっています。テーブル一覧を確認してください。" }, { status: 409 });
       }
       return NextResponse.json({ error: "Failed to create table" }, { status: 400 });
@@ -167,7 +171,7 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
       ...copiedNames.map((name, index) => ({ tableId: newTable.id, userId: null, displayName: name, isMaster: false, isGuest: true, addedByUserId: userId, joinedAt: new Date(joined + people.length + index) })),
     ]);
 
-    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: plainPassword, copiedMembers: copiedNames.length, ownerName: owner?.displayName ?? null });
+    return NextResponse.json({ success: true, tableId: newTable.id, inviteToken, invitePassword: userId === ownerId ? plainPassword : null, copiedMembers: copiedNames.length, ownerName: owner?.displayName ?? null });
     });
   } catch (error) {
     console.error("Table creation error:", { type: error instanceof Error ? error.name : "UnknownError" });
@@ -175,71 +179,70 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
   }
 }
 
+/** Keep homepage, group list, API and MCP results on the same membership and billing rules. */
+export async function getTableSummaries(userId: string, latestOpenOnly = false) {
+  const now = new Date()
+  // Select an open table before applying the limit. Closing admission does not erase membership or history.
+  const scope = latestOpenOnly ? and(
+    eq(tables.isArchived, false), eq(tables.isLocked, false),
+    or(isNull(tables.autoLockAt), gt(tables.autoLockAt, now)),
+    or(isNull(tables.inviteTokenExpiresAt), gt(tables.inviteTokenExpiresAt, now)),
+  ) : or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))
+  const selection = db.select({
+    id: tables.id, name: tables.name, eventDate: tables.eventDate, createdAt: tables.createdAt,
+    inviteToken: tables.inviteToken, recordToken: tables.recordToken,
+    isArchived: tables.isArchived, isLocked: tables.isLocked, autoLockAt: tables.autoLockAt,
+    inviteExpiresAt: tables.inviteTokenExpiresAt,
+    ownerUserId: tables.ownerUserId, isMaster: tableMembers.isMaster,
+    billingSettings: tables.billingSettings,
+  }).from(tableMembers)
+    .innerJoin(tables, eq(tables.id, tableMembers.tableId))
+    .where(and(eq(tableMembers.userId, userId), scope))
+    .orderBy(desc(tables.eventDate), desc(tables.createdAt), desc(tables.id))
+
+  const rows = await (latestOpenOnly ? selection.limit(1) : selection)
+  if (!rows.length) return []
+  const ids = rows.map(row => row.id)
+  const [people, items] = await Promise.all([
+    db.select({ tableId: tableMembers.tableId, count: sql<number>`count(*)::int` })
+      .from(tableMembers).where(inArray(tableMembers.tableId, ids)).groupBy(tableMembers.tableId),
+    db.select({
+      tableId: orders.tableId,
+      count: sql<number>`count(distinct coalesce(${orders.sharedGroupId}, ${orders.id}))::int`,
+      total: sql<string>`sum(${orders.lineTotal})`,
+    }).from(orders).where(and(inArray(orders.tableId, ids), isNull(orders.deletedAt))).groupBy(orders.tableId),
+  ])
+  const members = new Map(people.map(p => [p.tableId, p.count]))
+  const summaries = new Map(items.map(item => [item.tableId, item]))
+  return rows.map(table => {
+    const summary = summaries.get(table.id)
+    const cutoff = Math.min(table.autoLockAt?.getTime() ?? Infinity, table.inviteExpiresAt?.getTime() ?? Infinity)
+    return {
+      id: table.id,
+      name: table.name,
+      event_date: table.eventDate.toISOString().slice(0, 10),
+      invite_token: table.inviteToken,
+      is_archived: table.isArchived,
+      is_master: table.isMaster,
+      is_owner: table.ownerUserId === userId,
+      is_locked: table.isLocked || cutoff <= now.getTime(),
+      admission_ends_at: Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : null,
+      member_count: members.get(table.id) ?? 0,
+      order_count: summary?.count ?? 0,
+      total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings, members.get(table.id) ?? 0).totalAmount,
+      record_token: table.recordToken,
+      created_at: table.createdAt.toISOString(),
+    }
+  })
+}
+
+export type TableSummary = Awaited<ReturnType<typeof getTableSummaries>>[number]
+
 export async function listTables(userId: string) {
   try {
-    const memberships = await db
-      .select({
-        tableId: tableMembers.tableId,
-        isMaster: tableMembers.isMaster,
-      })
-      .from(tableMembers)
-      .where(eq(tableMembers.userId, userId));
-
-    const tableIds = memberships.map((m) => m.tableId);
-
-    if (tableIds.length === 0) {
-      return NextResponse.json({ tables: [] });
-    }
-
-    const tablesData = await db
-      .select()
-      .from(tables)
-      .where(and(inArray(tables.id, tableIds), or(eq(tables.isArchived, false), eq(tables.ownerUserId, userId))))
-      .orderBy(desc(tables.eventDate));
-
-    const memberCounts = await Promise.all(
-      tablesData.map(async (table) => {
-        const members = await db
-          .select({ id: tableMembers.id })
-          .from(tableMembers)
-          .where(eq(tableMembers.tableId, table.id));
-        return { tableId: table.id, count: members.length };
-      })
-    );
-
-    const orderSummaries = await db
-      .select({
-        tableId: orders.tableId,
-        count: sql<number>`count(*)::int`,
-        total: sql<number>`coalesce(sum(${orders.lineTotal}), 0)::int`,
-      })
-      .from(orders)
-      .where(and(inArray(orders.tableId, tableIds), isNull(orders.deletedAt)))
-      .groupBy(orders.tableId);
-
-    const tablesWithDetails = tablesData.map((table) => {
-      const membership = memberships.find((m) => m.tableId === table.id);
-      const countData = memberCounts.find((c) => c.tableId === table.id);
-      const summary = orderSummaries.find((s) => s.tableId === table.id);
-      return {
-        id: table.id,
-        name: table.name,
-        event_date: table.eventDate.toISOString().split("T")[0],
-        invite_token: table.inviteToken,
-        is_archived: table.isArchived,
-        is_master: membership?.isMaster || false,
-        is_owner: table.ownerUserId === userId,
-        is_locked: table.isLocked || (!!table.autoLockAt && table.autoLockAt < new Date()),
-        member_count: countData?.count || 0,
-        order_count: Number(summary?.count ?? 0),
-        total_amount: calculateBill(Number(summary?.total ?? 0), table.billingSettings).totalAmount,
-        // 記録のリンク（共有中のときだけ）。一覧から見返せるようにする。
-        record_token: table.recordToken,
-        created_at: table.createdAt.toISOString(),
-      };
-    });
-
-    return NextResponse.json({ tables: tablesWithDetails });
+    return NextResponse.json({ tables: await getTableSummaries(userId) }, {
+      headers: { "Cache-Control": "private, no-store" },
+    })
   } catch (error) {
     console.error("Tables fetch error:", { type: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Failed to fetch tables" }, { status: 500 });
@@ -310,7 +313,22 @@ export async function getTable(userId: string, tableId: string) {
   }
 }
 
-export const updateTableSchema = z.object({ name: z.string().trim().min(1).max(100).optional(), eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), isLocked: z.boolean().optional(), autoLockAt: z.string().datetime({ offset: true }).nullable().optional(), regenerateInviteToken: z.boolean().optional(), billingSettings: billingSettingsSchema.optional(), expectedBillingVersion: z.number().int().min(0).optional(), payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional() }).strict().refine(value => Object.keys(value).length > 0)
+export const updateTableSchema = z.object({
+  expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  isLocked: z.boolean().optional(),
+  autoLockAt: z.string().datetime({ offset: true }).nullable().optional(),
+  regenerateInviteToken: z.boolean().optional(),
+  regenerateInvitePassword: z.literal(true).optional(),
+  billingSettings: billingSettingsSchema.optional(),
+  expectedBillingVersion: z.number().int().min(0).optional(),
+  expectedBill: z.object({ memberCount: z.number().int().min(0), orderSubtotal: z.number().int().min(0) }).strict().optional(),
+  payeeNote: z.string().trim().max(PAYEE_NOTE_MAX).nullable().optional(),
+}).strict().refine(value => {
+  const changes = Object.keys(value).filter(k => k !== "expectedUpdatedAt" && k !== "expectedBillingVersion" && k !== "expectedBill")
+  return value.regenerateInvitePassword ? !!value.expectedUpdatedAt && changes.length === 1 : changes.length > 0
+})
 
 export async function updateTable(userId: string, tableId: string, body: z.infer<typeof updateTableSchema>) {
   return tableWrite(tableId, "table:updated", async (db) => {
@@ -322,13 +340,20 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
     }
 
     try {
+      if (body.expectedUpdatedAt && current.updatedAt.getTime() !== new Date(body.expectedUpdatedAt).getTime()) {
+        return NextResponse.json({ error: "設定が更新されています。最新の情報を確認してください。" }, { status: 409 });
+      }
       const updates: Record<string, unknown> = {};
       if (body.billingSettings) {
-        if (body.expectedBillingVersion !== current.billingVersion) return NextResponse.json({ error: "税・お通しの設定が更新されています。最新の設定を確認してください。" }, { status: 409 });
+        if (body.expectedBillingVersion !== current.billingVersion) return NextResponse.json({ error: "税・お通し・チャージの設定が更新されています。最新の設定を確認してください。" }, { status: 409 });
         const [paid] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.tableId, tableId), eq(payments.isPaid, true))).limit(1);
         if (paid) return NextResponse.json({ error: "支払済みの記録があります。支払いを未払いに戻してから設定を変更してください。" }, { status: 409 });
-        const active = await db.select({ total: orders.lineTotal }).from(orders).where(and(eq(orders.tableId, tableId), isNull(orders.deletedAt)));
-        calculateBill(active.reduce((sum, row) => sum + row.total, 0), body.billingSettings);
+        const { orderSubtotal, memberCount } = await billInputs(db, tableId)
+        if (body.expectedBill && (body.expectedBill.memberCount !== memberCount || body.expectedBill.orderSubtotal !== orderSubtotal)) {
+          return NextResponse.json({ error: "参加人数か注文額が変わりました。合計を確認してください。" }, { status: 409 })
+        }
+        try { calculateBill(orderSubtotal, body.billingSettings, memberCount) }
+        catch { return NextResponse.json({ error: "会計の合計額が上限を超えています。" }, { status: 400 }) }
         updates.billingSettings = body.billingSettings;
         updates.billingVersion = current.billingVersion + 1;
       }
@@ -367,7 +392,17 @@ export async function updateTable(userId: string, tableId: string, body: z.infer
         updates.inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       }
 
-      updates.updatedAt = new Date();
+      if (body.regenerateInvitePassword) {
+        // Issue under the same parent lock as joins. Keep the secret out of PATCH,
+        // event payloads and the shared view. Only the owner render can reveal it.
+        if (!body.expectedUpdatedAt) return NextResponse.json({ error: "最新の設定を確認してください。" }, { status: 400 });
+        let password = generateInvitePassword();
+        while (current.invitePassword && await matchesInvitePassword(current.invitePassword, password)) {
+          password = generateInvitePassword();
+        }
+        updates.invitePassword = encryptInvitePassword(password);
+      }
+      updates.updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
 
       await db.update(tables).set(updates).where(eq(tables.id, tableId));
 

@@ -32,3 +32,13 @@ export function netTransfers(memberOrder: readonly string[], shares: Readonly<Re
   }
   return transfers
 }
+
+// The position of a checkbox must not change when the corresponding payment is updated.
+// Apply this order only after the netting algorithm has assigned each transfer.
+export function byMemberOrder(members: readonly { id: string }[]) {
+  const index = new Map(members.map((m, i) => [m.id, i]))
+  const rank = (id: string) => index.get(id) ?? members.length
+  type Pair = { fromMemberId: string; toMemberId: string }
+  return (a: Pair, b: Pair) =>
+    rank(a.fromMemberId) - rank(b.fromMemberId) || rank(a.toMemberId) - rank(b.toMemberId)
+}

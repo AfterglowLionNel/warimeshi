@@ -1,9 +1,8 @@
-import { createMcpHandler } from "@modelcontextprotocol/server"
 import { NextResponse } from "next/server"
 import { verifyAccessToken } from "@/lib/oauth/server"
 import { SCOPES, mcpResource, siteOrigin } from "@/lib/oauth/config"
 import { CORS_HEADERS, disabled, preflight } from "@/lib/oauth/http"
-import { createWarimeshiServer } from "@/lib/mcp/tools"
+import { legacyNotifications, serveMcp } from "@/lib/mcp/catalog"
 import { rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit"
 import { readJson } from "@/lib/security/read-json"
 
@@ -36,7 +35,7 @@ function originAllowed(request: Request) {
   } catch { return false }
 }
 
-export async function POST(request: Request) {
+async function authenticated(request: Request) {
   const off = disabled()
   if (off) return off
   if (!originAllowed(request)) return NextResponse.json({ error: "Forbidden origin" }, { status: 403 })
@@ -49,32 +48,33 @@ export async function POST(request: Request) {
   const limit = await rateLimit(`mcp:${actor.userId}`, { windowSec: 60, max: 120 })
   if (!limit.allowed) return NextResponse.json({ jsonrpc: "2.0", error: { code: -32000, message: "操作が多すぎます。少し待ってからやり直してください。" }, id: null }, { status: 429, headers: { ...CORS_HEADERS, ...rateLimitHeaders(limit) } })
 
-  const body = await readJson(request, 262_144)
-  if (body === null) return NextResponse.json({ jsonrpc: "2.0", error: { code: -32700, message: "JSON の本文を読めませんでした。" }, id: null }, { status: 400, headers: CORS_HEADERS })
-
-  const handler = createMcpHandler(() => createWarimeshiServer(actor), {
-    responseMode: "auto",
-    legacy: "stateless",
-    maxRequestBodySize: 262_144,
-    onerror: (error) => console.error("MCP request failed", { type: error.name }),
-  })
-  try {
-    const response = await handler.fetch(request, {
-      parsedBody: body,
-      authInfo: { token: "[redacted]", clientId: actor.clientId, scopes: actor.scopes, resource: new URL(mcpResource()), extra: { userId: actor.userId, grantId: actor.grantId } },
-    })
-    const headers = new Headers(response.headers)
-    for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v)
-    headers.set("Cache-Control", "no-store")
-    return new Response(response.body, { status: response.status, headers })
-  } finally {
-    void handler.close()
+  let response: Response
+  if (request.method === "GET") response = legacyNotifications(request.signal, actor)
+  else {
+    const body = await readJson(request, 262_144)
+    if (body === null) return NextResponse.json({ jsonrpc: "2.0", error: { code: -32700, message: "JSON の本文を読めませんでした。" }, id: null }, { status: 400, headers: CORS_HEADERS })
+    response = await serveMcp(request, actor, body, new URL(mcpResource()))
   }
+  const headers = new Headers(response.headers)
+  for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v)
+  headers.set("Cache-Control", "private, no-store, no-transform")
+  if (headers.get("Content-Type")?.includes("text/event-stream")) headers.set("X-Accel-Buffering", "no")
+  return new Response(response.body, { status: response.status, headers })
 }
 
-// 2026-07-28 の仕様ではセッションと GET のストリームが無い。
-export function GET() {
+export const POST = authenticated
+
+function unsupported() {
   return disabled() ?? new NextResponse("Method Not Allowed", { status: 405, headers: { ...CORS_HEADERS, Allow: "POST" } })
 }
-export const DELETE = GET
+
+// 2026-07-28 uses POST subscriptions/listen. GET is only for an explicit
+// standalone 2025 event stream with a negotiated revision and OAuth bearer.
+export function GET(request: Request) {
+  const version = request.headers.get("MCP-Protocol-Version")
+  if ((version !== "2025-06-18" && version !== "2025-11-25") ||
+      !request.headers.get("Accept")?.includes("text/event-stream")) return unsupported()
+  return authenticated(request)
+}
+export const DELETE = unsupported
 export const OPTIONS = preflight

@@ -8,6 +8,7 @@ import { users, tables, tableMembers, orders, orderRequests, payments, taxiRecor
 import { eq, and, inArray } from "drizzle-orm";
 import { requireSameOrigin } from "@/lib/security/origin-check";
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/security/rate-limit";
+import { moveMemberOrders } from "@/lib/services/orders";
 
 import { tableEvents } from "@/lib/events/table-events";
 
@@ -142,7 +143,7 @@ export async function POST(request: Request) {
         }
       }
       for (const pair of collisions) {
-        await tx.update(orders).set({ memberId: pair.existing.id }).where(eq(orders.memberId, pair.guest.id));
+        await moveMemberOrders(tx, pair.guest.id, pair.existing.id);
         await tx.update(taxiSegments).set({ memberId: pair.existing.id }).where(eq(taxiSegments.memberId, pair.guest.id));
         await tx.delete(payments).where(eq(payments.tableId, pair.guest.tableId));
         await tx.update(tables).set({ settlementSettings: null }).where(eq(tables.id, pair.guest.tableId));

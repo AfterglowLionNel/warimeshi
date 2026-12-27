@@ -17,180 +17,71 @@ export type RouletteMemberLike = {
   display_name: string
 }
 
-const ROULETTE_ITEM_WIDTH = 128
-const ROULETTE_DURATION_MS = 5200
-const ROULETTE_LOOP_COUNT = 64
-// オーバーシュート (1個分行き過ぎてバウンスバック) 演出を起こす確率
-const ROULETTE_OVERSHOOT_CHANCE = 0.33
-
-function getRouletteTravel(progress: number, totalDistance: number, overshoot: boolean) {
-  // フェーズ1: 高速 (0 → 0.55): 線形に近い加速で大半の距離を進む
-  const fastEnd = 0.55
-  const fastTravel = totalDistance * 0.78
-
-  if (progress <= fastEnd) {
-    return fastTravel * (progress / fastEnd)
-  }
-
-  // オーバーシュートなしの場合: 0.55 → 1.0 でターゲットに緩やかに着地 (cubic ease-out)
-  if (!overshoot) {
-    const p = (progress - fastEnd) / (1 - fastEnd)
-    const eased = 1 - Math.pow(1 - p, 3)
-    return fastTravel + (totalDistance - fastTravel) * eased
-  }
-
-  // オーバーシュート版: 0.55 → 0.86 でターゲットを 1 個ぶん通り越す、0.86 → 1.0 でバウンスバック
-  const overshootPeak = totalDistance + ROULETTE_ITEM_WIDTH
-  const peakProgress = 0.86
-  if (progress <= peakProgress) {
-    const p = (progress - fastEnd) / (peakProgress - fastEnd)
-    const eased = 1 - Math.pow(1 - p, 3)
-    return fastTravel + (overshootPeak - fastTravel) * eased
-  }
-  const p = (progress - peakProgress) / (1 - peakProgress)
-  const eased = 1 - Math.pow(1 - p, 2)
-  return overshootPeak + (totalDistance - overshootPeak) * eased
-}
-
+// Choose once, then reveal the same result whether animation runs or is skipped.
 export function useFunAdjustmentRoulette<M extends RouletteMemberLike>({
-  members,
-  exemptMemberId,
-  onResult,
+  members, exemptMemberId, active = true, onResult,
 }: {
   members: M[]
   exemptMemberId: string | null
+  active?: boolean
   onResult: (result: RouletteResult) => void
 }) {
-  const [spinningAdjustmentType, setSpinningAdjustmentType] = useState<RouletteAdjustmentType | null>(null)
-  const [roulettePreviewMemberId, setRoulettePreviewMemberId] = useState<string | null>(null)
-  const [roulettePreviewSlotIndex, setRoulettePreviewSlotIndex] = useState<number | null>(null)
-  const [rouletteOffset, setRouletteOffset] = useState(ROULETTE_ITEM_WIDTH / 2)
-  const [rouletteConfettiBurst, setRouletteConfettiBurst] = useState(false)
-
-  const rouletteFrameRef = useRef<number | null>(null)
-  const rouletteFinishTimeoutRef = useRef<number | null>(null)
-  const rouletteConfettiTimeoutRef = useRef<number | null>(null)
-  const onResultRef = useRef(onResult)
-
-  useEffect(() => {
-    onResultRef.current = onResult
-  }, [onResult])
-
-  const rouletteCandidates = useMemo(
-    () => members.filter((member) => member.id !== exemptMemberId),
-    [members, exemptMemberId],
-  )
-
-  const rouletteMembers = useMemo(() => {
-    if (rouletteCandidates.length === 0) return []
-    return Array.from({ length: ROULETTE_LOOP_COUNT }, () => rouletteCandidates).flat()
-  }, [rouletteCandidates])
-
-  const cancelPendingTimers = useCallback(() => {
-    if (rouletteFrameRef.current !== null) {
-      window.cancelAnimationFrame(rouletteFrameRef.current)
-      rouletteFrameRef.current = null
-    }
-    if (rouletteFinishTimeoutRef.current !== null) {
-      window.clearTimeout(rouletteFinishTimeoutRef.current)
-      rouletteFinishTimeoutRef.current = null
-    }
-    if (rouletteConfettiTimeoutRef.current !== null) {
-      window.clearTimeout(rouletteConfettiTimeoutRef.current)
-      rouletteConfettiTimeoutRef.current = null
-    }
+  const [preview, setPreview] = useState<{ id: string; type: RouletteAdjustmentType } | null>(null)
+  const target = useRef<RouletteResult | null>(null)
+  const timer = useRef<number | null>(null)
+  const result = useRef(onResult)
+  useEffect(() => { result.current = onResult }, [onResult])
+  const candidates = useMemo(() => members.filter(m => m.id !== exemptMemberId), [members, exemptMemberId])
+  const memberKey = candidates.map(m => m.id).join(":")
+  const stop = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    timer.current = null
+    target.current = null
   }, [])
+  const cancel = useCallback(() => { stop(); setPreview(null) }, [stop])
+  const finish = useCallback(() => {
+    const choice = target.current
+    cancel()
+    if (choice) result.current(choice)
+  }, [cancel])
 
-  const runRandomFunAdjustment = useCallback(
-    (type: RouletteAdjustmentType) => {
-      if (rouletteCandidates.length === 0 || spinningAdjustmentType) return
+  const run = useCallback((type: RouletteAdjustmentType) => {
+    if (!active || target.current || !candidates.length) return
+    const winner = Math.floor(Math.random() * candidates.length)
+    target.current = { type, targetMemberId: candidates[winner].id, amount: type === "lucky_discount" ? 500 : undefined }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || candidates.length === 1) {
+      finish()
+      return
+    }
+    const delays = [90, 100, 110, 120, 130, 145, 170, 200, 250, 330]
+    function tick(step: number) {
+      if (!target.current) return
+      if (step === delays.length) { finish(); return }
+      const remaining = delays.length - step - 1
+      const index = (winner + candidates.length - remaining % candidates.length) % candidates.length
+      setPreview({ type, id: candidates[index].id })
+      timer.current = window.setTimeout(() => tick(step + 1), delays[step])
+    }
+    tick(0)
+  }, [active, candidates, finish])
 
-      cancelPendingTimers()
-
-      const targetIndex = Math.floor(Math.random() * rouletteCandidates.length)
-      const targetMember = rouletteCandidates[targetIndex]
-      if (!targetMember) return
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        onResultRef.current({ type, targetMemberId: targetMember.id, amount: type === "lucky_discount" ? 500 : undefined })
-        return
-      }
-
-      const startOffset = ROULETTE_ITEM_WIDTH / 2
-      const targetLoop = Math.max(4, ROULETTE_LOOP_COUNT - 2)
-      const targetSlotIndex = targetLoop * rouletteCandidates.length + targetIndex
-      const endOffset = targetSlotIndex * ROULETTE_ITEM_WIDTH + ROULETTE_ITEM_WIDTH / 2
-      const totalDistance = endOffset - startOffset
-      const overshoot = Math.random() < ROULETTE_OVERSHOOT_CHANCE
-      let startedAt: number | null = null
-
-      setSpinningAdjustmentType(type)
-      setRouletteOffset(startOffset)
-      setRouletteConfettiBurst(false)
-      setRoulettePreviewMemberId(rouletteCandidates[0]?.id ?? null)
-      setRoulettePreviewSlotIndex(0)
-
-      const animate = (timestamp: number) => {
-        if (startedAt === null) startedAt = timestamp
-        const progress = Math.min(1, (timestamp - startedAt) / ROULETTE_DURATION_MS)
-        const nextOffset = startOffset + getRouletteTravel(progress, totalDistance, overshoot)
-        const centeredSlotIndex = Math.max(
-          0,
-          Math.round((nextOffset - ROULETTE_ITEM_WIDTH / 2) / ROULETTE_ITEM_WIDTH),
-        )
-        const previewMember = rouletteCandidates[centeredSlotIndex % rouletteCandidates.length]
-
-        setRouletteOffset(nextOffset)
-        setRoulettePreviewSlotIndex(centeredSlotIndex)
-        if (previewMember) setRoulettePreviewMemberId(previewMember.id)
-
-        if (progress < 1) {
-          rouletteFrameRef.current = window.requestAnimationFrame(animate)
-          return
-        }
-
-        setRouletteOffset(endOffset)
-        setRoulettePreviewMemberId(targetMember.id)
-        setRoulettePreviewSlotIndex(targetSlotIndex)
-        onResultRef.current({
-          type,
-          targetMemberId: targetMember.id,
-          amount: type === "lucky_discount" ? 500 : undefined,
-        })
-        rouletteFrameRef.current = null
-        rouletteFinishTimeoutRef.current = window.setTimeout(() => {
-          setRoulettePreviewMemberId(null)
-          setRoulettePreviewSlotIndex(null)
-          setSpinningAdjustmentType(null)
-          setRouletteConfettiBurst(true)
-          rouletteFinishTimeoutRef.current = null
-          rouletteConfettiTimeoutRef.current = window.setTimeout(() => {
-            setRouletteConfettiBurst(false)
-            rouletteConfettiTimeoutRef.current = null
-          }, 1900)
-        }, 900)
-      }
-
-      rouletteFrameRef.current = window.requestAnimationFrame(animate)
-    },
-    [cancelPendingTimers, rouletteCandidates, spinningAdjustmentType],
-  )
-
-  const candidatesKey = rouletteCandidates.map(m => m.id).join(":")
   useEffect(() => {
-    cancelPendingTimers()
-    setSpinningAdjustmentType(null)
-    setRouletteConfettiBurst(false)
-    return cancelPendingTimers
-  }, [cancelPendingTimers, candidatesKey])
+    cancel()
+    if (!active) return
+    const hide = () => { if (document.hidden) cancel() }
+    document.addEventListener("visibilitychange", hide)
+    return () => {
+      document.removeEventListener("visibilitychange", hide)
+      stop()
+    }
+  }, [active, memberKey, cancel, stop])
 
   return {
-    spinningAdjustmentType,
-    roulettePreviewMemberId,
-    roulettePreviewSlotIndex,
-    rouletteOffset,
-    rouletteConfettiBurst,
-    rouletteCandidates,
-    rouletteMembers,
-    runRandomFunAdjustment,
+    spinningAdjustmentType: preview?.type ?? null,
+    roulettePreviewMemberId: preview?.id ?? null,
+    rouletteCandidates: candidates,
+    runRandomFunAdjustment: run,
+    finishRoulette: finish,
+    cancelRoulette: cancel,
   }
 }

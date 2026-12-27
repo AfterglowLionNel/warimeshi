@@ -4,16 +4,15 @@ import { useEffect, useId, useRef, useState } from "react"
 import type React from "react"
 import { Check, Plus } from "lucide-react"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
+import { NumberField, ConfirmAction } from "@/components/layout/controls"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+
 import { menuHeaders } from "@/lib/menu/client"
-import type { TableMember } from "@/lib/types/group"
-import { formatCurrency } from "@/lib/utils/format"
+import type { Order, TableMember } from "@/lib/types/group"
+import { formatYen } from "@/lib/utils/format"
 import { allocateYen, orderTotal } from "@/lib/utils/money"
 
-type Draft = { itemName: string; unitPrice: string; quantity: string; selected: string[]; pending?: { requestId: string; payload: string; at: number } }
+type Draft = { itemName: string; unitPrice: string; quantity: string; selected: string[]; share?: boolean; pending?: { requestId: string; payload: string; at: number } }
 // 送信結果が分からないまま残った再送用の ID は、この時間を過ぎたら捨てる。
 const PENDING_TTL_MS = 15 * 60 * 1000
 
@@ -26,19 +25,21 @@ function readDraft(key: string): Draft | null {
       unitPrice: typeof raw.unitPrice === "string" ? raw.unitPrice : "",
       quantity: typeof raw.quantity === "string" ? raw.quantity : "1",
       selected: Array.isArray(raw.selected) ? raw.selected.filter((id): id is string => typeof id === "string") : [],
+      share: raw.share === true,
       pending: raw.pending && typeof raw.pending.requestId === "string" && typeof raw.pending.payload === "string" && Date.now() - Number(raw.pending.at) < PENDING_TTL_MS ? raw.pending : undefined,
     }
   } catch { return null }
 }
 
 /** 手入力の注文を1件足す。入力と再送用の ID はタブ内に残し、再読込や誤って閉じたあとも続きから送れる。 */
-export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMemberId, members, taxMode, billingVersion, onSaved, returnFocusRef }: {
+export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMemberId, members, recent, taxMode, billingVersion, onSaved, returnFocusRef }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   tableId: string
   userId: string
   currentMemberId: string
   members: TableMember[]
+  recent: Order[]
   taxMode: "included" | "excluded"
   billingVersion: number
   onSaved: () => void | Promise<void>
@@ -47,6 +48,9 @@ export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMem
   const draftKey = `wm-order-draft:${tableId}:${userId}`
   const fieldId = useId()
   const [selected, setSelected] = useState<string[]>([currentMemberId])
+  const [share, setShare] = useState(false)
+  const [error, setError] = useState("")
+  const [uncertain, setUncertain] = useState(false)
   const [itemName, setItemName] = useState("")
   const [unitPrice, setUnitPrice] = useState("")
   const [quantity, setQuantity] = useState("1")
@@ -60,6 +64,8 @@ export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMem
     if (draft) {
       setItemName(draft.itemName); setUnitPrice(draft.unitPrice); setQuantity(draft.quantity || "1")
       if (draft.selected.length) setSelected(draft.selected)
+      setShare(!!draft.share || draft.selected.length > 1)
+      setUncertain(!!draft.pending)
       pending.current = draft.pending
     }
     setRestored(true)
@@ -68,28 +74,41 @@ export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMem
   useEffect(() => {
     if (!restored) return
     try {
-      if (!itemName && !unitPrice && quantity === "1" && !pending.current && selected.length === 1 && selected[0] === currentMemberId) sessionStorage.removeItem(draftKey)
-      else sessionStorage.setItem(draftKey, JSON.stringify({ itemName, unitPrice, quantity, selected, pending: pending.current } satisfies Draft))
+      if (!share && !itemName && !unitPrice && quantity === "1" && !pending.current && selected.length === 1 && selected[0] === currentMemberId) sessionStorage.removeItem(draftKey)
+      else sessionStorage.setItem(draftKey, JSON.stringify({ itemName, unitPrice, quantity, selected, share, pending: pending.current } satisfies Draft))
     } catch { /* 保存できない環境では、画面を開いている間だけ保持する */ }
-  }, [restored, draftKey, itemName, unitPrice, quantity, selected, currentMemberId])
+  }, [restored, draftKey, itemName, unitPrice, quantity, selected, currentMemberId, share, uncertain])
 
-  // 外された参加者は選択から除く。誰も残らなければ自分に戻す。
   const memberIds = members.map(m => m.id)
-  const active = selected.filter(id => memberIds.includes(id))
-  const chosen = active.length ? active : memberIds.includes(currentMemberId) ? [currentMemberId] : []
-
+  const chosen = selected.filter(id => memberIds.includes(id))
+  const removed = chosen.length !== selected.length
   const price = /^\d+$/.test(unitPrice) ? Number(unitPrice) : NaN
   const qty = /^\d+$/.test(quantity) ? Number(quantity) : NaN
-  let shares: number[] | null = null
-  if (chosen.length > 1 && Number.isFinite(price) && Number.isFinite(qty)) {
-    try { shares = allocateYen(orderTotal(price, qty), chosen.map(() => 1)) } catch { shares = null }
+  let total: number | null = null
+  let amountError = ""
+  try { total = orderTotal(price, qty) } catch (cause) {
+    if (unitPrice && quantity) amountError = cause instanceof RangeError ? cause.message : "単価と数量を確認してください。"
+  }
+  const shares = share && chosen.length > 1 && total !== null ? allocateYen(total, chosen.map(() => 1)) : []
+  const suggestions = new Map<string, number>()
+  for (const order of recent) {
+    if (!order.item_name || suggestions.has(order.item_name)) continue
+    const unit = order.shared_group_id ? order.source_unit_price : order.unit_price
+    if (unit != null) suggestions.set(order.item_name, unit)
+    if (suggestions.size === 3) break
+  }
+
+  function choose(id: string) {
+    setSelected(!share ? [id] : chosen.includes(id) ? chosen.filter(member => member !== id) : [...chosen, id])
+    setError("")
   }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (busy.current) return
-    try { orderTotal(price, qty) } catch { toast.error("単価・数量・合計額を確認してください"); return }
-    if (chosen.length === 0) { toast.error("メンバーを選択してください"); return }
+    if (total == null) { setError(amountError || "単価と数量を入力してください。"); return }
+    if (removed || chosen.length < (share ? 2 : 1)) { setError(share ? "シェアする人を2人以上選んでください。" : "注文する人を選んでください。"); return }
+    setError("")
 
     busy.current = true
     setIsSubmitting(true)
@@ -109,7 +128,7 @@ export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMem
         throw new Error("前の送信結果が未確認です。一覧を確認し、同じ入力で再送してください。")
       }
       pending.current ??= { requestId: crypto.randomUUID(), payload, at: Date.now() }
-      try { sessionStorage.setItem(draftKey, JSON.stringify({ itemName, unitPrice, quantity, selected: chosen, pending: pending.current } satisfies Draft)) } catch { /* 上と同じ */ }
+      try { sessionStorage.setItem(draftKey, JSON.stringify({ itemName, unitPrice, quantity, selected: chosen, share, pending: pending.current } satisfies Draft)) } catch { /* 上と同じ */ }
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: menuHeaders(),
@@ -117,114 +136,110 @@ export function AddOrderDialog({ open, onOpenChange, tableId, userId, currentMem
         signal: AbortSignal.timeout(15000),
       })
       if (!res.ok) {
-        if (res.status >= 400 && res.status < 500) pending.current = undefined
+        if (res.status >= 400 && res.status < 500) {
+          pending.current = undefined
+          setUncertain(false)
+          try { sessionStorage.setItem(draftKey, JSON.stringify({ itemName, unitPrice, quantity, selected: chosen, share })) } catch { /* optional storage */ }
+        }
         throw new Error((await res.json().catch(() => ({}))).error || "注文を保存できませんでした")
       }
       pending.current = undefined
+      setUncertain(false)
       setItemName(""); setUnitPrice(""); setQuantity("1")
       try { sessionStorage.removeItem(draftKey) } catch { /* 上と同じ */ }
       onOpenChange(false)
       toast.success("注文を追加しました")
       await onSaved()
     } catch (error) {
-      console.error("Error adding order:", error)
-      toast.error(error instanceof Error && error.name !== "TimeoutError" && error.name !== "TypeError" ? error.message : "保存結果を確認できません。入力を保持しています。同じ内容で再送してください。")
+      setUncertain(!!pending.current)
+      setError(error instanceof Error && error.name === "Error" ? error.message :
+        "保存結果を確認できませんでした。同じ内容で再送できます。")
     } finally {
       busy.current = false
       setIsSubmitting(false)
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex max-h-[calc(100dvh-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0"
-        onCloseAutoFocus={(event) => { if (returnFocusRef?.current) { event.preventDefault(); returnFocusRef.current.focus() } }}
-      >
-        <DialogHeader className="border-b px-5 py-4 pr-12 text-left">
-          <DialogTitle>注文を追加</DialogTitle>
-          <DialogDescription>メンバー・商品名・{taxMode === "excluded" ? "税抜" : "税込"}の金額を入力。複数人を選ぶと合計をシェアします。</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
-            <div role="group" aria-labelledby={`${fieldId}-members`}>
-              <div id={`${fieldId}-members`} className="text-sm font-medium">メンバーを選択 *</div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {members.map((m) => {
-                  const isSelected = chosen.includes(m.id)
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                        isSelected
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] hover:border-primary/50"
-                      }`}
-                      onClick={() => {
-                        // 最後の1人は外さない。誰の注文でもない状態を作らないため。
-                        if (isSelected && chosen.length === 1) return
-                        setSelected(isSelected ? chosen.filter((id) => id !== m.id) : [...chosen, m.id])
-                      }}
-                    >
-                      {isSelected && <Check className="h-3 w-3" aria-hidden="true" />}
-                      {m.display_name}
-                      {m.is_guest && " (ゲスト)"}
-                    </button>
-                  )
+  return <Dialog open={open} onOpenChange={next => { if (!busy.current) onOpenChange(next) }}>
+    <DialogContent
+      className="flex max-h-[calc(100dvh-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0"
+      onCloseAutoFocus={event => { if (returnFocusRef?.current) { event.preventDefault(); returnFocusRef.current.focus() } }}>
+      <DialogHeader className="px-5 pt-5 pb-3 text-left">
+        <DialogTitle>注文を追加</DialogTitle>
+        <DialogDescription className="sr-only">誰の注文かを選び、単価と数量を入力します。</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+          <fieldset className="space-y-4" disabled={isSubmitting || uncertain}>
+            <div role="group" aria-label="注文する人">
+              {(members.length > 1 || share) && <div className="text-tabs mb-3">
+                <button type="button" aria-pressed={!share} onClick={() => {
+                  setShare(false); setSelected([chosen[0] ?? currentMemberId]); setError("")
+                }}>1人分</button>
+                <button type="button" aria-pressed={share} onClick={() => { setShare(true); setError("") }}>シェア</button>
+              </div>}
+              <div className="flex flex-wrap gap-2">
+                {members.map(m => {
+                  const checked = chosen.includes(m.id)
+                  return <button type="button" key={m.id} aria-pressed={checked} onClick={() => choose(m.id)}
+                    className={`inline-flex max-w-full min-h-11 items-center gap-1 rounded-lg border px-3 py-1.5 text-[15px] font-medium ${checked
+                      ? "border-primary bg-primary/5 text-primary" : "border-[var(--wm-line-strong)]"}`}>
+                    {checked && <Check size={15} className="shrink-0" aria-hidden />}
+                    <span>{m.display_name}{m.id === currentMemberId && "（自分）"}</span>
+                  </button>
                 })}
               </div>
-              <Button type="button" variant="ghost" size="sm" className="mt-1 text-xs" onClick={() => setSelected(memberIds)}>
-                全員選択
-              </Button>
-              {shares && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  1人あたり: {shares[0] === shares[shares.length - 1] ? formatCurrency(shares[0]) : `${formatCurrency(shares[shares.length - 1])}〜${formatCurrency(shares[0])}`}
-                </p>
-              )}
+              {share && <button type="button" className="action-link" onClick={() => { setSelected(memberIds); setError("") }}>全員でシェア</button>}
+              {removed && <p role="alert" className="form-error">参加者が変わりました。注文する人を選び直してください。</p>}
             </div>
             <div>
-              <Label htmlFor={`${fieldId}-name`} className="text-sm">商品名（任意）</Label>
-              <Input id={`${fieldId}-name`} placeholder="例: ビール" maxLength={200} value={itemName} onChange={(e) => setItemName(e.target.value)} />
+              <label className="block mb-1.5 font-semibold" htmlFor={`${fieldId}-name`}>品名 <span className="note font-normal">任意</span></label>
+              <input id={`${fieldId}-name`} className="straight-input" placeholder="例　だし巻き卵" maxLength={200}
+                value={itemName} onChange={e => setItemName(e.target.value)} />
+              {!itemName && !unitPrice && !!suggestions.size && <div aria-label="直近の注文から選ぶ" role="group" className="flex flex-wrap gap-x-3">
+                {[...suggestions].map(([name, unit]) => <button className="action-link max-w-full" type="button" key={name}
+                  onClick={() => { setItemName(name); setUnitPrice(String(unit)); setError("") }}>
+                  <span className="truncate">{name}</span><span className="text-sm shrink-0">{formatYen(unit)}</span>
+                </button>)}
+              </div>}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
               <div>
-                <Label htmlFor={`${fieldId}-price`} className="text-sm">金額 *</Label>
-                <Input
-                  id={`${fieldId}-price`}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="off"
-                  placeholder="500"
-                  required
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value.replace(/[^\d]/g, ""))}
-                />
+                <label htmlFor={`${fieldId}-price`} className="block mb-1.5 font-semibold">単価（{taxMode === "excluded" ? "税抜" : "税込"}）</label>
+                <NumberField id={`${fieldId}-price`} autoComplete="off" placeholder="500" required value={unitPrice}
+                  onChange={next => { setUnitPrice(next); setError("") }} />
               </div>
               <div>
-                <Label htmlFor={`${fieldId}-qty`} className="text-sm">数量</Label>
-                <Input
-                  id={`${fieldId}-qty`}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="off"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value.replace(/[^\d]/g, ""))}
-                />
+                <label htmlFor={`${fieldId}-qty`} className="block mb-1.5 font-semibold">数量</label>
+                <NumberField id={`${fieldId}-qty`} unit="" autoComplete="off" required value={quantity}
+                  onChange={next => { setQuantity(next); setError("") }} />
               </div>
             </div>
-          </div>
-          <div className="border-t px-5 py-3">
-            <Button type="submit" className="min-h-11 w-full" disabled={isSubmitting}>
-              <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-              {isSubmitting ? "追加中…" : "追加"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
+            {shares.length > 0 && <p className="note" aria-live="polite">
+              {chosen.map((id, i) => `${members.find(m => m.id === id)?.display_name} ${formatYen(shares[i])}`).join("、")}
+            </p>}
+          </fieldset>
+        </div>
+        <div className="border-t px-5 py-3">
+          {(error || amountError) && <p role="alert" className="form-error">{error || amountError}</p>}
+          {uncertain && <>
+            {!error && <p role="status" className="note">前の送信結果を確認できませんでした。同じ内容で再送できます。</p>}
+            <ConfirmAction title="この下書きを消しますか？" detail="保存済みの注文は消えません。一覧を確認してから新しい注文を入力してください。" action="下書きを消す"
+              onConfirm={() => {
+                pending.current = undefined
+                setItemName(""); setUnitPrice(""); setQuantity("1"); setShare(false); setSelected([currentMemberId])
+                setUncertain(false); setError(""); onOpenChange(false)
+              }}>
+              <button className="action-link" type="button" disabled={isSubmitting}>下書きを消して一覧を確認</button>
+            </ConfirmAction>
+          </>}
+          <button type="submit" className="main-action w-full" disabled={isSubmitting || !restored || !!amountError}>
+            {isSubmitting ? "追加中…" : uncertain ? "同じ内容で再送" : <>
+              <Plus size={18} aria-hidden />{total == null ? "注文を追加" : `${formatYen(total)}の注文を追加`}
+            </>}
+          </button>
+        </div>
+      </form>
+    </DialogContent>
+  </Dialog>
 }

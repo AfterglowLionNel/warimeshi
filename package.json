@@ -25,12 +25,14 @@
     "release:check": "pnpm verify && pnpm build && pnpm audit && pnpm knowledge:release",
     "assets:brand": "node scripts/export-brand.mjs",
     "test:http": "node scripts/remediation-http.mjs",
+    "test:login": "node scripts/check-login.mjs",
     "test:permissions": "node scripts/remediation-permissions.mjs",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.1",
     "@hookform/resolvers": "^3.10.0",
+    "@line/liff": "2.32.1",
     "@modelcontextprotocol/server": "2.4.0",
     "@next/env": "16.4.3",
     "@radix-ui/react-accordion": "1.2.2",
@@ -116,7 +118,7 @@
     "tw-animate-css": "1.3.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.54.0",
-    "vite": "^8.3.3",
+    "vite": "8.3.7",
     "vitest": "^4.1.12"
   },
   "pnpm": {
@@ -132,13 +134,15 @@
       "esbuild": "^0.28.1",
       "@babel/core": "^7.29.6",
       "js-yaml": "^4.3.2",
-      "vite": "^8.3.3",
+      "vite": "8.3.7",
       "@auth/core": "^0.41.3",
       "nanoid@3": "^3.3.18",
       "browserslist": "^4.28.7",
       "@humanfs/node": "^0.16.8",
       "fflate": "^0.8.3",
       "sharp": "^0.35.5",
+      "semver@6": "6.3.2",
+      "semver@7": "7.8.6",
       "source-map-js": "^1.2.2"
     }
   }

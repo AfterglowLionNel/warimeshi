@@ -1,0 +1,65 @@
+.how-button, .help-dialog-head button {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
+  color: var(--muted-ink); font-size: .9rem; font-weight: 500; min-height: 44px; min-width: 44px;
+}
+.how-button:hover, .help-dialog-head button:hover { color: var(--primary); text-decoration: underline; }
+.tool-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+@media (max-width: 520px) {
+  .tool-heading { gap: 0; }
+  .tool-heading .compact-help span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .tool-heading .compact-help svg { width: 19px; height: 19px; }
+}
+@media (max-width: 355px) {
+  .taxi-tool .page-heading > svg { width: 60px; }
+  .taxi-tool .page-heading { gap: 4px; }
+}
+[data-slot=dialog-content].help-dialog {
+  width: min(590px, calc(100vw - 28px)); max-width: none; max-height: calc(100dvh - 36px);
+  padding: 0; gap: 0; overflow: hidden; grid-template-rows: auto minmax(0, 1fr);
+  border-radius: 16px; background: var(--background);
+}
+[data-slot=dialog-content].help-dialog.wide-help { width: min(922px, calc(100vw - 28px)); }
+.help-dialog-head { padding: 10px 24px; border-bottom: 1px solid var(--wm-line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.help-dialog-head h2 { font-size: 1.14rem; font-weight: 700; line-height: 1.5; }
+.help-dialog-body { padding: 22px 26px 26px; overflow-y: auto; overscroll-behavior: contain; min-width: 0; }
+.help-dialog-body:focus-visible { outline-offset: -4px; }
+.how-steps { list-style: none; counter-reset: how-step; }
+.how-steps li { counter-increment: how-step; position: relative; padding-left: 38px; }
+.how-steps li + li { margin-top: 18px; }
+.how-steps li::before {
+  content: counter(how-step); position: absolute; left: 0; top: 1px;
+  display: grid; place-items: center; width: 25px; height: 25px; font-weight: 700;
+  font-size: .9rem; background: var(--paper); color: #843517; border-radius: 50%;
+}
+.how-steps strong { display: block; font-size: 1rem; line-height: 1.65; }
+.how-steps p { font-size: .9375rem; margin-top: 4px; line-height: 1.72; color: var(--muted-ink); }
+.how-steps b { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.taxi-example-pair { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 22px; margin: 18px 0; }
+.taxi-example-image {
+  display: block; width: min(100%, 394px); justify-self: center; min-width: 0;
+  border-radius: 12px; overflow: hidden; border: 1px solid var(--wm-line-strong); background: #fffefa;
+}
+.taxi-example-image:enabled { cursor: zoom-in; }
+.taxi-example-image:hover { border-color: var(--control); }
+.taxi-example-image img { width: 100%; height: auto; }
+.taxi-example-image > span { border-top: 1px solid var(--wm-line); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: .875rem; color: var(--muted-ink); min-height: 42px; }
+.example-fares { display: grid; grid-template-columns: 1fr 1fr; margin-top: 16px; padding: 12px 0; background: var(--paper); border-radius: 10px; text-align: center; }
+.example-fares div + div { border-left: 1px dashed var(--paper-rule); }
+.example-fares dt { font-size: .875rem; }
+.example-fares dd { font-weight: 700; font-size: 1.22rem; font-variant-numeric: tabular-nums; }
+.example-note-text { color: var(--muted-ink); font-size: .91rem; line-height: 1.7; }
+.taxi-example { container-type: inline-size; }
+@container (min-width: 630px) {
+  .taxi-example-pair { grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr); gap: clamp(18px, 3cqw, 32px); }
+}
+@media (max-width: 540px) {
+  .help-dialog-head { padding: 6px 14px; gap: 6px; }
+  .help-dialog-head h2 { font-size: 1rem; text-wrap: balance; }
+  .help-dialog-body { padding: 16px; }
+  .how-steps li { padding-left: 32px; }
+  .how-steps li + li { margin-top: 15px; }
+}
+@media (max-height: 470px) {
+  [data-slot=dialog-content].help-dialog { max-height: calc(100dvh - 12px); }
+  .help-dialog-head { padding-block: 2px; }
+}

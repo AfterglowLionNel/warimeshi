@@ -3,6 +3,7 @@ import type { MenuItem } from "@/lib/menu/types"
 import type { TableMember } from "@/lib/types/group"
 import {
   changeQuantity,
+  dropMissingLines,
   findLine,
   hasRoomFor,
   peopleKey,
@@ -45,14 +46,15 @@ export function useMenuCart({
   }, [restored, storageKey, cart, who, share])
 
   const membersById = useMemo(() => new Map(members.map(m => [m.id, m])), [members])
-  // 外された参加者と、メニューから消えた商品の行は数えない。
-  const lines = useMemo(() => {
-    const itemsById = new Map(items.map(item => [item.id, item]))
-    return cart.flatMap((line): ItemLine[] => {
-      const item = itemsById.get(line.itemId)
-      return item && line.memberIds.every(id => membersById.has(id)) ? [{ ...line, item }] : []
-    })
-  }, [cart, items, membersById])
+  const itemsById = useMemo(() => new Map(items.map(item => [item.id, item])), [items])
+  const lines = useMemo(
+    () =>
+      dropMissingLines(cart, itemsById, membersById).map((line): ItemLine => ({
+        ...line,
+        item: itemsById.get(line.itemId)!,
+      })),
+    [cart, itemsById, membersById],
+  )
   // 確認の画面では、だれの注文かごとにまとめる。
   const groups = useMemo(() => {
     const byPeople = new Map<string, CartGroup>()
@@ -98,8 +100,10 @@ export function useMenuCart({
     /** 数量を増減する。行数の上限で足せないときは false を返す。 */
     change(itemId: string, memberIds: readonly string[], delta: number) {
       const target = { itemId, memberIds }
-      if (delta > 0 && !hasRoomFor(cart, target)) return false
-      setCart(current => changeQuantity(current, target, delta))
+      if (delta > 0 && !hasRoomFor(lines, target)) return false
+      setCart(current =>
+        changeQuantity(dropMissingLines(current, itemsById, membersById), target, delta),
+      )
       return true
     },
     clear: () => setCart([]),

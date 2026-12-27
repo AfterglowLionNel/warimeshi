@@ -17,6 +17,16 @@ export function findLine<Line extends CartLine>(
   return lines.find(line => line.itemId === itemId && peopleKey(line.memberIds) === key)
 }
 
+/** 外された参加者や、メニューから消えた商品の行を除く。どちらも、同じ ID では戻らない。 */
+export const dropMissingLines = (
+  lines: CartLine[],
+  itemsById: ReadonlyMap<string, unknown>,
+  membersById: ReadonlyMap<string, unknown>,
+) =>
+  lines.filter(
+    ({ itemId, memberIds }) => itemsById.has(itemId) && memberIds.every(id => membersById.has(id)),
+  )
+
 /** 行数の上限まで入っていても、同じ商品と人の行があれば数量は増やせる。 */
 export const hasRoomFor = (lines: CartLine[], target: LineTarget) =>
   lines.length < MAX_LINES || !!findLine(lines, target)

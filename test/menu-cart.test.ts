@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   changeQuantity,
+  dropMissingLines,
   findLine,
+  hasRoomFor,
   MAX_LINES,
   MAX_QTY,
   readCart,
@@ -59,6 +61,27 @@ describe("changing the quantity of a line", () => {
     const changed = changeQuantity(full, { itemId: "item-0", memberIds: ["a"] }, 1)
     expect(changed).toHaveLength(MAX_LINES)
     expect(changed[0].qty).toBe(2)
+  })
+})
+
+describe("lines whose item or person is gone", () => {
+  const byId = (...ids: string[]) => new Map(ids.map(id => [id, { id }]))
+
+  it("keeps only the lines that can still be ordered", () => {
+    const beer = line("beer", ["a"], 3)
+    const shared = line("salad", ["a", "b"])
+    const lines = [beer, line("tea", ["a"]), line("beer", ["c"]), shared, line("beer", ["a", "c"])]
+    expect(dropMissingLines(lines, byId("beer", "salad"), byId("a", "b"))).toEqual([beer, shared])
+  })
+
+  it("gives their room back in a full cart", () => {
+    const items = byId("beer", ...full.map(({ itemId }) => itemId))
+    const cart = [...full.slice(1), line("item-0", ["b"])]
+    const beer = { itemId: "beer", memberIds: ["a"] }
+    expect(hasRoomFor(dropMissingLines(cart, items, byId("a", "b")), beer)).toBe(false)
+    const left = dropMissingLines(cart, items, byId("a"))
+    expect(hasRoomFor(left, beer)).toBe(true)
+    expect(changeQuantity(left, beer, 1)).toEqual([...full.slice(1), line("beer", ["a"])])
   })
 })
 

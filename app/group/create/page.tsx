@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { CheersArt } from "@/components/layout/illustrations"
 import { SiteHeader } from "@/components/layout/site-header"
+import { GroupInstructions } from "@/components/guide/group-instructions"
 import { toast } from "sonner"
 import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session"
 import { useSendOnce } from "@/lib/hooks/use-send-once"
@@ -234,7 +235,10 @@ export default function CreateTablePage() {
 
   return (
     <>
-      <SiteHeader active="/group" />
+      <SiteHeader
+        active="/group"
+        help={{ title: "注文とお会計の使い方", children: <GroupInstructions /> }}
+      />
       <main className="work-width table-create">
         <Link className="plain-action mb-2" href="/group">
           <ArrowLeft size={16} aria-hidden />

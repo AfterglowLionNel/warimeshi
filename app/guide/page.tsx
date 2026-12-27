@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/layout/site-header"
 import { GroupInstructions } from "@/components/guide/group-instructions"
 import { TaxiInstructions } from "@/components/guide/taxi-instructions"
 import { CalcInstructions } from "@/components/guide/calc-instructions"
+import { SoloInstructions } from "@/components/guide/solo-instructions"
 import { publicPage } from "@/lib/page-metadata"
 import { HelpReader } from "./help-reader"
 import "./guide.css"
@@ -62,7 +63,7 @@ export default function GuidePage() {
               </p>
               <h3>いくら返せばいいか確認する</h3>
               <p>
-                「立て替えた人」を選ぶと、その人が受け取る合計額が出ます。たとえば上の例であかりさんが全額払った場合、たかしさんがあかりさんに600円を返します。
+                「立て替えた人」を選ぶと、その人が受け取る合計額が出ます。たとえば、たかしさんの負担が600円で、あかりさんが全額を払った場合は、たかしさんがあかりさんに600円を返します。
               </p>
               <p>
                 1円単位で割り切れないときは、同じ場所で降りる人のうち何人が1円多く払うかを表示します。
@@ -94,27 +95,7 @@ export default function GuidePage() {
               <h2 id="title-solo" tabIndex={-1}>
                 ソロ注文メモの使い方
               </h2>
-              <ol className="how-steps">
-                <li>
-                  <strong>自分の記録を作る</strong>
-                  <p>
-                    「新しい記録を始める」を押します。続きから始めるときは「前回の続き」から記録を開きます。
-                  </p>
-                </li>
-                <li>
-                  <strong>注文したものを加える</strong>
-                  <p>
-                    「注文を追加」で品名・単価・数量を入力します。追加した注文の合計が画面に表示されます。
-                  </p>
-                </li>
-                <li>
-                  <strong>後から見返す</strong>
-                  <p>ソロの「履歴」で記録名、品名、日付から検索し、記録を開きます。</p>
-                </li>
-              </ol>
-              <p className="help-tip">
-                ソロの記録はこの端末のブラウザーに保存されます。ブラウザーのデータを消すと記録も消えます。ほかの端末で使いたいときは、ログインしてグループのテーブルを作ります。1人でも利用できます。
-              </p>
+              <SoloInstructions />
               <Link href="/solo" className="action-link">
                 ソロ注文メモを開く
                 <ArrowRight size={16} aria-hidden />

@@ -40,9 +40,10 @@ export default async function GroupPage(props: Params) {
 async function TableIndex({ searchParams }: Params) {
   const { user, tables, status } = await loadTableIndex()
   const error = (await searchParams).error
+  const help = { title: "注文とお会計の使い方", children: <GroupInstructions /> }
   return (
     <>
-      <SiteHeader active="/group" />
+      <SiteHeader active="/group" help={help} />
       <main className="work-width group-index">
         <div>
           <IndexState status={status} />
@@ -94,9 +95,7 @@ async function TableIndex({ searchParams }: Params) {
         </div>
         <aside>
           <AiEntrance />
-          <HelpDialog title="注文とお会計の使い方">
-            <GroupInstructions />
-          </HelpDialog>
+          <HelpDialog {...help} />
           {!user && (
             <div className="fine-rule py-4">
               <h2 className="font-semibold">以前のテーブルを開く</h2>

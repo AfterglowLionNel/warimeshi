@@ -68,9 +68,27 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
     setDraft(prev => ({ ...prev, ...changes }))
   }
 
+  const help = {
+    title: "タクシー割り勘の使い方",
+    wide: true,
+    children: (
+      <>
+        <TaxiInstructions
+          dropOff={multiple ? "stops" : "same"}
+          fare={estimate ? "estimate" : "meter"}
+        />
+        <p className="example-note-text mt-3">
+          {table
+            ? "テーブルに残すには「この計算を保存」を押します。飲食代とは別に記録されます。"
+            : "この画面の計算は保存されません。記録を残すにはテーブルの「お会計」から「タクシー代を記録」を選びます。"}
+        </p>
+      </>
+    ),
+  }
+
   return (
     <>
-      <SiteHeader active="/taxi" taxiHref={table && table.href + "/taxi"} />
+      <SiteHeader active="/taxi" taxiHref={table && table.href + "/taxi"} help={help} />
       <main className="work-width taxi-tool">
         {table && (
           <Link className="plain-action back-to-table" href={table.href + "#checkout"}>
@@ -83,14 +101,7 @@ export function TaxiCalculator({ table }: TaxiCalculatorProps) {
             <div className="page-heading">
               <div className="tool-heading">
                 <h1>タクシー割り勘</h1>
-                <HelpDialog title="タクシー割り勘の使い方" compact wide>
-                  <TaxiInstructions />
-                  <p className="example-note-text mt-3">
-                    {table
-                      ? "テーブルに残すには「この計算を保存」を押します。飲食代とは別に記録されます。"
-                      : "この画面の計算は保存されません。記録を残すにはテーブルの「お会計」から「タクシー代を記録」を選びます。"}
-                  </p>
-                </HelpDialog>
+                <HelpDialog {...help} label="使い方" />
               </div>
               <TaxiArt />
             </div>

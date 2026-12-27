@@ -62,13 +62,6 @@
 .help-hub .help-reading > section > .action-link {
   margin-top: 14px;
 }
-.help-hub .help-tip {
-  border-top: 1px solid var(--wm-line);
-  color: var(--muted-ink);
-  font-size: 0.92rem;
-  margin-top: 24px;
-  padding-top: 14px;
-}
 .help-hub .how-steps {
   max-width: 43rem;
 }

@@ -49,16 +49,15 @@ export default async function CalcPage({
   searchParams: Promise<Parameters<typeof readCalculatorInput>[0]>
 }) {
   const initial = readCalculatorInput(await searchParams)
+  const help = { title: "割り勘計算機の使い方", children: <CalcInstructions /> }
   return (
     <>
-      <SiteHeader active="/calc" />
+      <SiteHeader active="/calc" help={help} />
       <main className="work-width">
         <div className="page-heading">
           <div className="tool-heading">
             <h1>割り勘計算機</h1>
-            <HelpDialog title="割り勘計算機の使い方" compact>
-              <CalcInstructions />
-            </HelpDialog>
+            <HelpDialog {...help} label="使い方" />
           </div>
           <CalculatorArt />
         </div>

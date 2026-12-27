@@ -20,39 +20,53 @@ export function useTaxiRecord(tableId: string | undefined, setDraft: (draft: Tax
   const generation = useRef(0)
   const posting = useRef(false)
 
-  const read = useCallback(async (replace: boolean, changed = false) => {
-    if (!tableId) return
-    const request = ++generation.current
-    setReading(true)
-    try {
-      const response = await fetch(`/api/taxi-records?tableId=${tableId}`, {
-        headers: headers(), signal: AbortSignal.timeout(15000), cache: "no-store",
-      })
-      if (!response.ok) throw new Error("read")
-      const { data } = await response.json()
-      if (request !== generation.current) return
-      const restored = data && restoreTaxi(data)
-      if (data && (!restored || !data.id)) throw new Error("invalid record")
-      const calculation = restored ? taxiPayload(restored) : null
-      if (restored && !calculation) throw new Error("invalid fare")
-      setRevision(data?.id ?? null)
-      setSaved(calculation ? JSON.stringify(calculation.payload) : null)
-      setLatestTotal(calculation?.result.totalFare ?? null)
-      setConflict(changed && !!restored && !replace)
-      if (restored && replace) setDraft(restored)
-      setMessage(changed && !replace ? "ほかの参加者が更新しました。入力は残っています。" :
-        replace ? (restored ? "保存済みの計算を読み込みました。" : "保存済みの計算はありません。") : "")
-    } catch {
-      if (request === generation.current) {
-        setRevision(undefined)
-        setMessage("保存状態を確認できませんでした。通信を確認してもう一度お試しください。")
+  const read = useCallback(
+    async (replace: boolean, changed = false) => {
+      if (!tableId) return
+      const request = ++generation.current
+      setReading(true)
+      try {
+        const response = await fetch(`/api/taxi-records?tableId=${tableId}`, {
+          headers: headers(),
+          signal: AbortSignal.timeout(15000),
+          cache: "no-store",
+        })
+        if (!response.ok) throw new Error("read")
+        const { data } = await response.json()
+        if (request !== generation.current) return
+        const restored = data && restoreTaxi(data)
+        if (data && (!restored || !data.id)) throw new Error("invalid record")
+        const calculation = restored ? taxiPayload(restored) : null
+        if (restored && !calculation) throw new Error("invalid fare")
+        setRevision(data?.id ?? null)
+        setSaved(calculation ? JSON.stringify(calculation.payload) : null)
+        setLatestTotal(calculation?.result.totalFare ?? null)
+        setConflict(changed && !!restored && !replace)
+        if (restored && replace) setDraft(restored)
+        setMessage(
+          changed && !replace
+            ? "ほかの参加者が更新しました。入力は残っています。"
+            : replace
+              ? restored
+                ? "保存済みの計算を読み込みました。"
+                : "保存済みの計算はありません。"
+              : "",
+        )
+      } catch {
+        if (request === generation.current) {
+          setRevision(undefined)
+          setMessage("保存状態を確認できませんでした。通信を確認してもう一度お試しください。")
+        }
+      } finally {
+        if (request === generation.current) setReading(false)
       }
-    } finally {
-      if (request === generation.current) setReading(false)
-    }
-  }, [tableId, setDraft])
+    },
+    [tableId, setDraft],
+  )
 
-  const invalidate = useCallback(() => { generation.current++ }, [])
+  const invalidate = useCallback(() => {
+    generation.current++
+  }, [])
   useEffect(() => {
     void read(false)
     return invalidate
@@ -65,7 +79,9 @@ export function useTaxiRecord(tableId: string | undefined, setDraft: (draft: Tax
     const sent = JSON.stringify(calculation.payload)
     try {
       const response = await fetch("/api/taxi-records", {
-        method: "POST", headers: headers(), signal: AbortSignal.timeout(15000),
+        method: "POST",
+        headers: headers(),
+        signal: AbortSignal.timeout(15000),
         body: JSON.stringify({ tableId, baseRevision: revision, ...calculation.payload }),
       })
       if (response.status === 409) {
@@ -75,8 +91,11 @@ export function useTaxiRecord(tableId: string | undefined, setDraft: (draft: Tax
         return
       }
       if (!response.ok) {
-        setMessage(response.status === 403 ? "このテーブルには保存できません。参加状況を確認してください。" :
-          "保存できませんでした。入力を確認して再試行してください。")
+        setMessage(
+          response.status === 403
+            ? "このテーブルには保存できません。参加状況を確認してください。"
+            : "保存できませんでした。入力を確認して再試行してください。",
+        )
         return
       }
       const { data } = await response.json()

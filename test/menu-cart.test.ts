@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  changeQuantity,
+  findLine,
+  MAX_LINES,
+  MAX_QTY,
+  readCart,
+  saveCart,
+  type CartLine,
+} from "@/components/group/menu/cart"
+
+const line = (itemId: string, memberIds: string[], qty = 1): CartLine => ({
+  itemId,
+  memberIds,
+  qty,
+})
+const full = Array.from({ length: MAX_LINES }, (_, i) => line(`item-${i}`, ["a"]))
+
+describe("changing the quantity of a line", () => {
+  it("adds a line, then counts it up and down, and drops it at zero", () => {
+    const beer = { itemId: "beer", memberIds: ["a"] }
+    const one = changeQuantity([], beer, 1)
+    expect(one).toEqual([line("beer", ["a"], 1)])
+    const two = changeQuantity(one, beer, 1)
+    expect(two).toEqual([line("beer", ["a"], 2)])
+    expect(changeQuantity(two, beer, -1)).toEqual(one)
+    expect(changeQuantity(one, beer, -1)).toEqual([])
+  })
+
+  it("keeps the same item apart for different people", () => {
+    const lines = [line("beer", ["a"]), line("beer", ["a", "b"])]
+    expect(changeQuantity(lines, { itemId: "beer", memberIds: ["b"] }, 1)).toEqual([
+      ...lines,
+      line("beer", ["b"]),
+    ])
+    expect(changeQuantity(lines, { itemId: "beer", memberIds: ["a"] }, -1)).toEqual([lines[1]])
+  })
+
+  it("treats the same people as one line whatever order they were chosen in", () => {
+    const lines = [line("beer", ["a", "b"])]
+    expect(findLine(lines, { itemId: "beer", memberIds: ["b", "a"] })).toBe(lines[0])
+    expect(changeQuantity(lines, { itemId: "beer", memberIds: ["b", "a"] }, 1)).toEqual([
+      line("beer", ["a", "b"], 2),
+    ])
+  })
+
+  it("leaves the cart alone when there is nothing to reduce", () => {
+    const lines = [line("beer", ["a"])]
+    expect(changeQuantity(lines, { itemId: "tea", memberIds: ["a"] }, -1)).toBe(lines)
+  })
+
+  it("stops at the largest quantity", () => {
+    const lines = [line("beer", ["a"], MAX_QTY)]
+    expect(changeQuantity(lines, { itemId: "beer", memberIds: ["a"] }, 1)).toEqual(lines)
+  })
+
+  it("adds no line to a full cart but still changes the ones in it", () => {
+    expect(changeQuantity(full, { itemId: "beer", memberIds: ["a"] }, 1)).toBe(full)
+    const changed = changeQuantity(full, { itemId: "item-0", memberIds: ["a"] }, 1)
+    expect(changed).toHaveLength(MAX_LINES)
+    expect(changed[0].qty).toBe(2)
+  })
+})
+
+describe("the cart kept in the browser", () => {
+  const key = "wm-menu-cart:table:user"
+  let storage: Map<string, string>
+  beforeEach(() => {
+    storage = new Map()
+    vi.stubGlobal("sessionStorage", {
+      getItem: (name: string) => storage.get(name) ?? null,
+      setItem: (name: string, value: string) => storage.set(name, value),
+      removeItem: (name: string) => storage.delete(name),
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("returns what was saved", () => {
+    const saved = { cart: [line("beer", ["a", "b"], MAX_QTY)], who: ["a", "b"], share: true }
+    saveCart(key, saved)
+    expect(readCart(key)).toEqual(saved)
+  })
+
+  it("forgets the choice of people together with an empty cart", () => {
+    saveCart(key, { cart: [line("beer", ["a"])], who: ["a"], share: false })
+    saveCart(key, { cart: [], who: ["a"], share: false })
+    expect(storage.has(key)).toBe(false)
+    expect(readCart(key)).toBeNull()
+  })
+
+  it.each(["", "{", "null", "[]", '{"cart":"x"}'])("ignores %j", value => {
+    storage.set(key, value)
+    expect(readCart(key)).toBeNull()
+  })
+
+  it("drops only the lines it cannot use", () => {
+    const good = line("beer", ["a"], 2)
+    const cart = [
+      null,
+      { ...good, itemId: 1 },
+      { ...good, memberIds: "a" },
+      { ...good, memberIds: [1] },
+      { ...good, qty: 0 },
+      { ...good, qty: 1.5 },
+      { ...good, qty: MAX_QTY + 1 },
+      good,
+    ]
+    storage.set(key, JSON.stringify({ cart, who: ["a", 1], share: "yes" }))
+    expect(readCart(key)).toEqual({ cart: [good], who: ["a"], share: false })
+  })
+
+  it("reads no more lines than one request can hold", () => {
+    storage.set(key, JSON.stringify({ cart: [...full, line("beer", ["a"])] }))
+    expect(readCart(key)).toEqual({ cart: full, who: [], share: false })
+  })
+
+  it("keeps working where the browser refuses to store anything", () => {
+    const refuse = () => {
+      throw new DOMException("denied", "SecurityError")
+    }
+    vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse, removeItem: refuse })
+    expect(readCart(key)).toBeNull()
+    expect(() => saveCart(key, { cart: full, who: [], share: false })).not.toThrow()
+    expect(() => saveCart(key, { cart: [], who: [], share: false })).not.toThrow()
+  })
+})

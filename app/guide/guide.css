@@ -1,35 +1,131 @@
-.wm-guide { line-height: 1.8; }
-.wm-guide .page-heading { margin-bottom: 12px; }
-.wm-guide h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.45; margin-bottom: 14px; }
-.wm-guide h3 { font-size: 1.075rem; font-weight: 700; line-height: 1.55; margin-bottom: 8px; }
-.wm-guide :is(section, h2) { scroll-margin-top: 10px; }
+.wm-guide {
+  line-height: 1.8;
+}
+.wm-guide .page-heading {
+  margin-bottom: 12px;
+}
+.wm-guide h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+.wm-guide h3 {
+  font-size: 1.075rem;
+  font-weight: 700;
+  line-height: 1.55;
+  margin-bottom: 8px;
+}
+.wm-guide :is(section, h2) {
+  scroll-margin-top: 10px;
+}
 /* These fragments switch views. A late native anchor jump must keep the page heading visible. */
 @media (scripting: enabled) {
-  .wm-guide .guide-chapter:target, .wm-guide .help-reading > section:target { scroll-margin-top: 100svh; }
+  .wm-guide .guide-chapter:target,
+  .wm-guide .help-reading > section:target {
+    scroll-margin-top: 100svh;
+  }
 }
-.guide-text-link { text-decoration: underline; text-underline-offset: 4px; color: var(--primary); }
-.guide-screen { max-width: 365px; width: 100%; margin-inline: auto; }
-.guide-screen button { width: 100%; cursor: zoom-in; position: relative; display: block; background: #fffefa; border: 1px solid var(--control); border-radius: 12px; padding: 12px 16px; }
-.guide-screen button:hover { border-color: var(--primary); }
-.guide-screen img { max-width: 100%; width: 100%; height: auto; }
-.guide-screen button > span { display: flex; gap: 6px; justify-content: center; align-items: center; color: var(--primary); min-height: 34px; font-size: .875rem; font-weight: 600; }
-.guide-screen figcaption { font-size: .85rem; color: var(--muted-ink); margin-top: 9px; }
-.guide-faq dt { font-weight: 700; margin-top: 18px; }
-.guide-faq dd { margin-top: 5px; }
+.guide-text-link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--primary);
+}
+.guide-screen {
+  max-width: 365px;
+  width: 100%;
+  margin-inline: auto;
+}
+.guide-screen button {
+  width: 100%;
+  cursor: zoom-in;
+  position: relative;
+  display: block;
+  background: #fffefa;
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.guide-screen button:hover {
+  border-color: var(--primary);
+}
+.guide-screen img {
+  max-width: 100%;
+  width: 100%;
+  height: auto;
+}
+.guide-screen button > span {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  color: var(--primary);
+  min-height: 34px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.guide-screen figcaption {
+  font-size: 0.85rem;
+  color: var(--muted-ink);
+  margin-top: 9px;
+}
+.guide-faq dt {
+  font-weight: 700;
+  margin-top: 18px;
+}
+.guide-faq dd {
+  margin-top: 5px;
+}
 @media (min-width: 900px) {
-  .wm-guide h2 { font-size: 1.52rem; }
-  .wm-guide h3 { font-size: 1.17rem; }
-  .guide-screen { max-width: 330px; }
-  .guide-faq { columns: 2; column-gap: 40px; }
-  .ai-guide .guide-faq { max-width: none; }
-  .guide-faq dt { break-after: avoid; }
-  .guide-faq dd { break-inside: avoid; }
+  .wm-guide h2 {
+    font-size: 1.52rem;
+  }
+  .wm-guide h3 {
+    font-size: 1.17rem;
+  }
+  .guide-screen {
+    max-width: 330px;
+  }
+  .guide-faq {
+    columns: 2;
+    column-gap: 40px;
+  }
+  .ai-guide .guide-faq {
+    max-width: none;
+  }
+  .guide-faq dt {
+    break-after: avoid;
+  }
+  .guide-faq dd {
+    break-inside: avoid;
+  }
 }
 
-.guide-steps a { color: var(--primary); text-decoration: underline; text-underline-offset: 4px; }
-.guide-steps { padding-left: 1.55rem; list-style: decimal; }
-.guide-steps li { margin-bottom: 12px; padding-left: 5px; }
-.guide-steps li::marker { font-weight: 700; color: var(--primary); }
-.line-functions > div { padding: 10px 0; border-bottom: 1px solid var(--wm-line); }
-.line-functions dt { font-weight: 600; }
-.line-functions dd { margin-top: 2px; font-size: .9375rem; }
+.guide-steps a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.guide-steps {
+  padding-left: 1.55rem;
+  list-style: decimal;
+}
+.guide-steps li {
+  margin-bottom: 12px;
+  padding-left: 5px;
+}
+.guide-steps li::marker {
+  font-weight: 700;
+  color: var(--primary);
+}
+.line-functions > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--wm-line);
+}
+.line-functions dt {
+  font-weight: 600;
+}
+.line-functions dd {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+}

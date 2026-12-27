@@ -1,224 +1,407 @@
-"use client";
+"use client"
 
-import type React from "react";
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { CheersArt } from "@/components/layout/illustrations";
-import { SiteHeader } from "@/components/layout/site-header";
-import { toast } from "sonner";
-import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session";
+import type React from "react"
+import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ArrowLeft, ArrowRight } from "lucide-react"
+import { CheersArt } from "@/components/layout/illustrations"
+import { SiteHeader } from "@/components/layout/site-header"
+import { toast } from "sonner"
+import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session"
 
-import { BillingFields } from "@/components/group/billing-fields";
-import { billingSettings, billingSettingsSchema, DEFAULT_BILLING, type BillingSettings } from "@/lib/utils/billing";
-import { operationId, finishOperation } from "@/lib/menu/client";
+import { BillingFields } from "@/components/group/billing-fields"
+import {
+  billingSettings,
+  billingSettingsSchema,
+  DEFAULT_BILLING,
+  type BillingSettings,
+} from "@/lib/utils/billing"
+import { operationId, finishOperation } from "@/lib/menu/client"
 
-import { fetchClientUser } from "@/lib/auth/client-user";
+import { fetchClientUser } from "@/lib/auth/client-user"
 
 export default function CreateTablePage() {
-  const [tableName, setTableName] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [usePassword, setUsePassword] = useState(false);
+  const [tableName, setTableName] = useState("")
+  const [eventDate, setEventDate] = useState("")
+  const [displayName, setDisplayName] = useState("")
+  const [usePassword, setUsePassword] = useState(false)
   // 前の会計の参加者を、名前だけの参加者として写す。
-  const [copyFrom, setCopyFrom] = useState("");
-  const [pastBills, setPastBills] = useState<{ id: string; name: string; event_date: string; member_count: number }[]>([]);
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [billsLoaded, setBillsLoaded] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const router = useRouter();
-  const [step, setStep] = useState(1);
-  const [billing, setBilling] = useState<BillingSettings>({ ...DEFAULT_BILLING });
-  const submitting = useRef(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [copyFrom, setCopyFrom] = useState("")
+  const [pastBills, setPastBills] = useState<
+    { id: string; name: string; event_date: string; member_count: number }[]
+  >([])
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [billsLoaded, setBillsLoaded] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const router = useRouter()
+  const [step, setStep] = useState(1)
+  const [billing, setBilling] = useState<BillingSettings>({ ...DEFAULT_BILLING })
+  const submitting = useRef(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [draftLoaded, setDraftLoaded] = useState(false)
   useEffect(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem("wm-table-draft") || "null");
-      if (saved && typeof saved.tableName === "string" && typeof saved.eventDate === "string" && typeof saved.displayName === "string") {
-        setTableName(saved.tableName); setEventDate(saved.eventDate); setDisplayName(saved.displayName); setUsePassword(!!saved.usePassword);
-        if (typeof saved.copyFrom === "string") setCopyFrom(saved.copyFrom);
-        setBilling(billingSettings(saved.billing));
+      const saved = JSON.parse(sessionStorage.getItem("wm-table-draft") || "null")
+      if (
+        saved &&
+        typeof saved.tableName === "string" &&
+        typeof saved.eventDate === "string" &&
+        typeof saved.displayName === "string"
+      ) {
+        setTableName(saved.tableName)
+        setEventDate(saved.eventDate)
+        setDisplayName(saved.displayName)
+        setUsePassword(!!saved.usePassword)
+        if (typeof saved.copyFrom === "string") setCopyFrom(saved.copyFrom)
+        setBilling(billingSettings(saved.billing))
       }
-    } catch { /* optional draft recovery */ }
-    setDraftLoaded(true);
+    } catch {
+      /* optional draft recovery */
+    }
+    setDraftLoaded(true)
     const sync = () => {
-      setStep(window.location.hash === "#settings" ? 2 : 1);
-      setSaveError(null);
-    };
-    sync(); window.addEventListener("hashchange", sync); window.addEventListener("popstate", sync);
-    return () => { window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); };
-  }, []);
+      setStep(window.location.hash === "#settings" ? 2 : 1)
+      setSaveError(null)
+    }
+    sync()
+    window.addEventListener("hashchange", sync)
+    window.addEventListener("popstate", sync)
+    return () => {
+      window.removeEventListener("hashchange", sync)
+      window.removeEventListener("popstate", sync)
+    }
+  }, [])
   useEffect(() => {
-    if (draftLoaded) try { sessionStorage.setItem("wm-table-draft", JSON.stringify({ tableName, eventDate, displayName, usePassword, billing, copyFrom })); } catch { /* optional persistence */ }
-  }, [draftLoaded, tableName, eventDate, displayName, usePassword, billing, copyFrom]);
+    if (draftLoaded)
+      try {
+        sessionStorage.setItem(
+          "wm-table-draft",
+          JSON.stringify({ tableName, eventDate, displayName, usePassword, billing, copyFrom }),
+        )
+      } catch {
+        /* optional persistence */
+      }
+  }, [draftLoaded, tableName, eventDate, displayName, usePassword, billing, copyFrom])
   // 自分が参加している会計のうち、ほかに参加者がいるものを新しい順に出す。取れなくても作成はできる。
   useEffect(() => {
-    let active = true;
-    setBillsLoaded(false);
-    const token = getGuestToken();
-    fetch("/api/tables", { headers: token ? { "X-Guest-Token": token } : {}, signal: AbortSignal.timeout(15000) })
-      .then(res => res.ok ? res.json() : { tables: [] })
-      .then(data => { if (active) setPastBills((data.tables ?? []).filter((t: { member_count: number }) => t.member_count > 1)); })
+    let active = true
+    setBillsLoaded(false)
+    const token = getGuestToken()
+    fetch("/api/tables", {
+      headers: token ? { "X-Guest-Token": token } : {},
+      signal: AbortSignal.timeout(15000),
+    })
+      .then(res => (res.ok ? res.json() : { tables: [] }))
+      .then(data => {
+        if (active)
+          setPastBills(
+            (data.tables ?? []).filter((t: { member_count: number }) => t.member_count > 1),
+          )
+      })
       .catch(() => undefined)
-      .finally(() => { if (active) setBillsLoaded(true); });
-    return () => { active = false; };
-  }, [loadAttempt]);
+      .finally(() => {
+        if (active) setBillsLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [loadAttempt])
   const goToStep = (next: number) => {
-    window.history.pushState(null, "", next === 2 ? "#settings" : window.location.pathname);
-    setStep(next); setSaveError(null); heading.current?.focus();
-  };
+    window.history.pushState(null, "", next === 2 ? "#settings" : window.location.pathname)
+    setStep(next)
+    setSaveError(null)
+    heading.current?.focus()
+  }
 
   useEffect(() => {
-    const today = new Date();
-    setEventDate(prev => prev || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`);
+    const today = new Date()
+    setEventDate(
+      prev =>
+        prev ||
+        `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`,
+    )
     const loadDefaultName = async () => {
-      const identity = await fetchClientUser();
-      if (identity) setDisplayName(prev => prev || identity.nickname?.slice(0, 50) || "");
-    };
+      const identity = await fetchClientUser()
+      if (identity) setDisplayName(prev => prev || identity.nickname?.slice(0, 50) || "")
+    }
 
-    void loadDefaultName().catch(() => { toast.error("表示名を取得できません。入力して続けられます。"); });
-  }, []);
+    void loadDefaultName().catch(() => {
+      toast.error("表示名を取得できません。入力して続けられます。")
+    })
+  }, [])
 
-  const source = pastBills.find(bill => bill.id === copyFrom);
+  const source = pastBills.find(bill => bill.id === copyFrom)
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
     if (!tableName.trim() || !eventDate || !displayName.trim()) {
-      if (step !== 1) goToStep(1);
-      setSaveError("テーブル名、開催日、あなたの名前を入力してください。");
-      return;
+      if (step !== 1) goToStep(1)
+      setSaveError("テーブル名、開催日、あなたの名前を入力してください。")
+      return
     }
 
     if (copyFrom && !source) {
-      if (step !== 1) goToStep(1);
-      setSaveError("前の会計を確認できません。一覧を読み直すか「入れない」を選んでください。");
-      return;
+      if (step !== 1) goToStep(1)
+      setSaveError("前の会計を確認できません。一覧を読み直すか「入れない」を選んでください。")
+      return
     }
-    if (step === 1) { goToStep(2); return; }
-    if (submitting.current || !draftLoaded) return;
-    const settings = billingSettingsSchema.safeParse(billing);
-    if (!settings.success) { setSaveError("税率と1人あたりの金額を確認してください。"); return; }
-    submitting.current = true;
-    setIsLoading(true);
-    setSaveError(null);
+    if (step === 1) {
+      goToStep(2)
+      return
+    }
+    if (submitting.current || !draftLoaded) return
+    const settings = billingSettingsSchema.safeParse(billing)
+    if (!settings.success) {
+      setSaveError("税率と1人あたりの金額を確認してください。")
+      return
+    }
+    submitting.current = true
+    setIsLoading(true)
+    setSaveError(null)
 
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      let guestToken = getGuestToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      let guestToken = getGuestToken()
 
-      const identity = await fetchClientUser();
+      const identity = await fetchClientUser()
       if (!identity) {
-        const guest = await getOrCreateGuestSession(displayName.trim());
-        guestToken = guest.token;
+        const guest = await getOrCreateGuestSession(displayName.trim())
+        guestToken = guest.token
       }
 
       if (guestToken) {
-        headers["X-Guest-Token"] = guestToken;
+        headers["X-Guest-Token"] = guestToken
       }
 
-      const payload = { tableName: tableName.trim(), eventDate, displayName: displayName.trim(), usePassword, billingSettings: settings.data, ...(source ? { copyMembersFromTableId: source.id } : {}) };
-      const requestId = await operationId("wm-create-table", payload);
+      const payload = {
+        tableName: tableName.trim(),
+        eventDate,
+        displayName: displayName.trim(),
+        usePassword,
+        billingSettings: settings.data,
+        ...(source ? { copyMembersFromTableId: source.id } : {}),
+      }
+      const requestId = await operationId("wm-create-table", payload)
       const res = await fetch("/api/tables", {
         signal: AbortSignal.timeout(15000),
         method: "POST",
         headers,
         body: JSON.stringify({ ...payload, requestId }),
-      });
+      })
 
       if (res.status === 401) {
-        router.push("/auth/login?redirect=/group/create");
-        return;
+        router.push("/auth/login?redirect=/group/create")
+        return
       }
 
       if (!res.ok) {
-        const result = await res.json().catch(() => null);
-        setSaveError(result?.error || "作成できませんでした。入力を確認して、もう一度お試しください。");
-        return;
+        const result = await res.json().catch(() => null)
+        setSaveError(
+          result?.error || "作成できませんでした。入力を確認して、もう一度お試しください。",
+        )
+        return
       }
 
-      const { inviteToken } = (await res.json()) as { inviteToken: string };
+      const { inviteToken } = (await res.json()) as { inviteToken: string }
 
-      finishOperation("wm-create-table");
-      try { sessionStorage.removeItem("wm-table-draft"); } catch { /* optional persistence */ }
-      toast.success("テーブルを作成しました");
-      router.replace(`/group/table/${inviteToken}`);
+      finishOperation("wm-create-table")
+      try {
+        sessionStorage.removeItem("wm-table-draft")
+      } catch {
+        /* optional persistence */
+      }
+      toast.success("テーブルを作成しました")
+      router.replace(`/group/table/${inviteToken}`)
     } catch {
-      setSaveError("会計を作成できませんでした。入力は保持しています。通信を確認して再試行してください。");
+      setSaveError(
+        "会計を作成できませんでした。入力は保持しています。通信を確認して再試行してください。",
+      )
     } finally {
-      submitting.current = false;
-      setIsLoading(false);
+      submitting.current = false
+      setIsLoading(false)
     }
-  };
+  }
 
-  return <>
-    <SiteHeader active="/group" />
-    <main className="work-width table-create">
-      <Link className="plain-action mb-2" href="/group"><ArrowLeft size={16} aria-hidden />テーブル一覧</Link>
-      <div className="page-heading">
-        <div>
-          <p className="note mb-1">テーブルを作る<span className="ml-3">{step} / 2</span></p>
-          <h1 ref={heading} tabIndex={-1}>{step === 1 ? "テーブル情報" : "税・お通し・チャージ"}</h1>
-        </div>
-        <CheersArt />
-      </div>
-      <form className="space-y-5" onSubmit={handleSubmit}>
-        {step === 1 ? <fieldset className="create-info space-y-4" disabled={!draftLoaded || isLoading}>
+  return (
+    <>
+      <SiteHeader active="/group" />
+      <main className="work-width table-create">
+        <Link className="plain-action mb-2" href="/group">
+          <ArrowLeft size={16} aria-hidden />
+          テーブル一覧
+        </Link>
+        <div className="page-heading">
           <div>
-            <label className="block font-semibold mb-1.5" htmlFor="tableName">テーブル名</label>
-            <input className="straight-input" id="tableName" maxLength={100} placeholder="例　金曜の打ち上げ" required
-              value={tableName} onChange={e => setTableName(e.target.value)} />
+            <p className="note mb-1">
+              テーブルを作る<span className="ml-3">{step} / 2</span>
+            </p>
+            <h1 ref={heading} tabIndex={-1}>
+              {step === 1 ? "テーブル情報" : "税・お通し・チャージ"}
+            </h1>
           </div>
-          <div className="create-half">
-            <label className="block font-semibold mb-1.5" htmlFor="eventDate">開催日</label>
-            <input className="straight-input" id="eventDate" type="date" required value={eventDate}
-              onChange={e => setEventDate(e.target.value)} />
-          </div>
-          <div className="create-half">
-            <label className="block font-semibold mb-1.5" htmlFor="displayName">あなたの名前</label>
-            <input className="straight-input" id="displayName" autoComplete="nickname" maxLength={50} placeholder="例　ゆう" required
-              value={displayName} onChange={e => setDisplayName(e.target.value)} aria-describedby="display-note" />
-            <p className="line-note" id="display-note">参加者に表示される名前です。</p>
-          </div>
-          {(pastBills.length > 0 || copyFrom) && <div>
-            <label className="block font-semibold mb-1.5" htmlFor="copy-members">前の会計のメンバーを入れる</label>
-            <select id="copy-members" value={copyFrom} onChange={e => setCopyFrom(e.target.value)} className="straight-input">
-              <option value="">入れない</option>
-              {copyFrom && !source && <option value={copyFrom} disabled>{billsLoaded ? "前の会計を確認できません" : "確認中…"}</option>}
-              {pastBills.map(bill => <option key={bill.id} value={bill.id}>{bill.name}（{bill.event_date}・{bill.member_count}人）</option>)}
-            </select>
-            {copyFrom && !source && billsLoaded && <button className="action-link" type="button" onClick={() => { setLoadAttempt(i => i + 1); setSaveError(null); }}>一覧を読み直す</button>}
-            {source && <p className="line-note">自分以外の人の名前だけを追加します。注文やログイン情報は引き継ぎません。</p>}
-          </div>}
-          <div className="fine-rule pt-2">
-            <label className="flex min-h-11 items-center gap-3 font-semibold cursor-pointer" htmlFor="invite-password-enabled">
-              <input id="invite-password-enabled" type="checkbox" className="size-5 accent-primary" aria-describedby="invite-password-description"
-                checked={usePassword} onChange={e => setUsePassword(e.target.checked)} />
-              招待パスワードを付ける
-            </label>
-            <p className="note" id="invite-password-description">{usePassword
-              ? "作成後に表示されるパスワードを、参加する人に伝えてください。"
-              : "招待リンクを知っている人が参加できます。"}</p>
-          </div>
-        </fieldset> : <>
-          <div className="flex items-center justify-between gap-3 fine-rule pt-2">
-            <div className="min-w-0">
-              <p className="font-bold">{tableName}</p>
-              <p className="note">{eventDate} ・ 幹事 {displayName}{usePassword && " ・ パスワードあり"}</p>
-              {source && <p className="note">「{source.name}」のメンバーを追加</p>}
-            </div>
-            <button type="button" className="action-link shrink-0" disabled={isLoading} onClick={() => goToStep(1)}>
-              <ArrowLeft size={16} aria-hidden />戻る
-            </button>
-          </div>
-          <BillingFields value={billing} onChange={setBilling} disabled={isLoading} />
-        </>}
-        {saveError && <p role="alert" className="form-error">{saveError}</p>}
-        <button type="submit" className="main-action w-full" disabled={isLoading || !draftLoaded || (!!copyFrom && !billsLoaded)}>
-          {isLoading ? "作成中…" : step === 1 ? <>税・お通し・チャージの設定へ<ArrowRight size={18} aria-hidden /></> : "テーブルを作成"}
-        </button>
-      </form>
-    </main>
-  </>;
+          <CheersArt />
+        </div>
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          {step === 1 ? (
+            <fieldset className="create-info space-y-4" disabled={!draftLoaded || isLoading}>
+              <div>
+                <label className="block font-semibold mb-1.5" htmlFor="tableName">
+                  テーブル名
+                </label>
+                <input
+                  className="straight-input"
+                  id="tableName"
+                  maxLength={100}
+                  placeholder="例　金曜の打ち上げ"
+                  required
+                  value={tableName}
+                  onChange={e => setTableName(e.target.value)}
+                />
+              </div>
+              <div className="create-half">
+                <label className="block font-semibold mb-1.5" htmlFor="eventDate">
+                  開催日
+                </label>
+                <input
+                  className="straight-input"
+                  id="eventDate"
+                  type="date"
+                  required
+                  value={eventDate}
+                  onChange={e => setEventDate(e.target.value)}
+                />
+              </div>
+              <div className="create-half">
+                <label className="block font-semibold mb-1.5" htmlFor="displayName">
+                  あなたの名前
+                </label>
+                <input
+                  className="straight-input"
+                  id="displayName"
+                  autoComplete="nickname"
+                  maxLength={50}
+                  placeholder="例　ゆう"
+                  required
+                  value={displayName}
+                  onChange={e => setDisplayName(e.target.value)}
+                  aria-describedby="display-note"
+                />
+                <p className="line-note" id="display-note">
+                  参加者に表示される名前です。
+                </p>
+              </div>
+              {(pastBills.length > 0 || copyFrom) && (
+                <div>
+                  <label className="block font-semibold mb-1.5" htmlFor="copy-members">
+                    前の会計のメンバーを入れる
+                  </label>
+                  <select
+                    id="copy-members"
+                    value={copyFrom}
+                    onChange={e => setCopyFrom(e.target.value)}
+                    className="straight-input"
+                  >
+                    <option value="">入れない</option>
+                    {copyFrom && !source && (
+                      <option value={copyFrom} disabled>
+                        {billsLoaded ? "前の会計を確認できません" : "確認中…"}
+                      </option>
+                    )}
+                    {pastBills.map(bill => (
+                      <option key={bill.id} value={bill.id}>
+                        {bill.name}（{bill.event_date}・{bill.member_count}人）
+                      </option>
+                    ))}
+                  </select>
+                  {copyFrom && !source && billsLoaded && (
+                    <button
+                      className="action-link"
+                      type="button"
+                      onClick={() => {
+                        setLoadAttempt(i => i + 1)
+                        setSaveError(null)
+                      }}
+                    >
+                      一覧を読み直す
+                    </button>
+                  )}
+                  {source && (
+                    <p className="line-note">
+                      自分以外の人の名前だけを追加します。注文やログイン情報は引き継ぎません。
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="fine-rule pt-2">
+                <label
+                  className="flex min-h-11 items-center gap-3 font-semibold cursor-pointer"
+                  htmlFor="invite-password-enabled"
+                >
+                  <input
+                    id="invite-password-enabled"
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    aria-describedby="invite-password-description"
+                    checked={usePassword}
+                    onChange={e => setUsePassword(e.target.checked)}
+                  />
+                  招待パスワードを付ける
+                </label>
+                <p className="note" id="invite-password-description">
+                  {usePassword
+                    ? "作成後に表示されるパスワードを、参加する人に伝えてください。"
+                    : "招待リンクを知っている人が参加できます。"}
+                </p>
+              </div>
+            </fieldset>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3 fine-rule pt-2">
+                <div className="min-w-0">
+                  <p className="font-bold">{tableName}</p>
+                  <p className="note">
+                    {eventDate} ・ 幹事 {displayName}
+                    {usePassword && " ・ パスワードあり"}
+                  </p>
+                  {source && <p className="note">「{source.name}」のメンバーを追加</p>}
+                </div>
+                <button
+                  type="button"
+                  className="action-link shrink-0"
+                  disabled={isLoading}
+                  onClick={() => goToStep(1)}
+                >
+                  <ArrowLeft size={16} aria-hidden />
+                  戻る
+                </button>
+              </div>
+              <BillingFields value={billing} onChange={setBilling} disabled={isLoading} />
+            </>
+          )}
+          {saveError && (
+            <p role="alert" className="form-error">
+              {saveError}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="main-action w-full"
+            disabled={isLoading || !draftLoaded || (!!copyFrom && !billsLoaded)}
+          >
+            {isLoading ? (
+              "作成中…"
+            ) : step === 1 ? (
+              <>
+                税・お通し・チャージの設定へ
+                <ArrowRight size={18} aria-hidden />
+              </>
+            ) : (
+              "テーブルを作成"
+            )}
+          </button>
+        </form>
+      </main>
+    </>
+  )
 }

@@ -18,7 +18,8 @@ export async function POST(request: Request) {
   if (length > MAX_BODY) return new NextResponse("Payload Too Large", { status: 413 })
   const body = await readText(request, MAX_BODY)
   if (body === null) return new NextResponse("Payload Too Large", { status: 413 })
-  if (!verifyLineSignature(body, request.headers.get("x-line-signature"), channel.secret)) return new NextResponse("Unauthorized", { status: 401 })
+  if (!verifyLineSignature(body, request.headers.get("x-line-signature"), channel.secret))
+    return new NextResponse("Unauthorized", { status: 401 })
   let events: LineEvent[]
   try {
     const parsed = JSON.parse(body) as { events?: LineEvent[] }
@@ -34,5 +35,7 @@ export async function POST(request: Request) {
 }
 
 export function GET() {
-  return new NextResponse(lineEnabled() ? "Method Not Allowed" : "Not Found", { status: lineEnabled() ? 405 : 404 })
+  return new NextResponse(lineEnabled() ? "Method Not Allowed" : "Not Found", {
+    status: lineEnabled() ? 405 : 404,
+  })
 }

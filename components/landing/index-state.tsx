@@ -19,16 +19,26 @@ export function IndexState({ status }: { status: TableIndex["status"] }) {
       if (result.valid) router.refresh()
       else if (result.retryable) setFailed(true)
     })
-    return () => { current = false }
+    return () => {
+      current = false
+    }
   }, [status, router])
 
-  if (status === "missing") return <div role="alert" className="mb-6">
-    <p>アカウントを確認できません。ログアウトしてから、もう一度ログインしてください。</p>
-    <LogoutButton />
-  </div>
-  if (failed || status === "failed") return <div role="alert" className="mb-6">
-    <p>参加中のテーブルを読み込めませんでした。通信を確認してください。</p>
-    <button type="button" className="action-link" onClick={() => window.location.reload()}>再読み込み</button>
-  </div>
+  if (status === "missing")
+    return (
+      <div role="alert" className="mb-6">
+        <p>アカウントを確認できません。ログアウトしてから、もう一度ログインしてください。</p>
+        <LogoutButton />
+      </div>
+    )
+  if (failed || status === "failed")
+    return (
+      <div role="alert" className="mb-6">
+        <p>参加中のテーブルを読み込めませんでした。通信を確認してください。</p>
+        <button type="button" className="action-link" onClick={() => window.location.reload()}>
+          再読み込み
+        </button>
+      </div>
+    )
   return null
 }

@@ -14,7 +14,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const userId = await requestUserId(request)
   if (!userId) return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
   const { id } = await params
-  const parsed = z.object({ enabled: z.boolean() }).strict().safeParse(await readJson(request))
-  if (!z.string().uuid().safeParse(id).success || !parsed.success) return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
+  const parsed = z
+    .object({ enabled: z.boolean() })
+    .strict()
+    .safeParse(await readJson(request))
+  if (!z.string().uuid().safeParse(id).success || !parsed.success)
+    return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
   return setRecordSharing(userId, id, parsed.data.enabled)
 }

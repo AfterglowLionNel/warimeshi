@@ -1,3 +1,5 @@
+import { allocateYen } from "./money"
+
 // 少なめ 0.5 : 普通 1 : 多め 1.5。小数の誤差が出ないように、2倍した整数で持つ。
 export const WEIGHT_MULTIPLIERS = {
   less: 1,
@@ -13,7 +15,7 @@ export const FUN_ADJUSTMENT_TYPES = [
   "full_burden_roulette",
 ] as const
 
-type FunAdjustmentType = typeof FUN_ADJUSTMENT_TYPES[number]
+type FunAdjustmentType = (typeof FUN_ADJUSTMENT_TYPES)[number]
 
 export type FunAdjustment = {
   type: FunAdjustmentType
@@ -21,16 +23,20 @@ export type FunAdjustment = {
   amount?: number
 }
 
-function distributeAmount(memberAmounts: Record<string, number>, memberIds: string[], amount: number) {
+function distributeAmount(
+  memberAmounts: Record<string, number>,
+  memberIds: string[],
+  amount: number,
+) {
   if (amount <= 0 || memberIds.length === 0) return
 
-  const base = Math.floor(amount / memberIds.length)
-  let remainder = amount - base * memberIds.length
-
-  for (const id of memberIds) {
-    memberAmounts[id] = (memberAmounts[id] || 0) + base + (remainder > 0 ? 1 : 0)
-    if (remainder > 0) remainder -= 1
-  }
+  const shares = allocateYen(
+    amount,
+    memberIds.map(() => 1),
+  )
+  memberIds.forEach((id, i) => {
+    memberAmounts[id] = (memberAmounts[id] || 0) + shares[i]
+  })
 }
 
 function applyMemberDiscount(
@@ -45,7 +51,7 @@ function applyMemberDiscount(
   const discount = Math.min(amount, Math.max(0, currentAmount))
   if (discount <= 0) return
 
-  const recipients = memberIds.filter((id) => id !== targetMemberId)
+  const recipients = memberIds.filter(id => id !== targetMemberId)
   if (recipients.length === 0) return
 
   memberAmounts[targetMemberId] = currentAmount - discount
@@ -66,7 +72,11 @@ export function applyMemberExemption(
   }
 
   memberAmounts[exemptMemberId] = 0
-  distributeAmount(memberAmounts, memberIds.filter((id) => id !== exemptMemberId), currentAmount)
+  distributeAmount(
+    memberAmounts,
+    memberIds.filter(id => id !== exemptMemberId),
+    currentAmount,
+  )
 }
 
 export function applyFunAdjustment(
@@ -76,8 +86,9 @@ export function applyFunAdjustment(
   exemptMemberId: string | null,
 ) {
   if (funAdjustment.type === "none") return
-  const eligibleMemberIds = memberIds.filter((id) => id !== exemptMemberId)
-  if (!funAdjustment.targetMemberId || !eligibleMemberIds.includes(funAdjustment.targetMemberId)) return
+  const eligibleMemberIds = memberIds.filter(id => id !== exemptMemberId)
+  if (!funAdjustment.targetMemberId || !eligibleMemberIds.includes(funAdjustment.targetMemberId))
+    return
 
   if (funAdjustment.type === "full_burden_roulette") {
     const totalAmount = memberIds.reduce((sum, id) => sum + (memberAmounts[id] || 0), 0)
@@ -100,9 +111,15 @@ export function applyFunAdjustment(
       carriedAmount += currentAmount - roundedAmount
     }
 
-    memberAmounts[funAdjustment.targetMemberId] = (memberAmounts[funAdjustment.targetMemberId] || 0) + carriedAmount
+    memberAmounts[funAdjustment.targetMemberId] =
+      (memberAmounts[funAdjustment.targetMemberId] || 0) + carriedAmount
     return
   }
 
-  applyMemberDiscount(memberAmounts, eligibleMemberIds, funAdjustment.targetMemberId, funAdjustment.amount || 500)
+  applyMemberDiscount(
+    memberAmounts,
+    eligibleMemberIds,
+    funAdjustment.targetMemberId,
+    funAdjustment.amount || 500,
+  )
 }

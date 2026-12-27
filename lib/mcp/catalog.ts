@@ -1,7 +1,8 @@
 import { createMcpHandler, InMemoryServerEventBus } from "@modelcontextprotocol/server"
 import type { Actor } from "@/lib/oauth/server"
 import { compatibleCall } from "./compatibility"
-import { createWarimeshiServer, CATALOG_VERSION, ORDER_PAD_URI } from "./tools"
+import { createWarimeshiServer, CATALOG_VERSION } from "./server"
+import { ORDER_PAD_URI } from "./tools/order-pad"
 
 // A new worker starts with an empty map. A client reconnecting after a deploy
 // gets an invalidation, but reconnects on the same release don't loop. The
@@ -35,18 +36,30 @@ function reserve(userId: string) {
 }
 
 function full() {
-  return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "接続が多いため、しばらくしてからお試しください。" } },
-    { status: 429, headers: { "Retry-After": "30" } })
+  return Response.json(
+    {
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32000, message: "接続が多いため、しばらくしてからお試しください。" },
+    },
+    { status: 429, headers: { "Retry-After": "30" } },
+  )
 }
 
 export async function serveMcp(request: Request, actor: Actor, body: unknown, resource: URL) {
-  const listen = typeof body === "object" && body !== null && "method" in body && body.method === "subscriptions/listen"
+  const listen =
+    typeof body === "object" &&
+    body !== null &&
+    "method" in body &&
+    body.method === "subscriptions/listen"
   const release = listen ? reserve(actor.userId) : undefined
   if (listen && !release) return full()
   const bus = new InMemoryServerEventBus()
   let expiry: ReturnType<typeof setTimeout> | undefined
   const handler = createMcpHandler(() => createWarimeshiServer(actor), {
-    responseMode: "auto", legacy: "stateless", maxRequestBodySize: 262_144,
+    responseMode: "auto",
+    legacy: "stateless",
+    maxRequestBodySize: 262_144,
     bus: {
       publish: event => bus.publish(event),
       subscribe(listener) {
@@ -63,18 +76,27 @@ export async function serveMcp(request: Request, actor: Actor, body: unknown, re
   try {
     const response = await handler.fetch(request, {
       parsedBody: compatibleCall(body),
-      authInfo: { token: "[redacted]", clientId: actor.clientId, scopes: actor.scopes, resource,
-        extra: { userId: actor.userId, grantId: actor.grantId } },
+      authInfo: {
+        token: "[redacted]",
+        clientId: actor.clientId,
+        scopes: actor.scopes,
+        resource,
+        extra: { userId: actor.userId, grantId: actor.grantId },
+      },
     })
     // The SDK sends the acknowledgement first, then filters each notification
     // by the subscription and that grant's actual server capabilities.
     if (listen && bus.listenerCount) {
-      const notifications = (body as { params?: { notifications?: Record<string, unknown> } }).params?.notifications
+      const notifications = (body as { params?: { notifications?: Record<string, unknown> } })
+        .params?.notifications
       const grant = actor.grantId
-      if (notifications?.toolsListChanged && needsRefresh(grant + ":tools")) handler.notify.toolsChanged()
+      if (notifications?.toolsListChanged && needsRefresh(grant + ":tools"))
+        handler.notify.toolsChanged()
       if (actor.scopes.includes("bills.write")) {
-        if (notifications?.resourcesListChanged && needsRefresh(grant + ":resources")) handler.notify.resourcesChanged()
-        if (notifications?.resourceSubscriptions && needsRefresh(grant + ":pad")) handler.notify.resourceUpdated(ORDER_PAD_URI)
+        if (notifications?.resourcesListChanged && needsRefresh(grant + ":resources"))
+          handler.notify.resourcesChanged()
+        if (notifications?.resourceSubscriptions && needsRefresh(grant + ":pad"))
+          handler.notify.resourceUpdated(ORDER_PAD_URI)
       }
       expiry = setTimeout(() => void handler.close(), lifetime)
     }
@@ -116,11 +138,15 @@ export function legacyNotifications(signal: AbortSignal, actor: Actor) {
       if (needsRefresh(actor.grantId + ":legacy")) {
         write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}')
         if (actor.scopes.includes("bills.write")) {
-          write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/resources/list_changed"}')
+          write(
+            'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/resources/list_changed"}',
+          )
         }
       }
     },
-    cancel() { finish() },
+    cancel() {
+      finish()
+    },
   })
   return new Response(body, { headers: { "Content-Type": "text/event-stream" } })
 }

@@ -79,13 +79,14 @@ GoogleとLINEのログインは、それぞれのIDとシークレットを設�
 
 | コマンド | 内容 |
 |---|---|
-| `pnpm lint`、`pnpm typecheck`、`pnpm test` | lint、型検査、単体テスト |
+| `pnpm lint`、`pnpm format:check`、`pnpm typecheck`、`pnpm test` | lint、書式の検査、型検査、単体テスト |
+| `pnpm format` | Prettierで書式をそろえる |
 | `pnpm test:integration` | PostgreSQLを使う結合テスト。専用のデータベースが要る |
 | `pnpm test:http`、`pnpm test:permissions` | 起動中の開発サーバーに対する、HTTPの操作と権限の検査 |
 | `pnpm test:login` | ログイン画面と、認証を始めるまでの検査 |
 | `pnpm build` | 本番用のビルドと、生成したファイルの検査 |
 | `pnpm knowledge:check` | 画面の確認記録が、今のコードと合っているかの検査 |
-| `pnpm verify` | lint、型検査、単体テスト、確認記録の検査をまとめて実行する |
+| `pnpm verify` | lint、書式の検査、型検査、単体テスト、確認記録の検査をまとめて実行する |
 
 結合テストは、実行するたびにデータを消します。そのため、名前が `warimeshi_remediation_test` で始まるデータベースでしか動きません。初めて実行するときは、次のように作ります。
 
@@ -98,9 +99,9 @@ pnpm test:integration
 
 HTTPと権限の検査は、本番につながないように、接続先が `127.0.0.1` の開発サーバーと開発用のデータベースのときだけ動きます。権限の検査は、リクエスト数の上限に合わせて待つので、終わるまで数分かかります。
 
-`pnpm knowledge:check` は、画面の制作基準をまとめた非公開のリポジトリを使います。参照できない環境では失敗するので、`pnpm lint`、`pnpm typecheck`、`pnpm test` を個別に実行してください。
+`pnpm knowledge:check` は、画面の制作基準をまとめた非公開のリポジトリを使います。参照できない環境では失敗するので、`pnpm lint`、`pnpm format:check`、`pnpm typecheck`、`pnpm test` を個別に実行してください。
 
-GitHub Actionsでは、lint、型検査、単体テスト、本番用のビルド、依存パッケージの脆弱性の検査、確認記録の検査を行います。
+GitHub Actionsでは、2つのジョブを並行に実行します。1つは、lint、書式の検査、型検査、単体テスト、本番用のビルド、依存パッケージの脆弱性の検査、確認記録の検査です。もう1つは、PostgreSQLを使う結合テストと、本番用のビルドを起動して行う検査です。HTTPの操作、公開ページ、ログインの設定、AIアプリとの連携、権限、データベースの停止と復旧を確かめます。
 
 ## 文書
 

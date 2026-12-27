@@ -9,20 +9,20 @@
   /* shadcn 互換トークン (新パレットへマップ) */
   --background: #fffefa;
   --foreground: #29261f;
-  --card: #FFFFFF;
+  --card: #ffffff;
   --card-foreground: #29261f;
-  --popover: #FFFFFF;
+  --popover: #ffffff;
   --popover-foreground: #29261f;
   --primary: #ad391f;
-  --primary-foreground: #FFFFFF;
+  --primary-foreground: #ffffff;
   --secondary: #f6f3ec;
   --secondary-foreground: #29261f;
   --muted: #f6f3ec;
   --muted-foreground: #5e594f;
-  --accent: #F6E4DE;
-  --accent-foreground: #A93E2A;
-  --destructive: #B23A2E;
-  --destructive-foreground: #FFFFFF;
+  --accent: #f6e4de;
+  --accent-foreground: #a93e2a;
+  --destructive: #b23a2e;
+  --destructive-foreground: #ffffff;
   --border: #e5dfd5;
   --input: #e5dfd5;
   --ring: #ad391f;
@@ -35,13 +35,15 @@
   --wm-ink-2: #5e594f;
   --wm-ink-3: #70695f;
   --wm-accent: #ad391f;
-  --wm-accent-pressed: #A93E2A;
-  --wm-accent-soft: #F6E4DE;
-  --wm-success: #3F6B4E;
+  --wm-accent-pressed: #a93e2a;
+  --wm-accent-soft: #f6e4de;
+  --wm-success: #3f6b4e;
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif;
+  --font-sans:
+    var(--font-inter), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo,
+    "Noto Sans JP", sans-serif;
   --font-mono: var(--font-inter), "SF Pro Text", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -1,0 +1,5 @@
+# git blame で飛ばすコミット。GitHub の表示では自動で使われる。手元では次の設定をする。
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Prettier で全体の書式をそろえた
+1377da3e02cd2f5a42e71694c7e856a6cb653f86

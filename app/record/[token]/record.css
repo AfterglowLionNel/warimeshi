@@ -1,11 +1,30 @@
-.record-sheet { display: grid; gap: 30px; align-items: start; }
-.record-line {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  border-top: 1px solid var(--wm-line); padding-block: 10px;
+.record-sheet {
+  display: grid;
+  gap: 30px;
+  align-items: start;
 }
-.record-line > :last-child { margin-left: auto; white-space: nowrap; }
-.record-line strong { font-size: 1.1rem; }
+.record-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--wm-line);
+  padding-block: 10px;
+}
+.record-line > :last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.record-line strong {
+  font-size: 1.1rem;
+}
 @media (min-width: 900px) {
-  .record-sheet { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; }
-  .record-page .page-heading { border-bottom: 1px solid var(--wm-line); padding-bottom: 16px; }
+  .record-sheet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 56px;
+  }
+  .record-page .page-heading {
+    border-bottom: 1px solid var(--wm-line);
+    padding-bottom: 16px;
+  }
 }

@@ -29,9 +29,14 @@ export async function DELETE(request: Request) {
   if (fail) return fail
   const userId = await currentUser()
   if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
-  const parsed = z.object({ grantId: z.string().uuid() }).strict().safeParse(await readJson(request))
-  if (!parsed.success) return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
+  const parsed = z
+    .object({ grantId: z.string().uuid() })
+    .strict()
+    .safeParse(await readJson(request))
+  if (!parsed.success)
+    return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
   const done = await revokeGrant(userId, parsed.data.grantId)
-  return done ? NextResponse.json({ success: true }) : NextResponse.json({ error: "連携が見つかりません" }, { status: 404 })
+  return done
+    ? NextResponse.json({ success: true })
+    : NextResponse.json({ error: "連携が見つかりません" }, { status: 404 })
 }
-

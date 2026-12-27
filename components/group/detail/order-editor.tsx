@@ -12,7 +12,8 @@ import type { DisplayOrder } from "@/lib/utils/order-ledger"
 
 function sharedKey(tableId: string, entry: DisplayOrder) {
   return {
-    tableId, sharedGroupId: entry.key,
+    tableId,
+    sharedGroupId: entry.key,
     expected: entry.orders.map(o => ({ id: o.id, updatedAt: o.updated_at })),
   }
 }
@@ -20,7 +21,10 @@ function sharedKey(tableId: string, entry: DisplayOrder) {
 async function removeOrder(tableId: string, entry: DisplayOrder, refresh: () => Promise<void>) {
   try {
     const res = await fetch(entry.isGrouped ? "/api/orders" : `/api/orders/${entry.key}`, {
-      method: "DELETE", headers: entry.isGrouped ? menuHeaders() : { ...menuHeaders(), "X-Order-Updated-At": entry.orders[0].updated_at },
+      method: "DELETE",
+      headers: entry.isGrouped
+        ? menuHeaders()
+        : { ...menuHeaders(), "X-Order-Updated-At": entry.orders[0].updated_at },
       signal: AbortSignal.timeout(15000),
       ...(entry.isGrouped ? { body: JSON.stringify(sharedKey(tableId, entry)) } : {}),
     })
@@ -38,7 +42,14 @@ function integer(raw: string) {
   return /^\d+$/.test(raw) ? Number(raw) : NaN
 }
 
-export function OrderEditor({ entry, tableId, members, onCancel, onSaved, returnFocus }: {
+export function OrderEditor({
+  entry,
+  tableId,
+  members,
+  onCancel,
+  onSaved,
+  returnFocus,
+}: {
   entry: DisplayOrder
   tableId: string
   members: TableMember[]
@@ -60,7 +71,11 @@ export function OrderEditor({ entry, tableId, members, onCancel, onSaved, return
   let total = NaN
   if (totalOnly) total = integer(amount)
   else {
-    try { total = orderTotal(integer(price), integer(qty)) } catch { /* invalid drafts have no preview */ }
+    try {
+      total = orderTotal(integer(price), integer(qty))
+    } catch {
+      /* invalid drafts have no preview */
+    }
   }
   const valid = Number.isSafeInteger(total) && total >= 0 && total <= MAX_ORDER_TOTAL
 
@@ -68,16 +83,28 @@ export function OrderEditor({ entry, tableId, members, onCancel, onSaved, return
     if (pending || !valid) return
     setPending(true)
     setError("")
-    const body = entry.isGrouped ? {
-      ...sharedKey(tableId, entry), itemName: name.trim(), totalAmount: total,
-      ...(!totalOnly && { sourceUnitPrice: integer(price), sourceQuantity: integer(qty) }),
-    } : {
-      updates: { member_id: member, item_name: name.trim() || null, unit_price: integer(price),
-        quantity: integer(qty), expected_updated_at: order.updated_at },
-    }
+    const body = entry.isGrouped
+      ? {
+          ...sharedKey(tableId, entry),
+          itemName: name.trim(),
+          totalAmount: total,
+          ...(!totalOnly && { sourceUnitPrice: integer(price), sourceQuantity: integer(qty) }),
+        }
+      : {
+          updates: {
+            member_id: member,
+            item_name: name.trim() || null,
+            unit_price: integer(price),
+            quantity: integer(qty),
+            expected_updated_at: order.updated_at,
+          },
+        }
     try {
       const res = await fetch(entry.isGrouped ? "/api/orders" : `/api/orders/${entry.key}`, {
-        method: "PATCH", headers: menuHeaders(), body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
+        method: "PATCH",
+        headers: menuHeaders(),
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => null)
@@ -93,67 +120,158 @@ export function OrderEditor({ entry, tableId, members, onCancel, onSaved, return
     }
   }
 
-  return <Dialog open onOpenChange={open => { if (!open && !pending) onCancel() }}>
-    <DialogContent className="order-edit-dialog" showCloseButton={!pending}
-      onOpenAutoFocus={event => { event.preventDefault(); heading.current?.focus() }}
-      onCloseAutoFocus={event => { event.preventDefault(); returnFocus() }}>
-      <DialogTitle ref={heading} tabIndex={-1} className="outline-none">注文を編集</DialogTitle>
-      <DialogDescription className={entry.isGrouped ? "note" : "sr-only"}>
-        {entry.isGrouped ? entry.memberNames.join("、") + "でシェアした注文全体を変更します。" :
-          `${entry.memberNames[0]}の${entry.itemName || "品名なし"}。品名、単価、数量、注文した人を変更できます。`}
-      </DialogDescription>
-      <form className="order-editor" onSubmit={event => { event.preventDefault(); void save() }}>
-        <fieldset disabled={pending} className="grid gap-4 min-w-0">
-          <label>品名
-            <input className="straight-input" maxLength={200} value={name} onChange={e => setName(e.target.value)} />
-          </label>
-          {totalOnly ? <div>
-            <label htmlFor="edit-total">シェアした合計</label>
-            <NumberField id="edit-total" value={amount} onChange={setAmount} />
-            <button type="button" className="action-link" onClick={() => setTotalOnly(false)}>単価と数量を入力</button>
-          </div> : <div>
-            <div className="edit-numbers">
+  return (
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open && !pending) onCancel()
+      }}
+    >
+      <DialogContent
+        className="order-edit-dialog"
+        showCloseButton={!pending}
+        onOpenAutoFocus={event => {
+          event.preventDefault()
+          heading.current?.focus()
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault()
+          returnFocus()
+        }}
+      >
+        <DialogTitle ref={heading} tabIndex={-1} className="outline-none">
+          注文を編集
+        </DialogTitle>
+        <DialogDescription className={entry.isGrouped ? "note" : "sr-only"}>
+          {entry.isGrouped
+            ? entry.memberNames.join("、") + "でシェアした注文全体を変更します。"
+            : `${entry.memberNames[0]}の${entry.itemName || "品名なし"}。品名、単価、数量、注文した人を変更できます。`}
+        </DialogDescription>
+        <form
+          className="order-editor"
+          onSubmit={event => {
+            event.preventDefault()
+            void save()
+          }}
+        >
+          <fieldset disabled={pending} className="grid gap-4 min-w-0">
+            <label>
+              品名
+              <input
+                className="straight-input"
+                maxLength={200}
+                value={name}
+                onChange={e => setName(e.target.value)}
+              />
+            </label>
+            {totalOnly ? (
               <div>
-                <label htmlFor="edit-price">単価</label>
-                <NumberField id="edit-price" value={price} onChange={setPrice} />
+                <label htmlFor="edit-total">シェアした合計</label>
+                <NumberField id="edit-total" value={amount} onChange={setAmount} />
+                <button type="button" className="action-link" onClick={() => setTotalOnly(false)}>
+                  単価と数量を入力
+                </button>
               </div>
+            ) : (
               <div>
-                <label htmlFor="edit-qty">数量</label>
-                <div className="edit-quantity">
-                  <button type="button" aria-label="数量を減らす" disabled={!(quantity > 1 && quantity <= 10000)}
-                    onClick={() => setQty(String(quantity - 1))}><Minus size={17} aria-hidden /></button>
-                  <NumberField id="edit-qty" unit="" value={qty} onChange={setQty} onFocus={e => e.target.select()} />
-                  <button type="button" aria-label="数量を増やす" disabled={!(quantity >= 0 && quantity < 10000)}
-                    onClick={() => setQty(String(quantity + 1))}><Plus size={17} aria-hidden /></button>
+                <div className="edit-numbers">
+                  <div>
+                    <label htmlFor="edit-price">単価</label>
+                    <NumberField id="edit-price" value={price} onChange={setPrice} />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-qty">数量</label>
+                    <div className="edit-quantity">
+                      <button
+                        type="button"
+                        aria-label="数量を減らす"
+                        disabled={!(quantity > 1 && quantity <= 10000)}
+                        onClick={() => setQty(String(quantity - 1))}
+                      >
+                        <Minus size={17} aria-hidden />
+                      </button>
+                      <NumberField
+                        id="edit-qty"
+                        unit=""
+                        value={qty}
+                        onChange={setQty}
+                        onFocus={e => e.target.select()}
+                      />
+                      <button
+                        type="button"
+                        aria-label="数量を増やす"
+                        disabled={!(quantity >= 0 && quantity < 10000)}
+                        onClick={() => setQty(String(quantity + 1))}
+                      >
+                        <Plus size={17} aria-hidden />
+                      </button>
+                    </div>
+                  </div>
                 </div>
+                {!entry.source && (
+                  <button type="button" className="action-link" onClick={() => setTotalOnly(true)}>
+                    合計で入力
+                  </button>
+                )}
               </div>
+            )}
+            {!entry.isGrouped && (
+              <label>
+                注文した人
+                <select
+                  className="straight-input"
+                  value={member}
+                  onChange={e => setMember(e.target.value)}
+                >
+                  {members.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.display_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!valid && (
+              <span role="alert" className="form-error">
+                {totalOnly
+                  ? "合計は0〜100,000,000円の整数です。"
+                  : "単価は0〜10,000,000円、数量は1〜10,000個で、合計は100,000,000円以内です。"}
+              </span>
+            )}
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="edit-subtotal">
+              <ConfirmAction
+                title={entry.isGrouped ? "シェアした注文を削除しますか？" : "注文を削除しますか？"}
+                detail={`${entry.memberNames.join("、")}の「${entry.itemName || "品名なし"}」${entry.totalAmount.toLocaleString("ja-JP")}円を削除します。`}
+                action="削除する"
+                onConfirm={() => {
+                  setPending(true)
+                  void removeOrder(tableId, entry, onSaved).finally(() => setPending(false))
+                }}
+              >
+                <button className="plain-action" type="button">
+                  この注文を削除
+                </button>
+              </ConfirmAction>
+              <strong aria-live="polite" aria-atomic="true">
+                合計 {valid ? total.toLocaleString("ja-JP") + "円" : "—"}
+              </strong>
             </div>
-            {!entry.source && <button type="button" className="action-link" onClick={() => setTotalOnly(true)}>合計で入力</button>}
-          </div>}
-          {!entry.isGrouped && <label>注文した人
-            <select className="straight-input" value={member} onChange={e => setMember(e.target.value)}>
-              {members.map(m => <option key={m.id} value={m.id}>{m.display_name}</option>)}
-            </select>
-          </label>}
-          {!valid && <span role="alert" className="form-error">{totalOnly ? "合計は0〜100,000,000円の整数です。" : "単価は0〜10,000,000円、数量は1〜10,000個で、合計は100,000,000円以内です。"}</span>}
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="edit-subtotal">
-            <ConfirmAction title={entry.isGrouped ? "シェアした注文を削除しますか？" : "注文を削除しますか？"}
-              detail={`${entry.memberNames.join("、")}の「${entry.itemName || "品名なし"}」${entry.totalAmount.toLocaleString("ja-JP")}円を削除します。`}
-              action="削除する" onConfirm={() => {
-                setPending(true)
-                void removeOrder(tableId, entry, onSaved).finally(() => setPending(false))
-              }}>
-              <button className="plain-action" type="button">この注文を削除</button>
-            </ConfirmAction>
-            <strong aria-live="polite" aria-atomic="true">合計 {valid ? total.toLocaleString("ja-JP") + "円" : "—"}</strong>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="outline-action" onClick={onCancel}>キャンセル</button>
-            <button type="submit" className="main-action" disabled={!valid}>{pending ? "保存中…" : "保存する"}</button>
-          </div>
-        </fieldset>
-      </form>
-    </DialogContent>
-  </Dialog>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="outline-action" onClick={onCancel}>
+                キャンセル
+              </button>
+              <button type="submit" className="main-action" disabled={!valid}>
+                {pending ? "保存中…" : "保存する"}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
 }

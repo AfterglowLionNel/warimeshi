@@ -1,0 +1,19 @@
+# 生成したもの
+pnpm-lock.yaml
+next-env.d.ts
+knowledge-compliance.json
+lib/db/migrations/
+lib/mcp/widget/*.generated.ts
+
+# Next.js が書き換える
+tsconfig.json
+
+# そのまま配るもの。sw.js は1文字でも変わると、ブラウザーが Service Worker を入れ直す
+public/
+
+# AIアプリの中に出す画面。1つの文字列にまとめて配るので、空白も中身になる
+widgets/
+
+# 文書。表の幅をそろえると、1行の変更で表全体の差分になる
+*.md
+docs/

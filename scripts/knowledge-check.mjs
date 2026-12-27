@@ -9,17 +9,37 @@ const reference = resolve(project, manifest.knowledgeRoot)
 if (!existsSync(reference)) {
   const local = existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}
   const source = process.env.DESIGN_MOTION_KNOWLEDGE || local.DESIGN_MOTION_KNOWLEDGE
-  if (!source || !existsSync(source)) throw new Error("DesignMotionKnowledgeの原本がありません。DESIGN_MOTION_KNOWLEDGEを既存のcheckoutへ設定してください。参照確認は省略しません。")
+  if (!source || !existsSync(source))
+    throw new Error(
+      "DesignMotionKnowledgeの原本がありません。DESIGN_MOTION_KNOWLEDGEを既存のcheckoutへ設定してください。参照確認は省略しません。",
+    )
   symlinkSync(realpathSync(source), reference, process.platform === "win32" ? "junction" : "dir")
 }
 const root = realpathSync(reference)
 const release = process.argv.includes("--release")
 const snapshot = process.argv.includes("--snapshot")
-if (!manifest.auditRoot) throw new Error("knowledge-compliance.json に確認記録のフォルダー auditRoot が必要です。")
+if (!manifest.auditRoot)
+  throw new Error("knowledge-compliance.json に確認記録のフォルダー auditRoot が必要です。")
 const commands = [
-  [join(root, "scripts/check-site-contract.mjs"), "--project", project, ...(snapshot ? ["--snapshot"] : release ? ["--release"] : [])],
+  [
+    join(root, "scripts/check-site-contract.mjs"),
+    "--project",
+    project,
+    ...(snapshot ? ["--snapshot"] : release ? ["--release"] : []),
+  ],
   // The v2 site-delivery checker validates reviews, matching screenshots and evidence itself.
-  ...(manifest.version === 1 && !snapshot ? [[join(root, "scripts/check-copied-site-audit.mjs"), "--project", project, "--audit", manifest.auditRoot, ...(release ? ["--release"] : [])]] : []),
+  ...(manifest.version === 1 && !snapshot
+    ? [
+        [
+          join(root, "scripts/check-copied-site-audit.mjs"),
+          "--project",
+          project,
+          "--audit",
+          manifest.auditRoot,
+          ...(release ? ["--release"] : []),
+        ],
+      ]
+    : []),
 ]
 for (const args of commands) {
   const run = spawnSync(process.execPath, args, { stdio: "inherit" })

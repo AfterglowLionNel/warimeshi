@@ -18,7 +18,10 @@ export function LogoutButton({ variant, className }: LogoutButtonProps) {
     try {
       // The POST already signs out with Auth.js. A guest is a separate session.
       const res = await fetch("/auth/logout", {
-        method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000),
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
       })
       if (!res.ok || !(await res.json())?.ok) throw new Error("logout")
       window.location.replace("/")
@@ -29,7 +32,13 @@ export function LogoutButton({ variant, className }: LogoutButtonProps) {
   }
 
   return (
-    <Button type="button" variant={variant} className={className} disabled={isPending} onClick={() => void logout()}>
+    <Button
+      type="button"
+      variant={variant}
+      className={className}
+      disabled={isPending}
+      onClick={() => void logout()}
+    >
       <Icon className={cn("h-4 w-4", isPending && "animate-spin")} />
       ログアウト
     </Button>

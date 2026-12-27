@@ -3,7 +3,8 @@ import { requestUserId } from "@/lib/auth/request-user"
 import { readTableView } from "@/lib/services/table-view"
 
 const headers = { "Cache-Control": "private, no-store" }
-const failure = (status: number) => Response.json({ error: "テーブルを読み込めません。" }, { status, headers })
+const failure = (status: number) =>
+  Response.json({ error: "テーブルを読み込めません。" }, { status, headers })
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

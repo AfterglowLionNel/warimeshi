@@ -1,4 +1,4 @@
-import "server-only";
+import "server-only"
 
 // Route Handlers の状態変更 (POST/PATCH/DELETE) で同一オリジンを強制するヘルパ。
 // Next.js v14+ では Server Actions は自動的に Origin/Host を比較してくれるが、
@@ -15,64 +15,67 @@ import "server-only";
 //   - 開発時は localhost も許容 (NODE_ENV !== production)
 
 function envOrigin(value: string | undefined): string | null {
-  if (!value) return null;
+  if (!value) return null
   try {
-    return new URL(value).origin;
+    return new URL(value).origin
   } catch {
-    return null;
+    return null
   }
 }
 
 function allowedOrigins(): Set<string> {
-  const out = new Set<string>();
-  const authOrigin = envOrigin(process.env.AUTH_URL);
-  const siteOrigin = envOrigin(process.env.NEXT_PUBLIC_SITE_URL);
-  if (authOrigin) out.add(authOrigin);
-  if (siteOrigin) out.add(siteOrigin);
+  const out = new Set<string>()
+  const authOrigin = envOrigin(process.env.AUTH_URL)
+  const siteOrigin = envOrigin(process.env.NEXT_PUBLIC_SITE_URL)
+  if (authOrigin) out.add(authOrigin)
+  if (siteOrigin) out.add(siteOrigin)
   if (process.env.NODE_ENV !== "production") {
-    out.add("http://localhost:3000");
-    out.add("http://localhost:3001");
-    out.add("http://127.0.0.1:3000");
-    out.add("http://127.0.0.1:3001");
+    out.add("http://localhost:3000")
+    out.add("http://localhost:3001")
+    out.add("http://127.0.0.1:3000")
+    out.add("http://127.0.0.1:3001")
   }
-  return out;
+  return out
 }
 
 function originOf(value: string | null): string | null {
-  if (!value) return null;
+  if (!value) return null
   try {
-    return new URL(value).origin;
+    return new URL(value).origin
   } catch {
-    return null;
+    return null
   }
 }
 
 export function isSameOriginRequest(request: Request): boolean {
-  const allow = allowedOrigins();
+  const allow = allowedOrigins()
   // Production uses configured origins only. Do not trust caller-supplied forwarded headers.
-  if (process.env.NODE_ENV !== "production") allow.add(new URL(request.url).origin);
+  if (process.env.NODE_ENV !== "production") allow.add(new URL(request.url).origin)
 
-  const origin = request.headers.get("origin");
+  const origin = request.headers.get("origin")
   if (origin) {
-    return allow.has(origin);
+    return allow.has(origin)
   }
 
   // Origin が無い場合は Referer をフォールバック
-  const referer = originOf(request.headers.get("referer"));
+  const referer = originOf(request.headers.get("referer"))
   if (referer) {
-    return allow.has(referer);
+    return allow.has(referer)
   }
 
   // どちらも無いリクエストは CSRF と見做して拒否
-  return false;
+  return false
 }
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server"
 
 // state-changing API の冒頭で呼び、null なら処理続行、Response なら早期 return する。
 //   const fail = requireSameOrigin(request)
 //   if (fail) return fail
 export function requireSameOrigin(request: Request): NextResponse | null {
-  if (isSameOriginRequest(request)) return null;
-  return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (isSameOriginRequest(request)) return null
+  return NextResponse.json(
+    { error: "操作を受け付けられませんでした。ページを開き直してください。" },
+    { status: 403 },
+  )
 }

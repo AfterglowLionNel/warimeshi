@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useCallback, useState } from "react"
 
-export type TableEventType = "order:created" | "order:updated" | "order:deleted" | "member:joined" | "member:left" | "payment:updated" | "table:updated"
+export type TableEventType =
+  | "order:created"
+  | "order:updated"
+  | "order:deleted"
+  | "member:joined"
+  | "member:left"
+  | "payment:updated"
+  | "table:updated"
 
 interface TableEvent {
   type: TableEventType
@@ -17,7 +24,11 @@ interface UseTableEventsOptions {
   fallbackInterval?: number
 }
 
-export function useTableEvents({ tableId, onEvent, fallbackInterval = 30000 }: UseTableEventsOptions) {
+export function useTableEvents({
+  tableId,
+  onEvent,
+  fallbackInterval = 30000,
+}: UseTableEventsOptions) {
   const [connected, setConnected] = useState<boolean | null>(null)
   const eventSourceRef = useRef<EventSource | null>(null)
   const fallbackRef = useRef<NodeJS.Timeout | null>(null)
@@ -43,10 +54,9 @@ export function useTableEvents({ tableId, onEvent, fallbackInterval = 30000 }: U
       if (generation !== generationRef.current) return
       setConnected(true)
       retryCountRef.current = 0 // 接続成功時にリセット
-
     }
 
-    es.onmessage = (e) => {
+    es.onmessage = e => {
       if (generation !== generationRef.current) return
       try {
         const event = JSON.parse(e.data) as TableEvent
@@ -87,9 +97,11 @@ export function useTableEvents({ tableId, onEvent, fallbackInterval = 30000 }: U
     const generation = generationRef.current
     startSSE()
     // Multiple server workers cannot share the in-process emitter. Reconcile even while SSE is connected.
-    if (!fallbackRef.current) fallbackRef.current = setInterval(() => {
-      if (document.visibilityState === "visible") onEventRef.current({ type: "order:updated", tableId, timestamp: Date.now() })
-    }, fallbackInterval)
+    if (!fallbackRef.current)
+      fallbackRef.current = setInterval(() => {
+        if (document.visibilityState === "visible")
+          onEventRef.current({ type: "order:updated", tableId, timestamp: Date.now() })
+      }, fallbackInterval)
 
     return () => {
       generationRef.current = generation + 1

@@ -26,7 +26,12 @@ export type Preview = {
   payers: SettlementPayer[]
   members: { id: string; displayName: string }[]
   transfers: { from: string; to: string; amount: number }[]
-  paidConflicts: { fromMemberId: string; toMemberId: string; paidAmount: number; nextAmount: number }[]
+  paidConflicts: {
+    fromMemberId: string
+    toMemberId: string
+    paidAmount: number
+    nextAmount: number
+  }[]
 }
 
 function headers(): Record<string, string> {
@@ -35,7 +40,13 @@ function headers(): Record<string, string> {
 }
 
 /** Both columns use one GET. Keep a local draft intact when another client updates the table. */
-export function useSettlement(tableId: string, active: boolean, refresh: number, dirty: boolean, apply: (value: Settlement) => void) {
+export function useSettlement(
+  tableId: string,
+  active: boolean,
+  refresh: number,
+  dirty: boolean,
+  apply: (value: Settlement) => void,
+) {
   const [saved, setSaved] = useState<Settlement | null>(null)
   const [failed, setFailed] = useState(false)
   const [changed, setChanged] = useState(false)
@@ -59,7 +70,8 @@ export function useSettlement(tableId: string, active: boolean, refresh: number,
     async function fetchSaved() {
       try {
         const response = await fetch(`/api/payments?tableId=${tableId}`, {
-          headers: headers(), signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+          headers: headers(),
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
         })
         if (!response.ok) throw new Error("settlement")
         const next: Settlement = await response.json()
@@ -84,9 +96,15 @@ export function useSettlement(tableId: string, active: boolean, refresh: number,
 }
 
 /** Each preview belongs to one exact set of inputs and table updates. Never enable save with an old result. */
-export function useSettlementPreview(body: string | null, revision: string | undefined, refresh: number) {
+export function useSettlementPreview(
+  body: string | null,
+  revision: string | undefined,
+  refresh: number,
+) {
   const key = body && revision ? `${refresh}:${revision}:${body}` : null
-  const [result, setResult] = useState<{ key: string; value?: Preview; error?: string } | null>(null)
+  const [result, setResult] = useState<{ key: string; value?: Preview; error?: string } | null>(
+    null,
+  )
   useEffect(() => {
     if (!key || !body || !revision) return
     const abort = new AbortController()
@@ -94,8 +112,13 @@ export function useSettlementPreview(body: string | null, revision: string | und
       const failed = "金額を確認できませんでした。通信状況を確認して再試行してください。"
       try {
         const response = await fetch("/api/payments/preview", {
-          method: "POST", body,
-          headers: { ...headers(), "Content-Type": "application/json", "X-Settlement-Revision": revision },
+          method: "POST",
+          body,
+          headers: {
+            ...headers(),
+            "Content-Type": "application/json",
+            "X-Settlement-Revision": revision,
+          },
           signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
         })
         const value = await response.json()
@@ -106,7 +129,10 @@ export function useSettlementPreview(body: string | null, revision: string | und
         if (!abort.signal.aborted) setResult({ key, error: failed })
       }
     }, 180)
-    return () => { window.clearTimeout(timer); abort.abort() }
+    return () => {
+      window.clearTimeout(timer)
+      abort.abort()
+    }
   }, [key, body, revision])
   const current = result?.key === key ? result : null
   return { preview: current?.value, error: current?.error, pending: !!key && !current }

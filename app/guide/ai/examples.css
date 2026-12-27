@@ -1,113 +1,394 @@
 /* Conversation samples are opened deliberately from a list of tasks. */
-.example-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(24px, 3vw, 46px); }
+.example-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(24px, 3vw, 46px);
+}
 .example-picker a {
-  display: grid; grid-template-columns: 22px minmax(0, 1fr) 16px; gap: 12px; align-items: center;
-  padding-block: 20px; border-bottom: 1px solid var(--wm-line); font-weight: 600;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: center;
+  padding-block: 20px;
+  border-bottom: 1px solid var(--wm-line);
+  font-weight: 600;
 }
-.example-picker a svg { color: var(--muted-ink); }
-.example-picker small { display: block; font-size: .9rem; color: var(--muted-ink); font-weight: 400; margin-top: 2px; }
-.examples-back { color: var(--muted-ink); margin-bottom: 12px; }
+.example-picker a svg {
+  color: var(--muted-ink);
+}
+.example-picker small {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--muted-ink);
+  font-weight: 400;
+  margin-top: 2px;
+}
+.examples-back {
+  color: var(--muted-ink);
+  margin-bottom: 12px;
+}
 @media (hover: hover) {
-  .example-picker a:hover, .example-picker a:hover svg { color: var(--primary); }
-  .practice-pad button:not(.main-action):hover { background-color: var(--wm-surface); color: var(--primary); }
+  .example-picker a:hover,
+  .example-picker a:hover svg {
+    color: var(--primary);
+  }
+  .practice-pad button:not(.main-action):hover {
+    background-color: var(--wm-surface);
+    color: var(--primary);
+  }
 }
-.example-pair { gap: clamp(22px, 3.4vw, 56px); }
+.example-pair {
+  gap: clamp(22px, 3.4vw, 56px);
+}
 .example-window {
   --chat-line: #e4e4e4;
-  overflow: hidden; border: 1px solid #d3d3d3; border-radius: 17px; padding: 0 17px 16px;
-  color: #202020; background: #fff; line-height: 1.62;
+  overflow: hidden;
+  border: 1px solid #d3d3d3;
+  border-radius: 17px;
+  padding: 0 17px 16px;
+  color: #202020;
+  background: #fff;
+  line-height: 1.62;
 }
-.example-window-head, .example-window-head strong, .example-compose { display: flex; align-items: center; }
-.example-window-head {
-  justify-content: space-between; min-height: 50px; border-bottom: 1px solid var(--chat-line);
-  margin-inline: -17px; padding-inline: 18px;
-}
-.example-window-head strong { font-size: 1rem; gap: 4px; letter-spacing: -.02em; }
-.example-window-head svg, .example-window-head span { color: #636363; }
-.example-window-head span { font-size: .82rem; }
-.example-chat { display: grid; gap: 18px; margin: 18px 0 24px; list-style: none; font-size: .96rem; }
-.example-chat li { display: flex; align-items: flex-start; gap: 10px; }
-.example-chat li > span { flex: none; font-size: .76rem; font-weight: 600; }
-.example-chat li[data-speaker="あなた"] { display: grid; justify-items: end; gap: 3px; margin-left: 13%; }
-.example-chat li[data-speaker="あなた"] > span { color: #676767; padding-right: 8px; }
-.example-chat li[data-speaker="あなた"] > div { padding: 10px 15px; border-radius: 20px; background: #f1f1f1; }
-.example-chat li[data-speaker="AI"] > span {
-  display: grid; place-items: center; width: 27px; height: 27px; border: 1px solid #d8d8d8;
-  border-radius: 50%; line-height: 1; color: #252525;
-}
-.example-chat :is(strong, div > span) { white-space: nowrap; }
+.example-window-head,
+.example-window-head strong,
 .example-compose {
-  min-height: 50px; gap: 13px; padding: 8px 9px 8px 15px; border-radius: 28px;
-  border: 1px solid #d9d9d9; box-shadow: 0 2px 8px #0000000d; pointer-events: none; user-select: none;
+  display: flex;
+  align-items: center;
 }
-.example-compose > span:first-of-type { color: #636363; margin-right: auto; font-size: .88rem; }
-.example-send { display: grid; place-items: center; border-radius: 50%; width: 32px; height: 32px; color: #595959; background: #f0efed; }
-.order-demo-trigger { margin-top: 14px; }
-.example-order .example-result dl { margin-bottom: 6px; }
-.example-order .example-result dl > div:last-child { font-size: 1.12rem; font-weight: 700; }
-.example-order .example-result { padding-bottom: 10px; }
-.chat-attachment { float: right; position: relative; margin-left: 13px; cursor: zoom-in; width: 64px; border: 1px solid var(--wm-line-strong); }
-.chat-attachment svg { position: absolute; bottom: 0; right: 0; padding: 3px; width: 23px; height: 23px; background: white; }
-.example-note { border-top: 1px solid var(--wm-line); margin-top: 22px; padding-top: 15px; font-size: .93rem; }
-.example-note p + p, .example-result p + p { margin-top: 10px; }
-.example-result { padding: 20px 24px; background: var(--wm-surface); border-radius: 12px; }
-.example-result h4, .practice-pad h4 { font-weight: 700; }
-.example-result dl { margin-block: 10px 18px; }
-.example-result dl > div, .practice-heading, .practice-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.example-result dl > div { border-bottom: 1px solid var(--wm-line-strong); padding-block: 10px; }
-.example-result dd { white-space: nowrap; font-weight: 700; margin-left: auto; font-variant-numeric: tabular-nums; }
+.example-window-head {
+  justify-content: space-between;
+  min-height: 50px;
+  border-bottom: 1px solid var(--chat-line);
+  margin-inline: -17px;
+  padding-inline: 18px;
+}
+.example-window-head strong {
+  font-size: 1rem;
+  gap: 4px;
+  letter-spacing: -0.02em;
+}
+.example-window-head svg,
+.example-window-head span {
+  color: #636363;
+}
+.example-window-head span {
+  font-size: 0.82rem;
+}
+.example-chat {
+  display: grid;
+  gap: 18px;
+  margin: 18px 0 24px;
+  list-style: none;
+  font-size: 0.96rem;
+}
+.example-chat li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.example-chat li > span {
+  flex: none;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.example-chat li[data-speaker="あなた"] {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  margin-left: 13%;
+}
+.example-chat li[data-speaker="あなた"] > span {
+  color: #676767;
+  padding-right: 8px;
+}
+.example-chat li[data-speaker="あなた"] > div {
+  padding: 10px 15px;
+  border-radius: 20px;
+  background: #f1f1f1;
+}
+.example-chat li[data-speaker="AI"] > span {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid #d8d8d8;
+  border-radius: 50%;
+  line-height: 1;
+  color: #252525;
+}
+.example-chat :is(strong, div > span) {
+  white-space: nowrap;
+}
+.example-compose {
+  min-height: 50px;
+  gap: 13px;
+  padding: 8px 9px 8px 15px;
+  border-radius: 28px;
+  border: 1px solid #d9d9d9;
+  box-shadow: 0 2px 8px #0000000d;
+  pointer-events: none;
+  user-select: none;
+}
+.example-compose > span:first-of-type {
+  color: #636363;
+  margin-right: auto;
+  font-size: 0.88rem;
+}
+.example-send {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  color: #595959;
+  background: #f0efed;
+}
+.order-demo-trigger {
+  margin-top: 14px;
+}
+.example-order .example-result dl {
+  margin-bottom: 6px;
+}
+.example-order .example-result dl > div:last-child {
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.example-order .example-result {
+  padding-bottom: 10px;
+}
+.chat-attachment {
+  float: right;
+  position: relative;
+  margin-left: 13px;
+  cursor: zoom-in;
+  width: 64px;
+  border: 1px solid var(--wm-line-strong);
+}
+.chat-attachment svg {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 3px;
+  width: 23px;
+  height: 23px;
+  background: white;
+}
+.example-note {
+  border-top: 1px solid var(--wm-line);
+  margin-top: 22px;
+  padding-top: 15px;
+  font-size: 0.93rem;
+}
+.example-note p + p,
+.example-result p + p {
+  margin-top: 10px;
+}
+.example-result {
+  padding: 20px 24px;
+  background: var(--wm-surface);
+  border-radius: 12px;
+}
+.example-result h4,
+.practice-pad h4 {
+  font-weight: 700;
+}
+.example-result dl {
+  margin-block: 10px 18px;
+}
+.example-result dl > div,
+.practice-heading,
+.practice-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.example-result dl > div {
+  border-bottom: 1px solid var(--wm-line-strong);
+  padding-block: 10px;
+}
+.example-result dd {
+  white-space: nowrap;
+  font-weight: 700;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
 .practice-pad {
-  display: grid; gap: 12px; font-size: .95rem; padding: 16px;
-  border: 1px solid var(--wm-line-strong); background: white; border-radius: 14px; line-height: 1.5;
+  display: grid;
+  gap: 12px;
+  font-size: 0.95rem;
+  padding: 16px;
+  border: 1px solid var(--wm-line-strong);
+  background: white;
+  border-radius: 14px;
+  line-height: 1.5;
 }
-#example-content .practice-pad h3 { font-size: 1rem; margin: 0; }
-.practice-heading span, .practice-who span { color: var(--muted-ink); font-size: .82rem; }
-.practice-pad ul { border: 1px solid var(--wm-line); border-radius: 12px; margin-top: 6px; }
-.practice-pad li, .practice-who, .practice-pad [role=status] { display: flex; align-items: center; gap: 7px; }
-.practice-pad li { gap: 4px; padding: 9px 12px; }
-.practice-pad li + li { border-top: 1px solid var(--wm-line); }
-.practice-pad li div { margin-right: auto; font-weight: 600; }
-.practice-pad li strong { width: 1.6rem; text-align: center; }
-.practice-pad li small { display: block; color: var(--muted-ink); font-size: .82rem; font-weight: 400; }
-.practice-pad li button, .practice-who button {
-  border: 1px solid var(--wm-line-strong); border-radius: 30px; min-height: 44px; flex-shrink: 0;
+#example-content .practice-pad h3 {
+  font-size: 1rem;
+  margin: 0;
 }
-.practice-who button { padding: 0 14px; font-weight: 600; font-size: .88rem; }
-.practice-who button[aria-pressed=true] { color: var(--primary); border-color: currentColor; background: var(--wm-surface); }
-.practice-pad li button { display: grid; place-items: center; width: 44px; color: var(--primary); }
-.practice-pad li button[data-added=true] { color: white; background: var(--primary); border-color: var(--primary); }
-.practice-pad li button:disabled { opacity: .5; }
-.practice-pad .main-action:has(span) { justify-content: space-between; }
-.practice-pad [role=status] { padding-block: 24px; }
+.practice-heading span,
+.practice-who span {
+  color: var(--muted-ink);
+  font-size: 0.82rem;
+}
+.practice-pad ul {
+  border: 1px solid var(--wm-line);
+  border-radius: 12px;
+  margin-top: 6px;
+}
+.practice-pad li,
+.practice-who,
+.practice-pad [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.practice-pad li {
+  gap: 4px;
+  padding: 9px 12px;
+}
+.practice-pad li + li {
+  border-top: 1px solid var(--wm-line);
+}
+.practice-pad li div {
+  margin-right: auto;
+  font-weight: 600;
+}
+.practice-pad li strong {
+  width: 1.6rem;
+  text-align: center;
+}
+.practice-pad li small {
+  display: block;
+  color: var(--muted-ink);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+.practice-pad li button,
+.practice-who button {
+  border: 1px solid var(--wm-line-strong);
+  border-radius: 30px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+.practice-who button {
+  padding: 0 14px;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.practice-who button[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: currentColor;
+  background: var(--wm-surface);
+}
+.practice-pad li button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: var(--primary);
+}
+.practice-pad li button[data-added="true"] {
+  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.practice-pad li button:disabled {
+  opacity: 0.5;
+}
+.practice-pad .main-action:has(span) {
+  justify-content: space-between;
+}
+.practice-pad [role="status"] {
+  padding-block: 24px;
+}
 @media (max-width: 959px) {
-  #order > h2 { font-size: 1.16rem; margin: 0 0 4px; }
-  .example-picker a { padding-block: 13px; }
-  .example-pair { gap: 18px; }
-  #example-content:has(.practice-pad) .example-pair > div:first-child { display: contents; }
-  #example-content:has(.practice-pad) .example-note { order: 1; margin-top: 0; }
+  #order > h2 {
+    font-size: 1.16rem;
+    margin: 0 0 4px;
+  }
+  .example-picker a {
+    padding-block: 13px;
+  }
+  .example-pair {
+    gap: 18px;
+  }
+  #example-content:has(.practice-pad) .example-pair > div:first-child {
+    display: contents;
+  }
+  #example-content:has(.practice-pad) .example-note {
+    order: 1;
+    margin-top: 0;
+  }
 }
 @media (max-width: 640px) {
-  .example-picker { grid-template-columns: minmax(0, 1fr); }
-  .example-picker a { gap: 10px; }
-  .example-picker small { font-size: .84rem; line-height: 1.55; }
-  .example-result { padding: 16px; }
+  .example-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .example-picker a {
+    gap: 10px;
+  }
+  .example-picker small {
+    font-size: 0.84rem;
+    line-height: 1.55;
+  }
+  .example-result {
+    padding: 16px;
+  }
 }
 @media (max-width: 374px) {
-  .example-picker a { gap: 7px; }
-  .practice-pad { padding: 10px; }
-  .practice-pad li { padding-inline: 7px; font-size: .89rem; }
-  .practice-pad .main-action { font-size: .85rem; padding-inline: 10px; }
-  .practice-who button { padding-inline: 9px; }
-  .example-window { padding: 0 11px 12px; }
-  .example-window-head { margin-inline: -11px; padding-inline: 12px; }
-  .example-chat { font-size: .92rem; gap: 14px; }
-  .example-chat li { gap: 7px; }
-  .example-chat li[data-speaker="あなた"] { margin-left: 9%; }
-  .example-compose { padding-left: 11px; gap: 7px; }
-  .example-compose > span:first-of-type { font-size: .82rem; }
-  .example-send { width: 28px; height: 28px; }
-  .example-result { padding-inline: 12px; }
+  .example-picker a {
+    gap: 7px;
+  }
+  .practice-pad {
+    padding: 10px;
+  }
+  .practice-pad li {
+    padding-inline: 7px;
+    font-size: 0.89rem;
+  }
+  .practice-pad .main-action {
+    font-size: 0.85rem;
+    padding-inline: 10px;
+  }
+  .practice-who button {
+    padding-inline: 9px;
+  }
+  .example-window {
+    padding: 0 11px 12px;
+  }
+  .example-window-head {
+    margin-inline: -11px;
+    padding-inline: 12px;
+  }
+  .example-chat {
+    font-size: 0.92rem;
+    gap: 14px;
+  }
+  .example-chat li {
+    gap: 7px;
+  }
+  .example-chat li[data-speaker="あなた"] {
+    margin-left: 9%;
+  }
+  .example-compose {
+    padding-left: 11px;
+    gap: 7px;
+  }
+  .example-compose > span:first-of-type {
+    font-size: 0.82rem;
+  }
+  .example-send {
+    width: 28px;
+    height: 28px;
+  }
+  .example-result {
+    padding-inline: 12px;
+  }
 }
 @media (scripting: none) {
-  .practice-pad { display: none; }
+  .practice-pad {
+    display: none;
+  }
 }

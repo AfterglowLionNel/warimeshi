@@ -8,9 +8,13 @@ export type TestDatabase = PgliteDatabase<typeof schema>
 /** 一覧（_journal.json）にあるマイグレーションを順に全部当てた、空の PostgreSQL を作る。 */
 export async function createTestDatabase(): Promise<{ pg: PGlite; database: TestDatabase }> {
   const pg = new PGlite()
-  const journal = JSON.parse(await readFile("lib/db/migrations/meta/_journal.json", "utf8")) as { entries: { idx: number; tag: string }[] }
+  const journal = JSON.parse(await readFile("lib/db/migrations/meta/_journal.json", "utf8")) as {
+    entries: { idx: number; tag: string }[]
+  }
   for (const entry of [...journal.entries].sort((a, b) => a.idx - b.idx)) {
-    await pg.exec("BEGIN;\n" + await readFile(`lib/db/migrations/${entry.tag}.sql`, "utf8") + "\nCOMMIT;")
+    await pg.exec(
+      "BEGIN;\n" + (await readFile(`lib/db/migrations/${entry.tag}.sql`, "utf8")) + "\nCOMMIT;",
+    )
   }
   return { pg, database: drizzle(pg, { schema }) }
 }

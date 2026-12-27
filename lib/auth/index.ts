@@ -1,4 +1,4 @@
-import "server-only";
+import "server-only"
 
 // Re-export from root auth.ts
-export { auth, signOut } from "@/auth";
+export { auth, signOut } from "@/auth"

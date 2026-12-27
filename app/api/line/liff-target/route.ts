@@ -17,11 +17,25 @@ export async function GET(request: Request) {
   if (!userId) return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   const to = new URL(request.url).searchParams.get("to")
   const tableId = await currentTableId(userId)
-  const [row] = tableId ? await db.select({ inviteToken: tables.inviteToken }).from(tables).where(eq(tables.id, tableId)).limit(1) : []
+  const [row] = tableId
+    ? await db
+        .select({ inviteToken: tables.inviteToken })
+        .from(tables)
+        .where(eq(tables.id, tableId))
+        .limit(1)
+    : []
   const page = row ? `/group/table/${row.inviteToken}` : null
-  const path = to === "@order" ? (page ? `${page}#menu` : "/group")
-    : to === "@settle" ? (page ? `${page}#checkout` : "/group")
-    : to === "@create" ? "/group/create"
-    : page ?? "/group"
+  const path =
+    to === "@order"
+      ? page
+        ? `${page}#menu`
+        : "/group"
+      : to === "@settle"
+        ? page
+          ? `${page}#checkout`
+          : "/group"
+        : to === "@create"
+          ? "/group/create"
+          : (page ?? "/group")
   return NextResponse.json({ path }, { headers: { "Cache-Control": "no-store" } })
 }

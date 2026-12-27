@@ -48,8 +48,15 @@ export function InviteShareButton({ inviteUrl, tableName }: InviteShareButtonPro
   }
 
   return (
-    <Button variant="outline" aria-label="招待リンクを共有" className="min-h-12 px-1" onClick={handleShare} disabled={isSharing}>
-      <Share2 className="h-4 w-4" aria-hidden />共有
+    <Button
+      variant="outline"
+      aria-label="招待リンクを共有"
+      className="min-h-12 px-1"
+      onClick={handleShare}
+      disabled={isSharing}
+    >
+      <Share2 className="h-4 w-4" aria-hidden />
+      共有
     </Button>
   )
 }

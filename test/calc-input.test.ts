@@ -12,7 +12,11 @@ describe("calculator entry from the home form", () => {
     ["99999999", "30", "99999999", 30],
     ["003200", "03", "3200", 3],
   ])("preserves valid input %s / %s", (amount, people, expectedAmount, personCount) => {
-    expect(readCalculatorInput({ amount, people })).toEqual({ amount: expectedAmount, personCount, error: null })
+    expect(readCalculatorInput({ amount, people })).toEqual({
+      amount: expectedAmount,
+      personCount,
+      error: null,
+    })
   })
 
   it.each([

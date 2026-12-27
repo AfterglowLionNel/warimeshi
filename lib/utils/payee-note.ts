@@ -15,8 +15,16 @@ export function payeeNoteParts(note: string | null | undefined): PayeeNotePart[]
     let href: string | undefined
     try {
       const url = new URL(raw)
-      if (url.protocol === "https:" && LINK_HOSTS.has(url.hostname) && !url.username && !url.password) href = url.toString()
-    } catch { /* URL として読めないものは文字のまま */ }
+      if (
+        url.protocol === "https:" &&
+        LINK_HOSTS.has(url.hostname) &&
+        !url.username &&
+        !url.password
+      )
+        href = url.toString()
+    } catch {
+      /* URL として読めないものは文字のまま */
+    }
     if (!href) continue
     if (match.index > last) parts.push({ text: value.slice(last, match.index) })
     parts.push({ text: raw, href })

@@ -1,9 +1,17 @@
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 
 // Clients can distinguish connector releases without a manual version bump.
 const catalog = createHash("sha256")
-for (const path of ["lib/mcp/tools.ts", "lib/mcp/compatibility.ts", "lib/mcp/widget/order-pad.generated.ts", "lib/utils/billing.ts", "lib/oauth/config.ts"]) {
+const toolFiles = readdirSync(new URL("lib/mcp/tools/", import.meta.url)).sort()
+for (const path of [
+  "lib/mcp/server.ts",
+  ...toolFiles.map(name => `lib/mcp/tools/${name}`),
+  "lib/mcp/compatibility.ts",
+  "lib/mcp/widget/order-pad.generated.ts",
+  "lib/utils/billing.ts",
+  "lib/oauth/config.ts",
+]) {
   catalog.update(readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n"))
 }
 
@@ -32,7 +40,8 @@ const nextConfig = {
   env: { MCP_CATALOG_REVISION: catalog.digest("hex").slice(0, 12) },
   // NextRequest normally converts 127.0.0.1 to localhost. Auth.js needs the
   // exact callback host registered with the provider and used for PKCE cookies.
-  skipProxyUrlNormalize: URL.parse(process.env.AUTH_URL || process.env.NEXTAUTH_URL || "")?.hostname === "127.0.0.1",
+  skipProxyUrlNormalize:
+    URL.parse(process.env.AUTH_URL || process.env.NEXTAUTH_URL || "")?.hostname === "127.0.0.1",
   distDir: process.env.WARIMESHI_BUILD_DIR || ".next",
   // A local table flow revisits its APIs after one-minute rate-limit windows.
   // Keep webpack's dev entries warm across these waits, without caching responses.
@@ -46,11 +55,26 @@ const nextConfig = {
   // AI アプリとの連携（MCP）の発見用メタデータ。点で始まるフォルダーを使わず、API のルートへ回す。
   async rewrites() {
     return [
-      { source: "/.well-known/oauth-protected-resource", destination: "/api/well-known/oauth-protected-resource" },
-      { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/well-known/oauth-protected-resource" },
-      { source: "/.well-known/oauth-authorization-server", destination: "/api/well-known/oauth-authorization-server" },
-      { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/well-known/oauth-authorization-server" },
-      { source: "/.well-known/openid-configuration", destination: "/api/well-known/oauth-authorization-server" },
+      {
+        source: "/.well-known/oauth-protected-resource",
+        destination: "/api/well-known/oauth-protected-resource",
+      },
+      {
+        source: "/.well-known/oauth-protected-resource/:path*",
+        destination: "/api/well-known/oauth-protected-resource",
+      },
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: "/api/well-known/oauth-authorization-server",
+      },
+      {
+        source: "/.well-known/oauth-authorization-server/:path*",
+        destination: "/api/well-known/oauth-authorization-server",
+      },
+      {
+        source: "/.well-known/openid-configuration",
+        destination: "/api/well-known/oauth-authorization-server",
+      },
     ]
   },
   async headers() {

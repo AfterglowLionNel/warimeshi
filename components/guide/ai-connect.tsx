@@ -10,16 +10,37 @@ import "./ai-connect.css"
 const external = { target: "_blank", rel: "noopener noreferrer" }
 
 function ordinaryClick(event: MouseEvent) {
-  return !event.defaultPrevented && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  return (
+    !event.defaultPrevented && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  )
 }
 
-export function ClaudeConnect({ className, onStart, children }: {
-  className: string; onStart?: () => void; children?: ReactNode
+export function ClaudeConnect({
+  className,
+  onStart,
+  children,
+}: {
+  className: string
+  onStart?: () => void
+  children?: ReactNode
 }) {
-  return <a className={className} href={claudeInstallUrl} {...external}
-    onClick={event => { if (ordinaryClick(event)) onStart?.() }}>
-    {children ?? <>Claudeに追加<ArrowUpRight size={16} aria-hidden /></>}
-  </a>
+  return (
+    <a
+      className={className}
+      href={claudeInstallUrl}
+      {...external}
+      onClick={event => {
+        if (ordinaryClick(event)) onStart?.()
+      }}
+    >
+      {children ?? (
+        <>
+          Claudeに追加
+          <ArrowUpRight size={16} aria-hidden />
+        </>
+      )}
+    </a>
+  )
 }
 
 type Feedback = "copied" | "manual" | "claude"
@@ -35,47 +56,117 @@ export function useChatGPTLaunch() {
 }
 
 function LaunchFeedback({ feedback, guide }: { feedback?: Feedback; guide: boolean }) {
-  return <div className="setup-feedback" role="status">
-    {feedback === "claude" ? <>
-      Claudeで「追加」→「接続」を選び、warimeshiで許可します。{" "}
-      <Link href="/guide/ai#claude-manual">自動入力されないとき</Link>
-    </> : feedback && <>
-      {feedback === "copied"
-        ? <>URLをコピーしました。「＋」から接続先を追加し、名前を <b>warimeshi</b> にして「接続」欄に貼り付けてください。</>
-        : <>自動コピーができませんでした。次のURLを選んでコピーしてください。<code dir="ltr">{endpoint}</code></>}
-      <div><a href={providers.ChatGPT.url} {...external}>ChatGPTを開く<ArrowUpRight size={14} aria-hidden /></a>
-        {guide ? <a href="#chatgpt">貼り付ける場所を見る</a> : <Link href="/guide/ai#chatgpt">貼り付ける場所を見る</Link>}</div>
-    </>}
-  </div>
+  return (
+    <div className="setup-feedback" role="status">
+      {feedback === "claude" ? (
+        <>
+          Claudeで「追加」→「接続」を選び、warimeshiで許可します。{" "}
+          <Link href="/guide/ai#claude-manual">自動入力されないとき</Link>
+        </>
+      ) : (
+        feedback && (
+          <>
+            {feedback === "copied" ? (
+              <>
+                URLをコピーしました。「＋」から接続先を追加し、名前を <b>warimeshi</b>{" "}
+                にして「接続」欄に貼り付けてください。
+              </>
+            ) : (
+              <>
+                自動コピーができませんでした。次のURLを選んでコピーしてください。
+                <code dir="ltr">{endpoint}</code>
+              </>
+            )}
+            <div>
+              <a href={providers.ChatGPT.url} {...external}>
+                ChatGPTを開く
+                <ArrowUpRight size={14} aria-hidden />
+              </a>
+              {guide ? (
+                <a href="#chatgpt">貼り付ける場所を見る</a>
+              ) : (
+                <Link href="/guide/ai#chatgpt">貼り付ける場所を見る</Link>
+              )}
+            </div>
+          </>
+        )
+      )}
+    </div>
+  )
 }
 
 export function OpenChat({ app, className }: { app: Provider; className: string }) {
-  return <a className={className} href={providers[app].chat} {...external}>
-    <strong>{app}<ArrowUpRight size={15} aria-hidden /></strong>
-    <span><Check size={14} aria-hidden />連携中・チャットへ</span>
-  </a>
+  return (
+    <a className={className} href={providers[app].chat} {...external}>
+      <strong>
+        {app}
+        <ArrowUpRight size={15} aria-hidden />
+      </strong>
+      <span>
+        <Check size={14} aria-hidden />
+        連携中・チャットへ
+      </span>
+    </a>
+  )
 }
 
-export function ConnectChoices({ grants = [], guide = false }: { grants?: Grant[]; guide?: boolean }) {
+export function ConnectChoices({
+  grants = [],
+  guide = false,
+}: {
+  grants?: Grant[]
+  guide?: boolean
+}) {
   const { feedback, setFeedback, launch } = useChatGPTLaunch()
   const connected = (app: Provider) => grants.some(g => g.active && g.provider === app)
-  return <div className="ai-options">
-    <div className="ai-choices" role="group" aria-label="使うAIを選ぶ">
-      {connected("Claude") ? <OpenChat className="ai-choice linked" app="Claude" /> :
-        <ClaudeConnect className="ai-choice" onStart={() => {
-          if (guide) window.location.hash = "claude"
-          else setFeedback("claude")
-        }}>
-          <strong>Claude<ArrowUpRight size={15} aria-hidden /></strong>
-        </ClaudeConnect>}
-      {connected("ChatGPT") ? <OpenChat className="ai-choice linked" app="ChatGPT" /> : <>
-        <a className="ai-choice ai-install" href={providers.ChatGPT.url} {...external} onClick={launch}
-          title="接続先のURLをコピーしてChatGPTを開く" aria-description="接続先のURLをコピーしてプラグインを開きます">
-          <strong>ChatGPT<ArrowUpRight size={15} aria-hidden /></strong>
-        </a>
-        <noscript><a className="ai-choice" href="/guide/ai#chatgpt">ChatGPTの手順</a></noscript>
-      </>}
+  return (
+    <div className="ai-options">
+      <div className="ai-choices" role="group" aria-label="使うAIを選ぶ">
+        {connected("Claude") ? (
+          <OpenChat className="ai-choice linked" app="Claude" />
+        ) : (
+          <ClaudeConnect
+            className="ai-choice"
+            onStart={() => {
+              if (guide) window.location.hash = "claude"
+              else setFeedback("claude")
+            }}
+          >
+            <strong>
+              Claude
+              <ArrowUpRight size={15} aria-hidden />
+            </strong>
+          </ClaudeConnect>
+        )}
+        {connected("ChatGPT") ? (
+          <OpenChat className="ai-choice linked" app="ChatGPT" />
+        ) : (
+          <>
+            <a
+              className="ai-choice ai-install"
+              href={providers.ChatGPT.url}
+              {...external}
+              onClick={launch}
+              title="接続先のURLをコピーしてChatGPTを開く"
+              aria-description="接続先のURLをコピーしてプラグインを開きます"
+            >
+              <strong>
+                ChatGPT
+                <ArrowUpRight size={15} aria-hidden />
+              </strong>
+            </a>
+            <noscript>
+              <a className="ai-choice" href="/guide/ai#chatgpt">
+                ChatGPTの手順
+              </a>
+            </noscript>
+          </>
+        )}
+      </div>
+      <LaunchFeedback
+        guide={guide}
+        feedback={connected(feedback === "claude" ? "Claude" : "ChatGPT") ? undefined : feedback}
+      />
     </div>
-    <LaunchFeedback guide={guide} feedback={connected(feedback === "claude" ? "Claude" : "ChatGPT") ? undefined : feedback} />
-  </div>
+  )
 }

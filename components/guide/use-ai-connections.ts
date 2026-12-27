@@ -4,10 +4,16 @@ import { useCallback, useEffect, useState } from "react"
 import type { Provider } from "@/lib/ai-setup"
 
 export type Grant = {
-  id: string; name: string; scope: string; createdAt: string; lastUsedAt: string | null
-  active: boolean; provider: Provider | null
+  id: string
+  name: string
+  scope: string
+  createdAt: string
+  lastUsedAt: string | null
+  active: boolean
+  provider: Provider | null
 }
-type Result = { status: "ready"; grants: Grant[] } | { status: "loading" | "off" | "error" | "signed-out" }
+type Result =
+  { status: "ready"; grants: Grant[] } | { status: "loading" | "off" | "error" | "signed-out" }
 
 // A provider opens in another tab. Only the server can say whether it finished.
 export function useAiConnections({ paused = false, signedIn = true } = {}) {
@@ -28,7 +34,8 @@ export function useAiConnections({ paused = false, signedIn = true } = {}) {
       pending = controller
       try {
         const res = await fetch("/api/oauth/grants", {
-          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
         })
         if (controller.signal.aborted) return
         if (res.status === 401) return setResult({ status: "signed-out" })

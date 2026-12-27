@@ -1,5 +1,8 @@
 const shortDate = new Intl.DateTimeFormat("ja-JP", {
-  month: "numeric", day: "numeric", weekday: "short", timeZone: "Asia/Tokyo",
+  month: "numeric",
+  day: "numeric",
+  weekday: "short",
+  timeZone: "Asia/Tokyo",
 })
 
 export function eventLabel(date: string | null | undefined) {

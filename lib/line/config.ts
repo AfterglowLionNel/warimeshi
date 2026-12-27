@@ -26,7 +26,10 @@ export function lineDataApiBase() {
 
 /** 全員に開放するまで、LINE_ALLOWED_USER_IDS（users.id か LINE の利用者 ID）に入れた人だけに応答する。空なら全員。 */
 export function lineAllowed(lineUserId: string, userId: string | null) {
-  const list = (process.env.LINE_ALLOWED_USER_IDS || "").split(",").map(s => s.trim()).filter(Boolean)
+  const list = (process.env.LINE_ALLOWED_USER_IDS || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean)
   if (list.length === 0) return true
   return list.includes(lineUserId) || (!!userId && list.includes(userId))
 }
@@ -46,5 +49,7 @@ export function lineSendUrl(message: string) {
 /** 公式アカウントのトークを開く URL（ベーシック ID は LINE_BASIC_ID、例: @724rxwqu）。 */
 export function lineChatUrl() {
   const id = process.env.LINE_BASIC_ID || ""
-  return /^@[0-9a-z._-]{3,30}$/i.test(id) ? `https://line.me/R/oaMessage/${encodeURIComponent(id)}/` : null
+  return /^@[0-9a-z._-]{3,30}$/i.test(id)
+    ? `https://line.me/R/oaMessage/${encodeURIComponent(id)}/`
+    : null
 }

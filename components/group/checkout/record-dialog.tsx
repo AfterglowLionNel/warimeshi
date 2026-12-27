@@ -1,5 +1,7 @@
-import { ChevronRight, Link2 } from "lucide-react"
+import { useState } from "react"
+import { ChevronRight, ExternalLink, Link2 } from "lucide-react"
 import { toast } from "sonner"
+import { CopyAction } from "@/components/layout/controls"
 import {
   Dialog,
   DialogContent,
@@ -8,9 +10,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
 import { menuHeaders } from "@/lib/menu/client"
 import type { Table } from "@/lib/types/group"
-import { RecordSharing } from "../settlement-share-button"
 import { saveErrorMessage, type PayeeNote } from "./use-payee-note"
 
 /** 受け取り先の入力と、記録を見返せるリンクの設定。 */
@@ -105,5 +107,52 @@ function PayeeNoteField({ payee }: { payee: PayeeNote }) {
       )}
       <p className="line-note">保存すると、共有文と記録ページに表示されます。</p>
     </div>
+  )
+}
+
+function RecordSharing({
+  url,
+  onChange,
+}: {
+  url: string | null
+  onChange?: (enabled: boolean) => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  if (!url && !onChange) return null
+  return (
+    <section aria-label="記録のリンク" className="record-settings fine-rule">
+      <div className="flex items-center justify-between min-h-11 gap-2">
+        <h3 className="font-semibold">記録のリンク</h3>
+        {onChange && (
+          <Switch
+            aria-label="記録のリンクを有効にする"
+            checked={!!url}
+            disabled={busy}
+            onCheckedChange={async value => {
+              if (busy) return
+              setBusy(true)
+              try {
+                await onChange(value)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          />
+        )}
+      </div>
+      <p className="note">
+        {url ? "リンクを知っている人は" : "有効にすると、リンクを知っている人は"}
+        ログインせずに注文・負担額・受け取り先を確認できます。
+      </p>
+      {url && (
+        <div className="flex flex-wrap items-start justify-between gap-x-3">
+          <CopyAction text={url} label="リンクをコピー" className="action-link" />
+          <a href={url} className="plain-action" target="_blank" rel="noreferrer">
+            記録を見る
+            <ExternalLink size={16} aria-hidden />
+          </a>
+        </div>
+      )}
+    </section>
   )
 }

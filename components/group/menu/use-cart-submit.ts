@@ -1,17 +1,12 @@
 import { useRef, useState } from "react"
-import { menuHeaders } from "@/lib/menu/client"
 import { formatYen } from "@/lib/utils/format"
 import { MAX_ORDER_TOTAL } from "@/lib/utils/money"
-import { isConclusive, type SentOrder } from "./cart"
+import { requestBody, sendOnce } from "@/lib/utils/send-once"
+import { ORDERS } from "../order-target"
+import type { SentOrder } from "./cart"
 import type { MenuCart } from "./use-menu-cart"
 
-const UNKNOWN_RESULT = "保存結果を確認できませんでした。同じ内容で再送できます。"
-
-/**
- * 選んだ商品を注文に登録する。
- * 登録されたか分からないときは、送った内容を残し、同じものだけを送り直せるようにする。
- * サーバーは同じ番号の注文を1回だけ登録するが、内容を変えて送ると、前の分も残って二重になるため。
- */
+/** 選んだ商品を注文に登録する。登録されたか分からないときは、送った内容を残し、同じものだけを送り直せるようにする。 */
 export function useCartSubmit({
   tableId,
   billingVersion,
@@ -42,7 +37,7 @@ export function useCartSubmit({
       ...(memberIds.length > 1 ? { member_ids: memberIds } : {}),
       quantity: qty,
     }))
-    return { body: JSON.stringify({ requestId: crypto.randomUUID(), orders }), count: cart.count }
+    return { body: requestBody({ orders }), count: cart.count }
   }
 
   async function submit() {
@@ -62,26 +57,17 @@ export function useCartSubmit({
     setSending(sent ? "again" : "new")
     cart.setSent(order)
     try {
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        headers: menuHeaders(),
-        body: order.body,
-        signal: AbortSignal.timeout(15000),
-      })
-      if (response.ok) {
+      const result = await sendOnce(ORDERS, order.body, !!sent)
+      if (result.saved) {
         cart.clear()
         setMessage(`${order.count}品を注文に登録しました。`)
         await onSaved()
         return
       }
-      const result = await response.json().catch(() => ({}))
-      const known = isConclusive(response.status, !!sent)
-      if (known) cart.setSent(undefined)
+      if (result.refused) cart.setSent(undefined)
       // 版が合わないときは、最新のメニューを読み直す。
-      if (response.status === 409) void reloadMenu()
-      setError(result.error || (known ? "注文を保存できませんでした。" : UNKNOWN_RESULT))
-    } catch {
-      setError(UNKNOWN_RESULT)
+      if (result.status === 409) void reloadMenu()
+      setError(result.error)
     } finally {
       running.current = false
       setSending(null)

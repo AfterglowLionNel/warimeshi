@@ -4,7 +4,6 @@ import {
   dropMissingLines,
   findLine,
   hasRoomFor,
-  isConclusive,
   MAX_LINES,
   MAX_QTY,
   readCart,
@@ -83,23 +82,6 @@ describe("lines whose item or person is gone", () => {
     const left = dropMissingLines(cart, items, byId("a"))
     expect(hasRoomFor(left, beer)).toBe(true)
     expect(changeQuantity(left, beer, 1)).toEqual([...full.slice(1), line("beer", ["a"])])
-  })
-})
-
-describe("whether a failed answer proves that no order is left", () => {
-  it("trusts any refusal of the first request", () => {
-    const refused = [400, 401, 403, 404, 409, 429]
-    expect(refused.filter(status => isConclusive(status, false))).toEqual(refused)
-  })
-
-  it("trusts only the answers given after looking for the first request when sending again", () => {
-    const refused = [400, 401, 403, 404, 409, 429]
-    expect(refused.filter(status => isConclusive(status, true))).toEqual([400, 409])
-  })
-
-  it.each([500, 502, 503, 504])("never trusts %i", status => {
-    expect(isConclusive(status, false)).toBe(false)
-    expect(isConclusive(status, true)).toBe(false)
   })
 })
 

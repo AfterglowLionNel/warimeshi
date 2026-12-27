@@ -1,5 +1,4 @@
 import type { RefObject } from "react"
-import { ConfirmAction } from "@/components/layout/controls"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -13,6 +12,7 @@ import { formatYen } from "@/lib/utils/format"
 import { allocateYen } from "@/lib/utils/money"
 import { focusOpener } from "../focus-opener"
 import { OrderFields } from "../order-fields"
+import { UnknownResult } from "../unknown-result"
 import { QuantityStepper } from "./quantity-stepper"
 import type { MenuCart } from "./use-menu-cart"
 
@@ -106,23 +106,15 @@ export function ReviewDialog({
             </p>
           )}
           {uncertain && (
-            <>
-              {!error && (
-                <p role="status" className="note">
-                  前の送信結果を確認できませんでした。同じ内容で再送できます。
-                </p>
-              )}
-              <ConfirmAction
-                title="選んだ商品を消しますか？"
-                detail="登録済みの注文は消えません。一覧を確認してから、足りない商品を選び直してください。"
-                action="選んだ商品を消す"
-                onConfirm={onDiscard}
-              >
-                <button className="action-link" type="button" disabled={busy}>
-                  選んだ商品を消して一覧を確認
-                </button>
-              </ConfirmAction>
-            </>
+            <UnknownResult
+              explained={!!error}
+              label="選んだ商品を消して一覧を確認"
+              title="選んだ商品を消しますか？"
+              detail="登録済みの注文は消えません。一覧を確認してから、足りない商品を選び直してください。"
+              action="選んだ商品を消す"
+              disabled={busy}
+              onDiscard={onDiscard}
+            />
           )}
           <div className="flex items-baseline justify-between text-[14px]">
             <span>

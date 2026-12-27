@@ -46,13 +46,6 @@ export function changeQuantity(lines: CartLine[], target: LineTarget, delta: num
     : lines.map(line => (line === current ? { ...line, qty } : line))
 }
 
-/**
- * 失敗の応答から、注文が残っていないと言い切れるか。言い切れれば、内容を変えて送れる。
- * 送り直しへの 401・403・429 などは、前の分を調べる前に返るので、登録済みのこともある。
- */
-export const isConclusive = (status: number, resending: boolean) =>
-  resending ? status === 400 || status === 409 : status >= 400 && status < 500
-
 const isSentOrder = (value: Partial<SentOrder> | null | undefined): value is SentOrder =>
   typeof value?.body === "string" && Number.isInteger(value.count)
 

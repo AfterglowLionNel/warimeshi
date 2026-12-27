@@ -33,6 +33,7 @@ describe("changing the quantity of a line", () => {
       ...lines,
       line("beer", ["b"]),
     ])
+    expect(changeQuantity(lines, { itemId: "beer", memberIds: ["a"] }, -1)).toEqual([lines[1]])
   })
 
   it("treats the same people as one line whatever order they were chosen in", () => {
@@ -75,7 +76,7 @@ describe("the cart kept in the browser", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it("returns what was saved", () => {
-    const saved = { cart: [line("beer", ["a", "b"], 3)], who: ["a", "b"], share: true }
+    const saved = { cart: [line("beer", ["a", "b"], MAX_QTY)], who: ["a", "b"], share: true }
     saveCart(key, saved)
     expect(readCart(key)).toEqual(saved)
   })

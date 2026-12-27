@@ -74,5 +74,8 @@ import { NextResponse } from "next/server"
 //   if (fail) return fail
 export function requireSameOrigin(request: Request): NextResponse | null {
   if (isSameOriginRequest(request)) return null
-  return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  return NextResponse.json(
+    { error: "操作を受け付けられませんでした。ページを開き直してください。" },
+    { status: 403 },
+  )
 }

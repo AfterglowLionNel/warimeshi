@@ -94,7 +94,10 @@ export async function createOrders(
 
   const tableId = ordersList[0]?.table_id
   if (!tableId || ordersList.some(o => o.table_id !== tableId)) {
-    return NextResponse.json({ error: "Invalid table id" }, { status: 400 })
+    return NextResponse.json(
+      { error: "違うテーブルの注文は、まとめて追加できません" },
+      { status: 400 },
+    )
   }
 
   return tableWrite(
@@ -115,7 +118,10 @@ export async function createOrders(
         .limit(1)
 
       if (table?.isArchived) {
-        return NextResponse.json({ error: "This table is archived" }, { status: 403 })
+        return NextResponse.json(
+          { error: "アーカイブ済みのテーブルは編集できません" },
+          { status: 403 },
+        )
       }
 
       // Check if user is member
@@ -303,7 +309,10 @@ export async function createOrders(
         console.error("Order creation error:", {
           type: error instanceof Error ? error.name : "UnknownError",
         })
-        return NextResponse.json({ error: "Failed to create orders" }, { status: 400 })
+        return NextResponse.json(
+          { error: "注文を保存できませんでした。金額と数量を確認して、もう一度お試しください。" },
+          { status: 400 },
+        )
       }
     },
     userId,
@@ -675,7 +684,7 @@ export async function listOrders(userId: string, tableId: string) {
     .limit(1)
 
   if (table?.isArchived && table.ownerUserId !== userId) {
-    return NextResponse.json({ error: "This table is archived" }, { status: 403 })
+    return NextResponse.json({ error: "このテーブルはアーカイブされています" }, { status: 403 })
   }
 
   // Check membership
@@ -726,7 +735,10 @@ export async function listOrders(userId: string, tableId: string) {
     console.error("Orders fetch error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to fetch orders" }, { status: 400 })
+    return NextResponse.json(
+      { error: "注文を読み込めませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 

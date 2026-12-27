@@ -141,7 +141,7 @@ describe("origin-check", () => {
       expect(res).not.toBeNull()
       expect(res?.status).toBe(403)
       const body = await res?.json()
-      expect(body.error).toBe("Forbidden")
+      expect(body.error).toBe("操作を受け付けられませんでした。ページを開き直してください。")
     })
   })
 })

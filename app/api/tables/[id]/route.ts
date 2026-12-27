@@ -14,12 +14,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   const userId = await resolveUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const { id: tableId } = await params
   if (!z.string().uuid().safeParse(tableId).success) {
-    return NextResponse.json({ error: "Table id is required" }, { status: 400 })
+    return NextResponse.json({ error: "テーブルが指定されていません" }, { status: 400 })
   }
 
   return deleteTable(userId, tableId)
@@ -32,17 +32,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const userId = await resolveUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const { id: tableId } = await params
   if (!tableId || !z.string().uuid().safeParse(tableId).success) {
-    return NextResponse.json({ error: "Table id is required" }, { status: 400 })
+    return NextResponse.json({ error: "テーブルが指定されていません" }, { status: 400 })
   }
 
   const parsed = updateTableSchema.safeParse(await readJson(request))
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
+    return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
   }
 
   return updateTable(userId, tableId, parsed.data)
@@ -52,12 +52,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const userId = await resolveUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const { id: tableId } = await params
   if (!z.string().uuid().safeParse(tableId).success) {
-    return NextResponse.json({ error: "Table id is required" }, { status: 400 })
+    return NextResponse.json({ error: "テーブルが指定されていません" }, { status: 400 })
   }
 
   return getTable(userId, tableId)

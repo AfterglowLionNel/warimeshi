@@ -16,12 +16,12 @@ export async function POST(request: Request) {
 
   const userId = await requestUserId(request)
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const parsed = postSchema.safeParse(await readJson(request))
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
+    return NextResponse.json({ error: "リクエストの内容が不正です" }, { status: 400 })
   }
   return setArchived(userId, parsed.data.tableId, parsed.data.archive)
 }

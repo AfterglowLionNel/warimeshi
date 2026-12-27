@@ -62,7 +62,7 @@ async function authenticated(request: Request) {
   const off = disabled()
   if (off) return off
   if (!originAllowed(request))
-    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 })
+    return NextResponse.json({ error: "許可されていないサイトからの接続です" }, { status: 403 })
   const header = request.headers.get("authorization") || ""
   const token = header.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
   if (!token) return challenge(401)

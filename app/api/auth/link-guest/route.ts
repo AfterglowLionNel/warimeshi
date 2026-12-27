@@ -44,14 +44,14 @@ export async function POST(request: Request) {
   const session = await auth()
 
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized - must be logged in" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const body = await readJson(request)
   const parsed = postSchema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
+    return NextResponse.json({ error: "リクエストの内容が不正です" }, { status: 400 })
   }
 
   const guestToken = parsed.data.guestToken
@@ -78,7 +78,10 @@ export async function POST(request: Request) {
     .limit(1)
 
   if (!authenticatedUser) {
-    return NextResponse.json({ error: "Authenticated user not found" }, { status: 400 })
+    return NextResponse.json(
+      { error: "アカウントを確認できません。再ログインしてください" },
+      { status: 400 },
+    )
   }
 
   // Find the guest user by token
@@ -93,15 +96,15 @@ export async function POST(request: Request) {
     .limit(1)
 
   if (!guestUser) {
-    return NextResponse.json({ error: "Guest user not found" }, { status: 404 })
+    return NextResponse.json({ error: "ゲストの記録が見つかりません" }, { status: 404 })
   }
 
   if (!guestUser.isGuestUser) {
-    return NextResponse.json({ error: "Token does not belong to a guest user" }, { status: 400 })
+    return NextResponse.json({ error: "ゲストの記録ではないため、引き継げません" }, { status: 400 })
   }
 
   if (guestUser.guestTokenExpiresAt && new Date(guestUser.guestTokenExpiresAt) < new Date()) {
-    return NextResponse.json({ error: "Guest token has expired" }, { status: 401 })
+    return NextResponse.json({ error: "ゲスト情報の有効期限が切れています" }, { status: 401 })
   }
 
   // If it's the same user, just clear the guest status
@@ -118,7 +121,7 @@ export async function POST(request: Request) {
 
     const sameUserResponse = NextResponse.json({
       success: true,
-      message: "Guest status cleared",
+      message: "ゲストの記録を引き継ぎました",
       migratedTables: 0,
       migratedMemberships: 0,
       migratedOrders: 0,
@@ -285,6 +288,9 @@ export async function POST(request: Request) {
         { status: 409 },
       )
     console.error("Guest account migration failed")
-    return NextResponse.json({ error: "Failed to link guest account" }, { status: 500 })
+    return NextResponse.json(
+      { error: "ゲストの記録を引き継げませんでした。もう一度お試しください。" },
+      { status: 500 },
+    )
   }
 }

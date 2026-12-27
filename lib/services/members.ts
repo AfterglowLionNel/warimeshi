@@ -90,7 +90,7 @@ export async function joinOrAddMember(
       }
 
       if (table.isArchived && !isOwner) {
-        return NextResponse.json({ error: "This table is archived" }, { status: 403 })
+        return NextResponse.json({ error: "このテーブルはアーカイブされています" }, { status: 403 })
       }
 
       // Check if table is locked (either manually or auto-locked)
@@ -161,7 +161,10 @@ export async function joinOrAddMember(
           console.error("Guest member creation error:", {
             type: error instanceof Error ? error.name : "UnknownError",
           })
-          return NextResponse.json({ error: "Failed to add guest member" }, { status: 400 })
+          return NextResponse.json(
+            { error: "参加者を追加できませんでした。もう一度お試しください。" },
+            { status: 400 },
+          )
         }
       } else {
         // Regular member join - check if already a member
@@ -185,7 +188,10 @@ export async function joinOrAddMember(
           console.error("Member creation error:", {
             type: error instanceof Error ? error.name : "UnknownError",
           })
-          return NextResponse.json({ error: "Failed to add member" }, { status: 400 })
+          return NextResponse.json(
+            { error: "参加できませんでした。もう一度お試しください。" },
+            { status: 400 },
+          )
         }
       }
     },
@@ -209,7 +215,7 @@ export async function listMembers(userId: string, tableId: string) {
   const isOwner = table.ownerUserId === userId
 
   if (table.isArchived && !isOwner) {
-    return NextResponse.json({ error: "This table is archived" }, { status: 403 })
+    return NextResponse.json({ error: "このテーブルはアーカイブされています" }, { status: 403 })
   }
 
   if (!isMember && !isOwner) {
@@ -244,7 +250,10 @@ export async function listMembers(userId: string, tableId: string) {
     console.error("Members fetch error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to fetch members" }, { status: 400 })
+    return NextResponse.json(
+      { error: "参加者を読み込めませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 

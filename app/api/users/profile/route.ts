@@ -18,14 +18,14 @@ export async function PATCH(request: Request) {
   const session = await auth()
 
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const body = await readJson(request)
   const parsed = patchSchema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
+    return NextResponse.json({ error: "名前は50文字以内で入力してください" }, { status: 400 })
   }
 
   const nickname = parsed.data.nickname
@@ -52,7 +52,10 @@ export async function PATCH(request: Request) {
     console.error("Profile update error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to update profile" }, { status: 400 })
+    return NextResponse.json(
+      { error: "名前を保存できませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 
@@ -60,7 +63,7 @@ export async function GET() {
   const session = await auth()
 
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const [dbUser] = await db

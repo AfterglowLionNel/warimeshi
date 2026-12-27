@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const userId = await requestUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const rawBody = await readJson(request)
@@ -51,7 +51,7 @@ export async function PATCH(request: Request) {
   const originFail = requireSameOrigin(request)
   if (originFail) return originFail
   const userId = await requestUserId(request)
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   const raw = await readJson(request)
   // memberIds があれば、シェアする人の組み替え。無ければ品名・金額の編集。
   if (raw && typeof raw === "object" && "memberIds" in raw) {
@@ -74,7 +74,7 @@ export async function DELETE(request: Request) {
   const originFail = requireSameOrigin(request)
   if (originFail) return originFail
   const userId = await requestUserId(request)
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   const parsed = sharedOrderDeleteSchema.safeParse(await readJson(request))
   if (!parsed.success)
     return NextResponse.json({ error: "消す注文を確認してください" }, { status: 400 })
@@ -85,14 +85,14 @@ export async function GET(request: Request) {
   const userId = await requestUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const { searchParams } = new URL(request.url)
   const tableId = searchParams.get("tableId")
 
   if (!tableId || !z.string().uuid().safeParse(tableId).success) {
-    return NextResponse.json({ error: "tableId is required" }, { status: 400 })
+    return NextResponse.json({ error: "テーブルが指定されていません" }, { status: 400 })
   }
 
   return listOrders(userId, tableId)

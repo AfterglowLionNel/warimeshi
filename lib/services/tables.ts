@@ -263,7 +263,10 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
             { status: 409 },
           )
         }
-        return NextResponse.json({ error: "Failed to create table" }, { status: 400 })
+        return NextResponse.json(
+          { error: "テーブルを作成できませんでした。入力を確認して、もう一度お試しください。" },
+          { status: 400 },
+        )
       }
 
       // 参加の時刻を1ミリ秒ずつずらして入れる（同じ時刻だと並びが決まらない）。幹事、作った人、写した人の順。
@@ -309,7 +312,10 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
     console.error("Table creation error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to create table" }, { status: 400 })
+    return NextResponse.json(
+      { error: "テーブルを作成できませんでした。入力を確認して、もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 
@@ -410,7 +416,10 @@ export async function listTables(userId: string) {
     console.error("Tables fetch error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to fetch tables" }, { status: 500 })
+    return NextResponse.json(
+      { error: "テーブル一覧を読み込めませんでした。もう一度お試しください。" },
+      { status: 500 },
+    )
   }
 }
 
@@ -441,7 +450,7 @@ export async function getTable(userId: string, tableId: string) {
       .limit(1)
 
     if (!table) {
-      return NextResponse.json({ error: "Table not found" }, { status: 404 })
+      return NextResponse.json({ error: "テーブルが見つかりません" }, { status: 404 })
     }
 
     // invite_token はメンバー (またはオーナー) のみに返す。
@@ -477,7 +486,10 @@ export async function getTable(userId: string, tableId: string) {
     console.error("Table fetch error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to fetch table" }, { status: 400 })
+    return NextResponse.json(
+      { error: "テーブルを読み込めませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 
@@ -672,7 +684,10 @@ export async function updateTable(
         console.error("Table update error:", {
           type: error instanceof Error ? error.name : "UnknownError",
         })
-        return NextResponse.json({ error: "Failed to update table" }, { status: 400 })
+        return NextResponse.json(
+          { error: "テーブルを変更できませんでした。もう一度お試しください。" },
+          { status: 400 },
+        )
       }
     },
     userId,
@@ -704,7 +719,10 @@ export async function deleteTable(userId: string, tableId: string) {
     console.error("Table deletion error:", {
       type: error instanceof Error ? error.name : "UnknownError",
     })
-    return NextResponse.json({ error: "Failed to delete table" }, { status: 400 })
+    return NextResponse.json(
+      { error: "テーブルを削除できませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 
@@ -808,7 +826,10 @@ export async function setArchived(userId: string, tableId: string, archive: bool
     return NextResponse.json({ success: true, is_archived: archive })
   } catch (error) {
     console.error("Archive error:", { type: error instanceof Error ? error.name : "UnknownError" })
-    return NextResponse.json({ error: "Failed to update archive status" }, { status: 400 })
+    return NextResponse.json(
+      { error: "アーカイブの状態を変更できませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }
 

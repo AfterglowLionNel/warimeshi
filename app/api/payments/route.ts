@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
   const userId = await resolveUserId(request)
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const parsed = settleBodySchema.safeParse(await readJson(request))
@@ -48,14 +48,14 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const userId = await resolveUserId(request)
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const { searchParams } = new URL(request.url)
   const tableId = searchParams.get("tableId")
 
   if (!tableId || !z.string().uuid().safeParse(tableId).success) {
-    return NextResponse.json({ error: "tableId is required" }, { status: 400 })
+    return NextResponse.json({ error: "テーブルが指定されていません" }, { status: 400 })
   }
 
   return getSettlement(userId, tableId)

@@ -111,7 +111,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
         .limit(1)
 
       if (!member) {
-        return NextResponse.json({ error: "Not a member" }, { status: 403 })
+        return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
       }
       if (options.ownerOnly && lockedTable.ownerUserId && lockedTable.ownerUserId !== userId) {
         return NextResponse.json(
@@ -400,7 +400,7 @@ async function readSettlement(db: TableReader, userId: string, tableId: string) 
     .limit(1)
 
   if (!member) {
-    return NextResponse.json({ error: "Not a member" }, { status: 403 })
+    return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
   }
 
   // Get table settings

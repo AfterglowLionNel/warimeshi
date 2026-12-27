@@ -81,7 +81,10 @@ export async function saveTaxiRecord(userId: string, data: z.infer<typeof taxiSa
         return NextResponse.json({ success: true, data: inserted })
       } catch {
         console.error("Taxi record creation failed")
-        return NextResponse.json({ error: "Failed to create taxi record" }, { status: 400 })
+        return NextResponse.json(
+          { error: "タクシーの割り勘を保存できませんでした。もう一度お試しください。" },
+          { status: 400 },
+        )
       }
     },
     userId,
@@ -120,6 +123,9 @@ export async function getTaxiRecord(userId: string, tableId: string) {
     })
   } catch {
     console.error("Taxi records fetch failed")
-    return NextResponse.json({ error: "Failed to fetch taxi records" }, { status: 400 })
+    return NextResponse.json(
+      { error: "タクシーの割り勘を読み込めませんでした。もう一度お試しください。" },
+      { status: 400 },
+    )
   }
 }

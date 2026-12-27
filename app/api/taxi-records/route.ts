@@ -19,12 +19,15 @@ export async function POST(request: Request) {
 
   const userId = await requestUserId(request)
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const parsed = postSchema.safeParse(await readJson(request))
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
+    return NextResponse.json(
+      { error: "金額・距離・人数・料金設定を確認してください" },
+      { status: 400 },
+    )
   }
   return saveTaxiRecord(userId, parsed.data)
 }
@@ -32,12 +35,12 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const userId = await requestUserId(request)
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const tableId = new URL(request.url).searchParams.get("tableId")
   if (!tableId || !z.string().uuid().safeParse(tableId).success) {
-    return NextResponse.json({ error: "tableId is required" }, { status: 400 })
+    return NextResponse.json({ error: "テーブルが指定されていません" }, { status: 400 })
   }
   return getTaxiRecord(userId, tableId)
 }

@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const { userId, isGuest } = await resolveUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   const rawBody = await readJson(request)
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   const userId = await requestUserId(request)
 
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   }
 
   return listTables(userId)

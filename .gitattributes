@@ -1,3 +1,4 @@
-next-env.d.ts text eol=lf
+# Prettier と同じく、どの環境でも改行を LF にそろえる。
+* text=auto eol=lf
 # License notices retain the upstream text's formatting.
 public/licenses/* -whitespace

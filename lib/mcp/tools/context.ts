@@ -50,20 +50,16 @@ export async function read(res: Response) {
   return { status: res.status, ok: res.ok, data }
 }
 
-export function serviceFail(r: { status: number; data: Record<string, unknown> }) {
-  const code =
-    typeof r.data.code === "string"
-      ? r.data.code
-      : r.status === 403
-        ? "forbidden"
-        : r.status === 404
-          ? "not_found"
-          : r.status === 409
-            ? "conflict"
-            : r.status === 401
-              ? "unauthorized"
-              : "invalid"
-  const message = typeof r.data.error === "string" ? r.data.error : "処理できませんでした。"
+const CODE_BY_STATUS: Record<number, string> = {
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not_found",
+  409: "conflict",
+}
+
+export function serviceFail({ status, data }: { status: number; data: Record<string, unknown> }) {
+  const code = typeof data.code === "string" ? data.code : (CODE_BY_STATUS[status] ?? "invalid")
+  const message = typeof data.error === "string" ? data.error : "処理できませんでした。"
   return fail(message, code)
 }
 

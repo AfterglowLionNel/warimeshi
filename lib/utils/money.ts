@@ -20,8 +20,12 @@ export function orderTotal(unitPrice: number, quantity: number): number {
  * 小数で割ると、本来は等しい端数に誤差で差がつき、1円を負担する人が入れ替わる。
  */
 export function allocateYen(total: number, weights: readonly (number | bigint)[]): number[] {
-  if (!Number.isSafeInteger(total) || total < 0 || weights.length === 0 ||
-      weights.some(w => (typeof w === "number" && !Number.isSafeInteger(w)) || w < 0)) {
+  if (
+    !Number.isSafeInteger(total) ||
+    total < 0 ||
+    weights.length === 0 ||
+    weights.some(w => (typeof w === "number" && !Number.isSafeInteger(w)) || w < 0)
+  ) {
     throw new Error("配分する金額・人数・比率が不正です")
   }
   const ratios = weights.map(w => BigInt(w))
@@ -30,8 +34,9 @@ export function allocateYen(total: number, weights: readonly (number | bigint)[]
   const products = ratios.map(ratio => BigInt(total) * ratio)
   const amounts = products.map(product => Number(product / sum))
   const remainder = total - amounts.reduce((a, b) => a + b, 0)
-  const order = products.map((product, i) => ({ i, rest: product % sum }))
-    .sort((a, b) => a.rest === b.rest ? a.i - b.i : a.rest > b.rest ? -1 : 1)
+  const order = products
+    .map((product, i) => ({ i, rest: product % sum }))
+    .sort((a, b) => (a.rest === b.rest ? a.i - b.i : a.rest > b.rest ? -1 : 1))
   for (const { i } of order.slice(0, remainder)) amounts[i] += 1
   return amounts
 }

@@ -16,19 +16,33 @@ describe("タクシーの入力と共有", () => {
     const { result, payload } = taxiPayload(stops())!
     expect(payload.input.splitMethod).toBe("segment")
     expect(taxiGroups(result).map(group => group.lines[0].amount)).toEqual([640, 2560])
-    const distance = restoreTaxi({ ...payload, input: { ...payload.input, splitMethod: "distance" } })!
-    expect(taxiGroups(taxiPayload(distance)!.result).map(group => group.lines[0].amount)).toEqual([914, 2286])
+    const distance = restoreTaxi({
+      ...payload,
+      input: { ...payload.input, splitMethod: "distance" },
+    })!
+    expect(taxiGroups(taxiPayload(distance)!.result).map(group => group.lines[0].amount)).toEqual([
+      914, 2286,
+    ])
     expect(taxiPayload(restoreTaxi(payload)!)!.payload).toEqual(payload)
     const older = restoreTaxi({ ...payload, input: { ...payload.input, splitMethod: undefined } })!
     expect(older.split).toBe("segment")
-    expect(taxiGroups(taxiPayload(older)!.result).map(group => group.lines[0].amount)).toEqual([640, 2560])
+    expect(taxiGroups(taxiPayload(older)!.result).map(group => group.lines[0].amount)).toEqual([
+      640, 2560,
+    ])
   })
 
   it("does not save hidden fields or allow a bad hidden adjustment to block meter input", () => {
     const draft = stops()
     draft.settings.taxi.baseKm = "0"
     draft.start = "出発地"
-    draft.adjustments.push({ name: "調整", id: "3", enabled: true, amount: "", direction: "subtract", type: "fixed" })
+    draft.adjustments.push({
+      name: "調整",
+      id: "3",
+      enabled: true,
+      amount: "",
+      direction: "subtract",
+      type: "fixed",
+    })
     expect(taxiPayload({ ...draft, estimate: true })).toBeNull()
     expect(taxiPayload(draft)?.payload.input.modifiers).toEqual([])
     expect(taxiPayload({ ...draft, multiple: false })?.payload.input.startName).toBe("")
@@ -61,7 +75,14 @@ describe("タクシーの入力と共有", () => {
     const { result } = taxiPayload(draft)!
     expect(taxiGroups(result)).toEqual([
       { label: "1か所目", count: 2, lines: [{ amount: 267, count: 2 }] },
-      { label: "2か所目", count: 5, lines: [{ amount: 533, count: 4 }, { amount: 534, count: 1 }] },
+      {
+        label: "2か所目",
+        count: 5,
+        lines: [
+          { amount: 533, count: 4 },
+          { amount: 534, count: 1 },
+        ],
+      },
     ])
     expect(taxiText(result, false, "タクシー").split("\n")).toEqual([
       "タクシー割り勘 合計3,200円",
@@ -83,7 +104,14 @@ describe("タクシーの入力と共有", () => {
     draft.estimate = true
     draft.night = true
     draft.vehicle = "daiko"
-    draft.adjustments.push({ name: "割引", id: "4", enabled: true, amount: "12.5", direction: "subtract", type: "percent" })
+    draft.adjustments.push({
+      name: "割引",
+      id: "4",
+      enabled: true,
+      amount: "12.5",
+      direction: "subtract",
+      type: "percent",
+    })
     const calc = taxiPayload(draft)!
     expect(calc.payload.input.segmentMeterFare).toBe("")
     expect(taxiPayload(restoreTaxi(calc.payload)!)).toEqual(calc)

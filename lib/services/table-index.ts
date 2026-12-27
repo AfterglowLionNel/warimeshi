@@ -21,11 +21,16 @@ export async function loadTableIndex(latestOpenOnly = false) {
   const { accountId, guestCookie } = await indexIdentity()
   const empty = { user: null, tables: [] }
   try {
-    const id = accountId ?? (guestCookie && await resolveUserIdFromGuestToken(guestCookie))
+    const id = accountId ?? (guestCookie && (await resolveUserIdFromGuestToken(guestCookie)))
     if (!id) return { ...empty, status: "public" as const }
-    const [user] = await db.select({
-      id: users.id, isGuest: users.isGuestUser,
-    }).from(users).where(eq(users.id, id)).limit(1)
+    const [user] = await db
+      .select({
+        id: users.id,
+        isGuest: users.isGuestUser,
+      })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1)
     if (!user) return { ...empty, status: "missing" as const }
     return { status: "ready" as const, user, tables: await getTableSummaries(id, latestOpenOnly) }
   } catch (error) {
@@ -39,12 +44,19 @@ export type TableIndex = Awaited<ReturnType<typeof loadTableIndex>>
 /** Only display a saved, current settlement. A failed lookup must never imply that a transfer is due. */
 export async function getMyLatestPayment(userId: string, tableId: string) {
   try {
-    const [member] = await db.select({ id: tableMembers.id, name: tableMembers.displayName })
-      .from(tableMembers).where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId))).limit(1)
+    const [member] = await db
+      .select({ id: tableMembers.id, name: tableMembers.displayName })
+      .from(tableMembers)
+      .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
+      .limit(1)
     if (!member) return null
     const response = await getSettlement(userId, tableId)
     if (!response.ok) return null
-    const saved = await response.json() as { needsRecalculation: boolean; payerId?: string; data: PaymentLine[] }
+    const saved = (await response.json()) as {
+      needsRecalculation: boolean
+      payerId?: string
+      data: PaymentLine[]
+    }
     if (!saved.payerId || saved.needsRecalculation) return null
     return { name: member.name, ...myPayment(saved.data, member.id) }
   } catch (error) {

@@ -1,61 +1,69 @@
-import "server-only";
-import { z } from "zod";
+import "server-only"
+import { z } from "zod"
 
-import { db } from "@/lib/db";
-import { users, tableMembers } from "@/lib/db/schema";
-import { eq, and } from "drizzle-orm";
+import { db } from "@/lib/db"
+import { users, tableMembers } from "@/lib/db/schema"
+import { eq, and } from "drizzle-orm"
 
 /**
  * Resolve user ID from a guest token
  */
 export async function resolveUserIdFromGuestToken(guestToken: string): Promise<string | null> {
-  if (!z.string().uuid().safeParse(guestToken).success) return null;
+  if (!z.string().uuid().safeParse(guestToken).success) return null
   const [guestUser] = await db
-    .select({ id: users.id, isGuestUser: users.isGuestUser, guestTokenExpiresAt: users.guestTokenExpiresAt })
+    .select({
+      id: users.id,
+      isGuestUser: users.isGuestUser,
+      guestTokenExpiresAt: users.guestTokenExpiresAt,
+    })
     .from(users)
     .where(eq(users.guestToken, guestToken))
-    .limit(1);
+    .limit(1)
 
   if (!guestUser || !guestUser.isGuestUser) {
-    return null;
+    return null
   }
 
   if (guestUser.guestTokenExpiresAt && new Date(guestUser.guestTokenExpiresAt) < new Date()) {
-    return null;
+    return null
   }
 
-  return guestUser.id;
+  return guestUser.id
 }
 
 /**
  * Get user by guest token
  */
 export async function getUserByGuestToken(guestToken: string) {
-  if (!z.string().uuid().safeParse(guestToken).success) return null;
-  const [guestUser] = await db
-    .select()
-    .from(users)
-    .where(eq(users.guestToken, guestToken))
-    .limit(1);
+  if (!z.string().uuid().safeParse(guestToken).success) return null
+  const [guestUser] = await db.select().from(users).where(eq(users.guestToken, guestToken)).limit(1)
 
   if (!guestUser || !guestUser.isGuestUser) {
-    return null;
+    return null
   }
 
   if (guestUser.guestTokenExpiresAt && new Date(guestUser.guestTokenExpiresAt) < new Date()) {
-    return null;
+    return null
   }
 
-  return guestUser;
+  return guestUser
 }
 
 /** Resolve the signed-in subject by its immutable ID, never by a reused email. */
 export async function resolveDbUserId(sessionUserId: string): Promise<string | null> {
-  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, sessionUserId)).limit(1);
-  return user?.id ?? null;
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, sessionUserId))
+    .limit(1)
+  return user?.id ?? null
 }
 
 export async function isUserTableMember(userId: string, tableId: string): Promise<boolean> {
-  const [member] = await db.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId))).limit(1);
-  return !!member;
+  const [member] = await db
+    .select({ id: tableMembers.id })
+    .from(tableMembers)
+    .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
+    .limit(1)
+  return !!member
 }

@@ -24,7 +24,8 @@ export const metadata: Metadata = {
     default: "warimeshi - 割り勘計算アプリ",
     template: "%s | warimeshi",
   },
-  description: "飲み会の注文をみんなで記録して、誰が誰にいくら払うか確認できます。タクシー割り勘とAIアプリからの注文登録にも対応。",
+  description:
+    "飲み会の注文をみんなで記録して、誰が誰にいくら払うか確認できます。タクシー割り勘とAIアプリからの注文登録にも対応。",
   authors: [{ name: "warimeshi" }],
   creator: "warimeshi",
   metadataBase: new URL(SITE_URL),
@@ -71,15 +72,21 @@ export default async function RootLayout({
     <html lang="ja" className={inter.variable}>
       <body className="font-sans antialiased">
         <div className="site-body">
-          <noscript><p className="site-width note py-3">注文の記録、割り勘の計算、ログインにはJavaScriptを有効にしてください。</p></noscript>
+          <noscript>
+            <p className="site-width note py-3">
+              注文の記録、割り勘の計算、ログインにはJavaScriptを有効にしてください。
+            </p>
+          </noscript>
           <HeaderIdentity signedIn={!!accountId}>{children}</HeaderIdentity>
           {enableAnalytics ? <AnalyticsConsent /> : null}
           <SiteFooter />
         </div>
         <BottomTabBar />
         <Toaster position="top-center" richColors />
-        <script nonce={nonce} dangerouslySetInnerHTML={{
-          __html: `(async function(){
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{
+            __html: `(async function(){
             if (!("serviceWorker" in navigator)) return;
             var dev = ${isDev};
             var disabled = dev;
@@ -98,7 +105,8 @@ export default async function RootLayout({
             }
             if (dev && removed && navigator.serviceWorker.controller) location.reload();
           })().catch(function(){});`,
-        }} />
+          }}
+        />
       </body>
     </html>
   )

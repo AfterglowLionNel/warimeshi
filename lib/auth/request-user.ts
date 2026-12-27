@@ -9,6 +9,7 @@ export async function requestUserId(request?: Request): Promise<string | null> {
   if (session?.user?.id) {
     return resolveDbUserId(session.user.id)
   }
-  const token = request?.headers.get("X-Guest-Token") || (await cookies()).get("wm_guest_token")?.value
+  const token =
+    request?.headers.get("X-Guest-Token") || (await cookies()).get("wm_guest_token")?.value
   return token ? resolveUserIdFromGuestToken(token) : null
 }

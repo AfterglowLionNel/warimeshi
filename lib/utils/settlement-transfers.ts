@@ -4,24 +4,32 @@
 
 export type Transfer = { from: string; to: string; amount: number }
 
-export function netTransfers(memberOrder: readonly string[], shares: Readonly<Record<string, number>>, paid: Readonly<Record<string, number>>): Transfer[] {
+export function netTransfers(
+  memberOrder: readonly string[],
+  shares: Readonly<Record<string, number>>,
+  paid: Readonly<Record<string, number>>,
+): Transfer[] {
   const debtors: { id: string; amount: number; index: number }[] = []
   const creditors: { id: string; amount: number; index: number }[] = []
   let balance = 0
   memberOrder.forEach((id, index) => {
-    const share = shares[id] ?? 0, given = paid[id] ?? 0
-    if (!Number.isSafeInteger(share) || !Number.isSafeInteger(given) || share < 0 || given < 0) throw new RangeError("金額が不正です")
+    const share = shares[id] ?? 0,
+      given = paid[id] ?? 0
+    if (!Number.isSafeInteger(share) || !Number.isSafeInteger(given) || share < 0 || given < 0)
+      throw new RangeError("金額が不正です")
     const net = share - given
     balance += net
     if (net > 0) debtors.push({ id, amount: net, index })
     else if (net < 0) creditors.push({ id, amount: -net, index })
   })
   if (balance !== 0) throw new RangeError("負担額の合計と払った額の合計が一致しません")
-  const bySize = (a: { amount: number; index: number }, b: { amount: number; index: number }) => b.amount - a.amount || a.index - b.index
+  const bySize = (a: { amount: number; index: number }, b: { amount: number; index: number }) =>
+    b.amount - a.amount || a.index - b.index
   debtors.sort(bySize)
   creditors.sort(bySize)
   const transfers: Transfer[] = []
-  let d = 0, c = 0
+  let d = 0,
+    c = 0
   while (d < debtors.length && c < creditors.length) {
     const amount = Math.min(debtors[d].amount, creditors[c].amount)
     transfers.push({ from: debtors[d].id, to: creditors[c].id, amount })

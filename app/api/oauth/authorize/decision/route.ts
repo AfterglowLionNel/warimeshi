@@ -15,10 +15,18 @@ export async function POST(request: Request) {
   if (originFail) return originFail
   const session = await auth()
   const userId = session?.user?.id ? await resolveDbUserId(session.user.id) : null
-  if (!userId) return NextResponse.json({ error: "ログインしてから操作してください。" }, { status: 401 })
-  const parsed = z.object({ requestId: z.string().uuid(), approve: z.boolean() }).strict().safeParse(await readJson(request))
-  if (!parsed.success) return NextResponse.json({ error: "入力を確認してください。" }, { status: 400 })
+  if (!userId)
+    return NextResponse.json({ error: "ログインしてから操作してください。" }, { status: 401 })
+  const parsed = z
+    .object({ requestId: z.string().uuid(), approve: z.boolean() })
+    .strict()
+    .safeParse(await readJson(request))
+  if (!parsed.success)
+    return NextResponse.json({ error: "入力を確認してください。" }, { status: 400 })
   const result = await decideAuthRequest(parsed.data.requestId, userId, parsed.data.approve)
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
-  return NextResponse.json({ redirect: result.redirect }, { headers: { "Cache-Control": "no-store" } })
+  return NextResponse.json(
+    { redirect: result.redirect },
+    { headers: { "Cache-Control": "no-store" } },
+  )
 }

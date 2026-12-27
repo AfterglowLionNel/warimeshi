@@ -26,8 +26,14 @@ export type Provider = keyof typeof providers
 export function providerForRedirects(uris: string[]): Provider | null {
   if (!uris.length) return null
   if (uris.every(uri => uri === "https://claude.ai/api/mcp/auth_callback")) return "Claude"
-  if (uris.every(uri => uri === "https://chatgpt.com/connector_platform_oauth_redirect" ||
-    /^https:\/\/chatgpt\.com\/connector\/oauth\/[a-zA-Z0-9_-]+$/.test(uri))) return "ChatGPT"
+  if (
+    uris.every(
+      uri =>
+        uri === "https://chatgpt.com/connector_platform_oauth_redirect" ||
+        /^https:\/\/chatgpt\.com\/connector\/oauth\/[a-zA-Z0-9_-]+$/.test(uri),
+    )
+  )
+    return "ChatGPT"
   return null
 }
 

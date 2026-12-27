@@ -22,5 +22,5 @@ export interface Segment {
   id: string
   name: string
   distanceKm: number
-  dropCount: number  // この区間で降りる人数
+  dropCount: number // この区間で降りる人数
 }

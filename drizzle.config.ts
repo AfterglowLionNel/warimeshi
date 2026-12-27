@@ -1,7 +1,7 @@
-import { defineConfig } from "drizzle-kit";
-import { loadEnvConfig } from "@next/env";
+import { defineConfig } from "drizzle-kit"
+import { loadEnvConfig } from "@next/env"
 
-loadEnvConfig(process.cwd());
+loadEnvConfig(process.cwd())
 
 export default defineConfig({
   schema: "./lib/db/schema.ts",
@@ -12,4 +12,4 @@ export default defineConfig({
   },
   verbose: true,
   strict: true,
-});
+})

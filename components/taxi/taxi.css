@@ -1,85 +1,367 @@
-.taxi-tool { padding-top: 14px; }
-.taxi-tool .page-heading { margin-bottom: 8px; }
-.taxi-tool .large-number input { min-height: 54px; }
-.taxi-tool .taxi-clear { color: var(--muted-ink); font-weight: 500; margin-top: 2px; }
-.taxi-origin { display: flex; align-items: center; gap: 12px; padding-left: 26px; position: relative; margin-top: 12px; }
-.taxi-origin::before { content: ""; position: absolute; left: 1px; top: 16px; width: 12px; height: 12px; border-radius: 3px; background: var(--foreground); }
-.taxi-origin::after { content: ""; position: absolute; left: 6px; top: 31px; height: 28px; border-left: 2px dashed #cdb48f; }
-.taxi-origin label, .taxi-stop-title label { font-weight: 600; flex-shrink: 0; }
-.taxi-origin input, .taxi-stop-title input {
-  flex: 1; min-width: 0; min-height: 44px; padding: 6px 2px; border-radius: 0;
-  border-bottom: 1px dashed var(--wm-line-strong); background: transparent;
+.taxi-tool {
+  padding-top: 14px;
 }
-.taxi-origin input::placeholder, .taxi-stop-title input::placeholder { font-size: .84rem; color: var(--muted-ink); opacity: 1; }
-.taxi-origin input:is(:hover,:focus), .taxi-stop-title input:is(:hover,:focus) { border-bottom: 1px solid var(--control); }
-.taxi-payee select { width: auto; min-height: 44px; max-width: 100%; padding-block: 6px; text-overflow: ellipsis; }
-.taxi-tool #taxi-receipt { scroll-margin-top: 16px; }
-.taxi-tool #taxi-receipt:focus:not(:focus-visible) { outline: none; }
-.taxi-bar { position: fixed; inset: auto 0 var(--dock); z-index: 36; background: var(--paper); border-top: 1px solid var(--paper-rule); }
-.taxi-bar button { width: min(var(--fit), var(--column)); margin-inline: auto; display: flex; gap: 8px; min-height: 62px; padding-block: 8px; align-items: flex-start; text-align: left; line-height: 1.4; }
-.taxi-bar button > span:not(.sr-only) { flex: 1 1 0; min-width: 0; }
-.taxi-bar button > svg { align-self: center; }
-.taxi-bar b { display: block; }
-.taxi-bar b > span { margin-right: 5px; font-size: .875rem; font-weight: 500; }
-.taxi-bar small { display: flex; font-size: .8125rem; white-space: nowrap; color: var(--muted-ink); }
-.taxi-bar small > span { overflow: hidden; text-overflow: ellipsis; }
-.taxi-bar b { font-size: 1.05rem; }
-.taxi-tool:has(.taxi-bar) :is(input, button, select, summary) { scroll-margin-bottom: 88px; }
-.taxi-tool .back-to-table { margin-block: -12px 12px; justify-content: start; text-align: left; }
-.taxi-tool fieldset:disabled { opacity: .65; }
-.taxi-tool #taxi-meter, .taxi-tool #taxi-km { text-align: right; }
-.taxi-stops { padding-top: 6px; margin-bottom: 10px; }
-.taxi-stops li { position: relative; padding-left: 26px; padding-bottom: 12px; }
-.taxi-stops li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 15px; width: 14px; height: 14px; border: 2px solid var(--primary); background: var(--background); border-radius: 50%; }
-.taxi-stops li:last-child::before { background: var(--primary); }
-.taxi-stops li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 32px; bottom: -12px; border-left: 2px dashed #cdb48f; }
-.taxi-stop-title { display: flex; gap: 12px; align-items: center; margin-bottom: 4px; }
-.taxi-stop-title button { flex: none; color: var(--muted-ink); }
-.taxi-stop-data { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
-.taxi-stop-data .count-stepper { min-height: 48px; }
-.taxi-stops .add-stop { border-style: dashed; border-color: var(--control); color: var(--primary); min-height: 44px; margin-top: 2px; }
-.fare-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-block: 11px; }
-.fare-line select, .fare-options #taxi-vehicle { width: auto; min-height: 46px; max-width: 100%; padding: 6px 10px; }
-.taxi-extras { display: grid; grid-template-columns: minmax(0,1fr) minmax(110px, 43%); align-items: center; gap: 10px; padding: 12px 0; }
-.taxi-extras label { font-weight: 600; font-size: .94rem; }
-.taxi-extras label span { display: block; margin-top: 1px; font-size: .8rem; font-weight: 400; }
-.fare-options { padding-top: 12px; border-top: 1px solid var(--border); margin-top: 12px; }
-.fare-options input[type=checkbox] { accent-color: var(--primary); width: 20px; height: 20px; }
-.fare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin-block: 16px; }
-.modifier-row { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 4rem; gap: 6px; }
-[data-slot=dialog-content].fare-dialog {
-  grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
-  max-height: calc(100dvh - 26px); max-width: min(34rem, calc(100vw - 20px)); padding: 20px 16px;
+.taxi-tool .page-heading {
+  margin-bottom: 8px;
 }
-.fare-options-body { overflow: auto; padding: 4px; overscroll-behavior: contain; }
-.fare-options-body input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); }
+.taxi-tool .large-number input {
+  min-height: 54px;
+}
+.taxi-tool .taxi-clear {
+  color: var(--muted-ink);
+  font-weight: 500;
+  margin-top: 2px;
+}
+.taxi-origin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 26px;
+  position: relative;
+  margin-top: 12px;
+}
+.taxi-origin::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 16px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--foreground);
+}
+.taxi-origin::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 31px;
+  height: 28px;
+  border-left: 2px dashed #cdb48f;
+}
+.taxi-origin label,
+.taxi-stop-title label {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.taxi-origin input,
+.taxi-stop-title input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  border-radius: 0;
+  border-bottom: 1px dashed var(--wm-line-strong);
+  background: transparent;
+}
+.taxi-origin input::placeholder,
+.taxi-stop-title input::placeholder {
+  font-size: 0.84rem;
+  color: var(--muted-ink);
+  opacity: 1;
+}
+.taxi-origin input:is(:hover, :focus),
+.taxi-stop-title input:is(:hover, :focus) {
+  border-bottom: 1px solid var(--control);
+}
+.taxi-payee select {
+  width: auto;
+  min-height: 44px;
+  max-width: 100%;
+  padding-block: 6px;
+  text-overflow: ellipsis;
+}
+.taxi-tool #taxi-receipt {
+  scroll-margin-top: 16px;
+}
+.taxi-tool #taxi-receipt:focus:not(:focus-visible) {
+  outline: none;
+}
+.taxi-bar {
+  position: fixed;
+  inset: auto 0 var(--dock);
+  z-index: 36;
+  background: var(--paper);
+  border-top: 1px solid var(--paper-rule);
+}
+.taxi-bar button {
+  width: min(var(--fit), var(--column));
+  margin-inline: auto;
+  display: flex;
+  gap: 8px;
+  min-height: 62px;
+  padding-block: 8px;
+  align-items: flex-start;
+  text-align: left;
+  line-height: 1.4;
+}
+.taxi-bar button > span:not(.sr-only) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.taxi-bar button > svg {
+  align-self: center;
+}
+.taxi-bar b {
+  display: block;
+}
+.taxi-bar b > span {
+  margin-right: 5px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.taxi-bar small {
+  display: flex;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--muted-ink);
+}
+.taxi-bar small > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.taxi-bar b {
+  font-size: 1.05rem;
+}
+.taxi-tool:has(.taxi-bar) :is(input, button, select, summary) {
+  scroll-margin-bottom: 88px;
+}
+.taxi-tool .back-to-table {
+  margin-block: -12px 12px;
+  justify-content: start;
+  text-align: left;
+}
+.taxi-tool fieldset:disabled {
+  opacity: 0.65;
+}
+.taxi-tool #taxi-meter,
+.taxi-tool #taxi-km {
+  text-align: right;
+}
+.taxi-stops {
+  padding-top: 6px;
+  margin-bottom: 10px;
+}
+.taxi-stops li {
+  position: relative;
+  padding-left: 26px;
+  padding-bottom: 12px;
+}
+.taxi-stops li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 15px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary);
+  background: var(--background);
+  border-radius: 50%;
+}
+.taxi-stops li:last-child::before {
+  background: var(--primary);
+}
+.taxi-stops li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 32px;
+  bottom: -12px;
+  border-left: 2px dashed #cdb48f;
+}
+.taxi-stop-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.taxi-stop-title button {
+  flex: none;
+  color: var(--muted-ink);
+}
+.taxi-stop-data {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.taxi-stop-data .count-stepper {
+  min-height: 48px;
+}
+.taxi-stops .add-stop {
+  border-style: dashed;
+  border-color: var(--control);
+  color: var(--primary);
+  min-height: 44px;
+  margin-top: 2px;
+}
+.fare-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 11px;
+}
+.fare-line select,
+.fare-options #taxi-vehicle {
+  width: auto;
+  min-height: 46px;
+  max-width: 100%;
+  padding: 6px 10px;
+}
+.taxi-extras {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 43%);
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+.taxi-extras label {
+  font-weight: 600;
+  font-size: 0.94rem;
+}
+.taxi-extras label span {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.fare-options {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+}
+.fare-options input[type="checkbox"] {
+  accent-color: var(--primary);
+  width: 20px;
+  height: 20px;
+}
+.fare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin-block: 16px;
+}
+.modifier-row {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) 4rem;
+  gap: 6px;
+}
+[data-slot="dialog-content"].fare-dialog {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  max-height: calc(100dvh - 26px);
+  max-width: min(34rem, calc(100vw - 20px));
+  padding: 20px 16px;
+}
+.fare-options-body {
+  overflow: auto;
+  padding: 4px;
+  overscroll-behavior: contain;
+}
+.fare-options-body input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
 @media (max-width: 440px) {
-  .fare-grid { grid-template-columns: minmax(0,1fr); gap: 9px; }
-  .fare-grid > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(102px, 47%); align-items: center; gap: 5px; }
-  .fare-grid label { font-size: .88rem; margin: 0; }
-  .modifier-row .straight-input { padding-inline: 5px; }
+  .fare-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .fare-grid > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(102px, 47%);
+    align-items: center;
+    gap: 5px;
+  }
+  .fare-grid label {
+    font-size: 0.88rem;
+    margin: 0;
+  }
+  .modifier-row .straight-input {
+    padding-inline: 5px;
+  }
 }
-.taxi-share { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
-.taxi-share + .taxi-share { padding-top: 12px; margin-top: 12px; border-top: 1px dashed var(--paper-rule); }
-.taxi-prices { margin-left: auto; text-align: right; max-width: 100%; }
-.taxi-prices > div { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
-.taxi-prices > div + div { margin-top: 4px; }
-.taxi-prices > div:has(> span) .yen { font-size: clamp(1.45rem, 6.8vw, 1.88rem); }
-.taxi-prices > div > span { font-size: .95rem; }
-.taxi-tool .receipt:has(.detail-link) { padding-bottom: 12px; }
-.taxi-tool .receipt .detail-link { margin-top: 4px; color: var(--muted-ink); }
-.segment-totals li { border-top: 1px solid var(--wm-line); padding: 10px 0; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.segment-totals li span:first-child { font-weight: 600; overflow-wrap: anywhere; }
-.segment-totals li span:last-child { margin-left: auto; }
+.taxi-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.taxi-share + .taxi-share {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px dashed var(--paper-rule);
+}
+.taxi-prices {
+  margin-left: auto;
+  text-align: right;
+  max-width: 100%;
+}
+.taxi-prices > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.taxi-prices > div + div {
+  margin-top: 4px;
+}
+.taxi-prices > div:has(> span) .yen {
+  font-size: clamp(1.45rem, 6.8vw, 1.88rem);
+}
+.taxi-prices > div > span {
+  font-size: 0.95rem;
+}
+.taxi-tool .receipt:has(.detail-link) {
+  padding-bottom: 12px;
+}
+.taxi-tool .receipt .detail-link {
+  margin-top: 4px;
+  color: var(--muted-ink);
+}
+.segment-totals li {
+  border-top: 1px solid var(--wm-line);
+  padding: 10px 0;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.segment-totals li span:first-child {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.segment-totals li span:last-child {
+  margin-left: auto;
+}
 @media (max-width: 365px) {
-  .taxi-bar b { font-size: .93rem; }
-  .taxi-stops li, .taxi-origin { padding-left: 20px; }
-  .taxi-stop-data { gap: 8px; }
-  .taxi-stop-data .number-field { padding-right: 6px; gap: 3px; }
+  .taxi-bar b {
+    font-size: 0.93rem;
+  }
+  .taxi-stops li,
+  .taxi-origin {
+    padding-left: 20px;
+  }
+  .taxi-stop-data {
+    gap: 8px;
+  }
+  .taxi-stop-data .number-field {
+    padding-right: 6px;
+    gap: 3px;
+  }
 }
 @media (min-width: 900px) {
-  .taxi-tool { padding-top: 32px; }
-  .taxi-bar { display: none; }
-  .taxi-tool .calculation-summary { margin-top: 68px; }
-  .taxi-tool .page-heading { margin-bottom: 20px; }
+  .taxi-tool {
+    padding-top: 32px;
+  }
+  .taxi-bar {
+    display: none;
+  }
+  .taxi-tool .calculation-summary {
+    margin-top: 68px;
+  }
+  .taxi-tool .page-heading {
+    margin-bottom: 20px;
+  }
 }

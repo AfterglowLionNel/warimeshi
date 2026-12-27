@@ -1,15 +1,34 @@
 import { createHash } from "node:crypto"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { checkConfirmCode, issueConfirmCode, requestIdFromNonce } from "@/lib/mcp/confirm"
-import { hashToken, parseScopes, redirectMatches, sameResource, userAllowed, validRedirectUri, verifyPkce } from "@/lib/oauth/config"
+import {
+  hashToken,
+  parseScopes,
+  redirectMatches,
+  sameResource,
+  userAllowed,
+  validRedirectUri,
+  verifyPkce,
+} from "@/lib/oauth/config"
 import { parseEventDate } from "@/lib/services/tables"
 
 const env = { ...process.env }
-beforeEach(() => { process.env.MCP_CONFIRM_SECRET = "test-secret"; process.env.AUTH_URL = "https://warimeshi.com" })
-afterEach(() => { process.env = { ...env } })
+beforeEach(() => {
+  process.env.MCP_CONFIRM_SECRET = "test-secret"
+  process.env.AUTH_URL = "https://warimeshi.com"
+})
+afterEach(() => {
+  process.env = { ...env }
+})
 
 describe("confirm code", () => {
-  const scope = { kind: "orders", grantId: "g1", tableId: "t1", input: { a: 1 }, state: "billing:0" }
+  const scope = {
+    kind: "orders",
+    grantId: "g1",
+    tableId: "t1",
+    input: { a: 1 },
+    state: "billing:0",
+  }
   it("accepts the same input and state", () => {
     const code = issueConfirmCode(scope)
     expect(checkConfirmCode(code, scope).ok).toBe(true)
@@ -23,7 +42,8 @@ describe("confirm code", () => {
     expect(checkConfirmCode("garbage", scope).ok).toBe(false)
   })
   it("derives the same UUID request id from the same nonce", () => {
-    const a = requestIdFromNonce("g1", "n1"), b = requestIdFromNonce("g1", "n1")
+    const a = requestIdFromNonce("g1", "n1"),
+      b = requestIdFromNonce("g1", "n1")
     expect(a).toBe(b)
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(requestIdFromNonce("g2", "n1")).not.toBe(a)
@@ -39,8 +59,18 @@ describe("oauth helpers", () => {
     expect(verifyPkce("short", challenge)).toBe(false)
   })
   it("matches redirect URIs exactly except loopback ports", () => {
-    expect(redirectMatches(["https://claude.ai/api/mcp/auth_callback"], "https://claude.ai/api/mcp/auth_callback")).toBe(true)
-    expect(redirectMatches(["https://claude.ai/api/mcp/auth_callback"], "https://claude.ai/api/mcp/auth_callback/x")).toBe(false)
+    expect(
+      redirectMatches(
+        ["https://claude.ai/api/mcp/auth_callback"],
+        "https://claude.ai/api/mcp/auth_callback",
+      ),
+    ).toBe(true)
+    expect(
+      redirectMatches(
+        ["https://claude.ai/api/mcp/auth_callback"],
+        "https://claude.ai/api/mcp/auth_callback/x",
+      ),
+    ).toBe(false)
     expect(redirectMatches(["http://127.0.0.1:1234/cb"], "http://127.0.0.1:5555/cb")).toBe(true)
     expect(redirectMatches(["http://127.0.0.1:1234/cb"], "http://127.0.0.1:5555/other")).toBe(false)
     expect(validRedirectUri("http://example.com/cb")).toBe(false)

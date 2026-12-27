@@ -20,28 +20,57 @@ function sign(parts: string[]) {
   return createHmac("sha256", secret()).update(parts.join("|")).digest("base64url").slice(0, 32)
 }
 
-export function issueConfirmCode(scope: { kind: string; grantId: string; tableId: string; input: unknown; state: string }) {
+export function issueConfirmCode(scope: {
+  kind: string
+  grantId: string
+  tableId: string
+  input: unknown
+  state: string
+}) {
   const nonce = randomBytes(9).toString("base64url")
   const expires = (Date.now() + TTL_MS).toString(36)
-  const mac = sign([scope.kind, scope.grantId, scope.tableId, digest(scope.input), scope.state, nonce, expires])
+  const mac = sign([
+    scope.kind,
+    scope.grantId,
+    scope.tableId,
+    digest(scope.input),
+    scope.state,
+    nonce,
+    expires,
+  ])
   return `${nonce}.${expires}.${mac}`
 }
 
-export type ConfirmCheck = { ok: true; nonce: string } | { ok: false; reason: "malformed" | "expired" | "mismatch" }
+export type ConfirmCheck =
+  { ok: true; nonce: string } | { ok: false; reason: "malformed" | "expired" | "mismatch" }
 
-export function checkConfirmCode(code: string, scope: { kind: string; grantId: string; tableId: string; input: unknown; state: string }): ConfirmCheck {
+export function checkConfirmCode(
+  code: string,
+  scope: { kind: string; grantId: string; tableId: string; input: unknown; state: string },
+): ConfirmCheck {
   const [nonce, expires, mac] = code.split(".")
   if (!nonce || !expires || !mac || code.length > 100) return { ok: false, reason: "malformed" }
   if (parseInt(expires, 36) < Date.now()) return { ok: false, reason: "expired" }
-  const expected = sign([scope.kind, scope.grantId, scope.tableId, digest(scope.input), scope.state, nonce, expires])
-  const a = Buffer.from(mac), b = Buffer.from(expected)
+  const expected = sign([
+    scope.kind,
+    scope.grantId,
+    scope.tableId,
+    digest(scope.input),
+    scope.state,
+    nonce,
+    expires,
+  ])
+  const a = Buffer.from(mac),
+    b = Buffer.from(expected)
   if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: "mismatch" }
   return { ok: true, nonce }
 }
 
 // 同じ確認コードの再送が同じ requestId になり、既存の冪等の仕組みで 1 回分だけ保存されるようにする。
 export function requestIdFromNonce(grantId: string, nonce: string) {
-  const h = createHash("sha256").update(grantId + ":" + nonce).digest("hex")
+  const h = createHash("sha256")
+    .update(grantId + ":" + nonce)
+    .digest("hex")
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
@@ -59,7 +88,8 @@ export function checkPadToken(token: string, grantId: string, tableId: string): 
   const [nonce, expires, mac] = token.split(".")
   if (!nonce || !expires || !mac || token.length > 120) return { ok: false, reason: "malformed" }
   if (parseInt(expires, 36) < Date.now()) return { ok: false, reason: "expired" }
-  const a = Buffer.from(mac), b = Buffer.from(sign(["pad", grantId, tableId, nonce, expires]))
+  const a = Buffer.from(mac),
+    b = Buffer.from(sign(["pad", grantId, tableId, nonce, expires]))
   if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: "mismatch" }
   return { ok: true, nonce }
 }

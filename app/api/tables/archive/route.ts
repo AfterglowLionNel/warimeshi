@@ -1,27 +1,27 @@
-import { readJson } from "@/lib/security/read-json";
-import { NextResponse } from "next/server";
-import { z } from "zod";
-import { requestUserId } from "@/lib/auth/request-user";
-import { requireSameOrigin } from "@/lib/security/origin-check";
-import { setArchived } from "@/lib/services/tables";
+import { readJson } from "@/lib/security/read-json"
+import { NextResponse } from "next/server"
+import { z } from "zod"
+import { requestUserId } from "@/lib/auth/request-user"
+import { requireSameOrigin } from "@/lib/security/origin-check"
+import { setArchived } from "@/lib/services/tables"
 
 const postSchema = z.object({
   tableId: z.string().uuid(),
   archive: z.boolean(),
-});
+})
 
 export async function POST(request: Request) {
-  const originFail = requireSameOrigin(request);
-  if (originFail) return originFail;
+  const originFail = requireSameOrigin(request)
+  if (originFail) return originFail
 
-  const userId = await requestUserId(request);
+  const userId = await requestUserId(request)
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const parsed = postSchema.safeParse(await readJson(request));
+  const parsed = postSchema.safeParse(await readJson(request))
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 })
   }
-  return setArchived(userId, parsed.data.tableId, parsed.data.archive);
+  return setArchived(userId, parsed.data.tableId, parsed.data.archive)
 }

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-export type RouletteAdjustmentType = "remainder_roulette" | "lucky_discount" | "full_burden_roulette"
+export type RouletteAdjustmentType =
+  "remainder_roulette" | "lucky_discount" | "full_burden_roulette"
 
 export type RouletteResult = {
   type: RouletteAdjustmentType
@@ -19,7 +20,10 @@ export type RouletteMemberLike = {
 
 // Choose once, then reveal the same result whether animation runs or is skipped.
 export function useFunAdjustmentRoulette<M extends RouletteMemberLike>({
-  members, exemptMemberId, active = true, onResult,
+  members,
+  exemptMemberId,
+  active = true,
+  onResult,
 }: {
   members: M[]
   exemptMemberId: string | null
@@ -30,45 +34,69 @@ export function useFunAdjustmentRoulette<M extends RouletteMemberLike>({
   const target = useRef<RouletteResult | null>(null)
   const timer = useRef<number | null>(null)
   const result = useRef(onResult)
-  useEffect(() => { result.current = onResult }, [onResult])
-  const candidates = useMemo(() => members.filter(m => m.id !== exemptMemberId), [members, exemptMemberId])
+  useEffect(() => {
+    result.current = onResult
+  }, [onResult])
+  const candidates = useMemo(
+    () => members.filter(m => m.id !== exemptMemberId),
+    [members, exemptMemberId],
+  )
   const memberKey = candidates.map(m => m.id).join(":")
   const stop = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current)
     timer.current = null
     target.current = null
   }, [])
-  const cancel = useCallback(() => { stop(); setPreview(null) }, [stop])
+  const cancel = useCallback(() => {
+    stop()
+    setPreview(null)
+  }, [stop])
   const finish = useCallback(() => {
     const choice = target.current
     cancel()
     if (choice) result.current(choice)
   }, [cancel])
 
-  const run = useCallback((type: RouletteAdjustmentType) => {
-    if (!active || target.current || !candidates.length) return
-    const winner = Math.floor(Math.random() * candidates.length)
-    target.current = { type, targetMemberId: candidates[winner].id, amount: type === "lucky_discount" ? 500 : undefined }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || candidates.length === 1) {
-      finish()
-      return
-    }
-    const delays = [90, 100, 110, 120, 130, 145, 170, 200, 250, 330]
-    function tick(step: number) {
-      if (!target.current) return
-      if (step === delays.length) { finish(); return }
-      const remaining = delays.length - step - 1
-      const index = (winner + candidates.length - remaining % candidates.length) % candidates.length
-      setPreview({ type, id: candidates[index].id })
-      timer.current = window.setTimeout(() => tick(step + 1), delays[step])
-    }
-    tick(0)
-  }, [active, candidates, finish])
+  const run = useCallback(
+    (type: RouletteAdjustmentType) => {
+      if (!active || target.current || !candidates.length) return
+      const winner = Math.floor(Math.random() * candidates.length)
+      target.current = {
+        type,
+        targetMemberId: candidates[winner].id,
+        amount: type === "lucky_discount" ? 500 : undefined,
+      }
+      if (
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        candidates.length === 1
+      ) {
+        finish()
+        return
+      }
+      const delays = [90, 100, 110, 120, 130, 145, 170, 200, 250, 330]
+      function tick(step: number) {
+        if (!target.current) return
+        if (step === delays.length) {
+          finish()
+          return
+        }
+        const remaining = delays.length - step - 1
+        const index =
+          (winner + candidates.length - (remaining % candidates.length)) % candidates.length
+        setPreview({ type, id: candidates[index].id })
+        timer.current = window.setTimeout(() => tick(step + 1), delays[step])
+      }
+      tick(0)
+    },
+    [active, candidates, finish],
+  )
 
   useEffect(() => {
     cancel()
     if (!active) return
-    const hide = () => { if (document.hidden) cancel() }
+    const hide = () => {
+      if (document.hidden) cancel()
+    }
     document.addEventListener("visibilitychange", hide)
     return () => {
       document.removeEventListener("visibilitychange", hide)

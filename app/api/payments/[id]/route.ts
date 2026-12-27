@@ -1,4 +1,4 @@
-import { readJson } from "@/lib/security/read-json";
+import { readJson } from "@/lib/security/read-json"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requestUserId } from "@/lib/auth/request-user"
@@ -11,7 +11,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const userId = await requestUserId(request)
   if (!userId) return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
   const { id } = await params
-  const parsed = z.object({ isPaid: z.boolean() }).strict().safeParse(await readJson(request))
+  const parsed = z
+    .object({ isPaid: z.boolean() })
+    .strict()
+    .safeParse(await readJson(request))
   if (!z.string().uuid().safeParse(id).success || !parsed.success) {
     return NextResponse.json({ error: "入力を確認してください" }, { status: 400 })
   }

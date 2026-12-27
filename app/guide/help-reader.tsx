@@ -3,8 +3,19 @@
 import Link from "next/link"
 import { useEffect, useState, type ReactNode } from "react"
 import {
-  ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, CarTaxiFront, ChevronRight,
-  CircleHelp, MessageCircle, MessagesSquare, NotebookPen, UserRound, Utensils,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Calculator,
+  Camera,
+  CarTaxiFront,
+  ChevronRight,
+  CircleHelp,
+  MessageCircle,
+  MessagesSquare,
+  NotebookPen,
+  UserRound,
+  Utensils,
 } from "lucide-react"
 
 const topics = [
@@ -39,27 +50,53 @@ export function HelpReader({ chapters }: { chapters: Record<Topic, ReactNode> })
       window.removeEventListener("hashchange", showTopic)
     }
   }, [])
-  return <main className="work-width wm-guide help-hub" data-reading={!!selected}>
-    <div className="help-directory">
-      <h1 tabIndex={-1} className="page-title" id="topics"><BookOpen size={24} aria-hidden />ヘルプ</h1>
-      <nav aria-label="ヘルプの目次">
-        {topics.map(([id, label, hint, Icon]) => <a href={"#" + id} key={id}
-          aria-current={(selected ?? "group") === id ? "location" : undefined}>
-          <Icon size={19} aria-hidden />
-          <span>{label}<small>{hint}</small></span>
-          <ChevronRight size={16} aria-hidden />
-        </a>)}
-        <Link href="/guide/ai" className="help-to-ai">
-          <MessagesSquare size={19} aria-hidden />
-          <span>AI連携の使い方<small>ChatGPT・Claudeの接続と会話例</small></span>
-          <ArrowRight size={16} aria-hidden />
-        </Link>
-      </nav>
-    </div>
-    <div className="help-reading">
-      <a href="#topics" className="plain-action help-back"><ArrowLeft size={16} aria-hidden />ヘルプ一覧に戻る</a>
-      {topics.map(([id]) => <section id={id} key={id} aria-labelledby={"title-" + id}
-        data-active={(selected ?? "group") === id}>{chapters[id]}</section>)}
-    </div>
-  </main>
+  return (
+    <main className="work-width wm-guide help-hub" data-reading={!!selected}>
+      <div className="help-directory">
+        <h1 tabIndex={-1} className="page-title" id="topics">
+          <BookOpen size={24} aria-hidden />
+          ヘルプ
+        </h1>
+        <nav aria-label="ヘルプの目次">
+          {topics.map(([id, label, hint, Icon]) => (
+            <a
+              href={"#" + id}
+              key={id}
+              aria-current={(selected ?? "group") === id ? "location" : undefined}
+            >
+              <Icon size={19} aria-hidden />
+              <span>
+                {label}
+                <small>{hint}</small>
+              </span>
+              <ChevronRight size={16} aria-hidden />
+            </a>
+          ))}
+          <Link href="/guide/ai" className="help-to-ai">
+            <MessagesSquare size={19} aria-hidden />
+            <span>
+              AI連携の使い方<small>ChatGPT・Claudeの接続と会話例</small>
+            </span>
+            <ArrowRight size={16} aria-hidden />
+          </Link>
+        </nav>
+      </div>
+      <div className="help-reading">
+        <a href="#topics" className="plain-action help-back">
+          <ArrowLeft size={16} aria-hidden />
+          ヘルプ一覧に戻る
+        </a>
+        {topics.map(([id]) => (
+          <section
+            id={id}
+            key={id}
+            aria-labelledby={"title-" + id}
+            data-active={(selected ?? "group") === id}
+          >
+            {chapters[id]}
+          </section>
+        ))}
+      </div>
+    </main>
+  )
 }

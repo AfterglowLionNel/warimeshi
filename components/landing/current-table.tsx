@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation"
 
 // The page can stay open overnight. Hide the expired shortcut even when offline,
 // then let the server select another open table, if there is one.
-export function CurrentTable({ closesAt, children, fallback }: {
+export function CurrentTable({
+  closesAt,
+  children,
+  fallback,
+}: {
   closesAt: string | null
   children: ReactNode
   fallback: ReactNode
@@ -19,11 +23,16 @@ export function CurrentTable({ closesAt, children, fallback }: {
       window.clearTimeout(timer)
       const left = deadline - Date.now()
       if (left <= 0) setExpired(true)
-      else if (Number.isFinite(left)) timer = window.setTimeout(check, Math.min(left + 1, 2147483647))
+      else if (Number.isFinite(left))
+        timer = window.setTimeout(check, Math.min(left + 1, 2147483647))
       if (left <= 0 || resumed) router.refresh()
     }
-    function visible() { if (!document.hidden) check(true) }
-    function restored(event: PageTransitionEvent) { if (event.persisted) check(true) }
+    function visible() {
+      if (!document.hidden) check(true)
+    }
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) check(true)
+    }
     check()
     document.addEventListener("visibilitychange", visible)
     window.addEventListener("online", visible)

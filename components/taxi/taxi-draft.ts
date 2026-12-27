@@ -1,8 +1,16 @@
 import type { FareSettings, Modifier, VehicleType } from "@/lib/types/taxi"
-import { calculateTaxi, isTaxiYenText, taxiCalculationSchema, type TaxiCalculation } from "@/lib/utils/taxi-calculation"
+import {
+  calculateTaxi,
+  isTaxiYenText,
+  taxiCalculationSchema,
+  type TaxiCalculation,
+} from "@/lib/utils/taxi-calculation"
 
 type TaxiPresetKey = "tokyo23" | "osaka" | "nagoya"
-export const TAXI_PRESETS: Record<TaxiPresetKey, { label: string; subLabel: string; settings: FareSettings }> = {
+export const TAXI_PRESETS: Record<
+  TaxiPresetKey,
+  { label: string; subLabel: string; settings: FareSettings }
+> = {
   tokyo23: {
     label: "東京23区",
     subLabel: "1.096km 500円 + 392円/km",
@@ -22,16 +30,33 @@ export const TAXI_PRESETS: Record<TaxiPresetKey, { label: string; subLabel: stri
 
 // 概算の入力例。実際の運賃は利用会社に合わせて編集する。
 type DaikoPresetKey = "urban" | "standard"
-export const DAIKO_PRESETS: Record<DaikoPresetKey, { label: string; subLabel: string; settings: FareSettings }> = {
+export const DAIKO_PRESETS: Record<
+  DaikoPresetKey,
+  { label: string; subLabel: string; settings: FareSettings }
+> = {
   urban: {
     label: "都市部 (東京近郊)",
     subLabel: "2km 2000円 + 300円/km",
-    settings: { baseKm: 2, basePrice: 2000, perKmPrice: 300, extraFromKm: 10, extraPerKm: 100, pickupFee: 0 },
+    settings: {
+      baseKm: 2,
+      basePrice: 2000,
+      perKmPrice: 300,
+      extraFromKm: 10,
+      extraPerKm: 100,
+      pickupFee: 0,
+    },
   },
   standard: {
     label: "標準・地方",
     subLabel: "2km 1500円 + 280円/km",
-    settings: { baseKm: 2, basePrice: 1500, perKmPrice: 280, extraFromKm: 10, extraPerKm: 100, pickupFee: 0 },
+    settings: {
+      baseKm: 2,
+      basePrice: 1500,
+      perKmPrice: 280,
+      extraFromKm: 10,
+      extraPerKm: 100,
+      pickupFee: 0,
+    },
   },
 }
 
@@ -46,7 +71,6 @@ export const MODIFIER_PRESETS: ModifierPreset[] = [
   { name: "繁忙期割増", amount: 10, type: "percent" },
   { name: "幹事割引", amount: -10, type: "percent" },
 ]
-
 
 export type FareDraft = Record<keyof FareSettings, string>
 type Adjustment = Omit<Modifier, "amount"> & { amount: string }
@@ -71,9 +95,12 @@ export type TaxiDraft = {
 
 export function fareDraft(values: FareSettings): FareDraft {
   return {
-    baseKm: String(values.baseKm), basePrice: String(values.basePrice),
-    perKmPrice: String(values.perKmPrice), pickupFee: String(values.pickupFee),
-    extraFromKm: String(values.extraFromKm ?? ""), extraPerKm: String(values.extraPerKm ?? ""),
+    baseKm: String(values.baseKm),
+    basePrice: String(values.basePrice),
+    perKmPrice: String(values.perKmPrice),
+    pickupFee: String(values.pickupFee),
+    extraFromKm: String(values.extraFromKm ?? ""),
+    extraPerKm: String(values.extraPerKm ?? ""),
   }
 }
 
@@ -83,9 +110,19 @@ export function blankStop(id: string): Stop {
 
 export function initialTaxi(): TaxiDraft {
   return {
-    multiple: true, estimate: false, vehicle: "taxi", meter: "", distance: "", people: 2,
+    multiple: true,
+    estimate: false,
+    vehicle: "taxi",
+    meter: "",
+    distance: "",
+    people: 2,
     settings: { taxi: fareDraft(DEFAULT_TAXI_SETTINGS), daiko: fareDraft(DEFAULT_DAIKO_SETTINGS) },
-    start: "", stops: [blankStop("1"), blankStop("2")], extra: "", split: "segment", night: false, adjustments: [],
+    start: "",
+    stops: [blankStop("1"), blankStop("2")],
+    extra: "",
+    split: "segment",
+    night: false,
+    adjustments: [],
   }
 }
 
@@ -105,7 +142,8 @@ export function kmError(value: string) {
 
 export function adjustmentError(mod: Adjustment) {
   if (mod.type === "percent") {
-    if (!/^\d+(?:\.\d+)?$/.test(mod.amount) || Number(mod.amount) > 1000) return "0〜1,000%で入力してください。"
+    if (!/^\d+(?:\.\d+)?$/.test(mod.amount) || Number(mod.amount) > 1000)
+      return "0〜1,000%で入力してください。"
   } else if (!isTaxiYenText(mod.amount)) return "0〜100,000,000円の整数で入力してください。"
   return ""
 }
@@ -113,7 +151,8 @@ export function adjustmentError(mod: Adjustment) {
 export function fareErrors(draft: TaxiDraft) {
   const v = draft.settings[draft.vehicle]
   const errors: Partial<Record<keyof FareDraft, string>> = {}
-  if (!distanceValue(v.baseKm)) errors.baseKm = "初乗り距離を0より大きく、10,000km以内にしてください。"
+  if (!distanceValue(v.baseKm))
+    errors.baseKm = "初乗り距離を0より大きく、10,000km以内にしてください。"
   for (const key of ["basePrice", "perKmPrice", "pickupFee"] as const) {
     if (!isTaxiYenText(v[key])) errors[key] = "0〜100,000,000円の整数で入力してください。"
   }
@@ -121,22 +160,33 @@ export function fareErrors(draft: TaxiDraft) {
     if (!distanceValue(v.extraFromKm) || Number(v.extraFromKm) < Number(v.baseKm)) {
       errors.extraFromKm = "初乗り距離以上、10,000km以内にしてください。"
     }
-    if (!isTaxiYenText(v.extraPerKm)) errors.extraPerKm = "1kmあたりの割増額を整数で入力してください。"
+    if (!isTaxiYenText(v.extraPerKm))
+      errors.extraPerKm = "1kmあたりの割増額を整数で入力してください。"
   }
   return errors
 }
 
 function parseFare(v: FareDraft): FareSettings {
   return {
-    baseKm: Number(v.baseKm), basePrice: Number(v.basePrice), perKmPrice: Number(v.perKmPrice), pickupFee: Number(v.pickupFee),
-    ...(v.extraFromKm ? { extraFromKm: Number(v.extraFromKm), extraPerKm: Number(v.extraPerKm) } : {}),
+    baseKm: Number(v.baseKm),
+    basePrice: Number(v.basePrice),
+    perKmPrice: Number(v.perKmPrice),
+    pickupFee: Number(v.pickupFee),
+    ...(v.extraFromKm
+      ? { extraFromKm: Number(v.extraFromKm), extraPerKm: Number(v.extraPerKm) }
+      : {}),
   }
 }
 
 // Only the chosen calculation goes to the table. Hidden drafts are local and cannot block another mode.
 export function taxiPayload(draft: TaxiDraft) {
   const { multiple, estimate, meter, vehicle, people } = draft
-  if (estimate && (Object.keys(fareErrors(draft)).length || draft.adjustments.some(m => m.enabled && adjustmentError(m)))) return null
+  if (
+    estimate &&
+    (Object.keys(fareErrors(draft)).length ||
+      draft.adjustments.some(m => m.enabled && adjustmentError(m)))
+  )
+    return null
   const mode = multiple ? "segments" : estimate ? "same" : "total"
   const input: TaxiCalculation["input"] = {
     totalAmount: mode === "total" ? meter : "",
@@ -144,9 +194,20 @@ export function taxiPayload(draft: TaxiDraft) {
     sameDistance: mode === "same" ? draft.distance : "",
     samePersonCount: mode === "same" ? people : 2,
     startName: multiple ? draft.start : "",
-    segments: multiple ? draft.stops.map(s => ({ id: s.id, name: s.name, distanceKm: distanceValue(s.km), dropCount: s.count })) : [],
+    segments: multiple
+      ? draft.stops.map(s => ({
+          id: s.id,
+          name: s.name,
+          distanceKm: distanceValue(s.km),
+          dropCount: s.count,
+        }))
+      : [],
     nightSurcharge: estimate && draft.night,
-    modifiers: estimate ? draft.adjustments.filter(m => m.enabled || !adjustmentError(m)).map(m => ({ ...m, amount: Number(m.amount) })) : [],
+    modifiers: estimate
+      ? draft.adjustments
+          .filter(m => m.enabled || !adjustmentError(m))
+          .map(m => ({ ...m, amount: Number(m.amount) }))
+      : [],
     segmentInputMode: multiple && estimate ? "distance" : "fare",
     segmentMeterFare: multiple && !estimate ? meter : "",
     segmentEqualSurcharge: multiple && !estimate ? draft.extra : "",
@@ -159,7 +220,10 @@ export function taxiPayload(draft: TaxiDraft) {
 }
 
 export function restoreTaxi(record: Record<string, unknown>): TaxiDraft | null {
-  const parsed = taxiCalculationSchema.safeParse({ ...record, mode: record.mode ?? (record.input as {mode?: string} | null)?.mode })
+  const parsed = taxiCalculationSchema.safeParse({
+    ...record,
+    mode: record.mode ?? (record.input as { mode?: string } | null)?.mode,
+  })
   if (!parsed.success || !calculateTaxi(parsed.data)) return null
   const { mode, input, settings } = parsed.data
   const vehicle = (record.vehicleType ?? record.vehicle_type) === "daiko" ? "daiko" : "taxi"
@@ -167,11 +231,26 @@ export function restoreTaxi(record: Record<string, unknown>): TaxiDraft | null {
   const estimate = mode === "same" || (multiple && input.segmentInputMode === "distance")
   const initial = initialTaxi()
   return {
-    ...initial, multiple, vehicle, estimate, settings: { ...initial.settings, [vehicle]: fareDraft(settings) },
-    meter: multiple ? input.segmentMeterFare : input.totalAmount, distance: input.sameDistance,
+    ...initial,
+    multiple,
+    vehicle,
+    estimate,
+    settings: { ...initial.settings, [vehicle]: fareDraft(settings) },
+    meter: multiple ? input.segmentMeterFare : input.totalAmount,
+    distance: input.sameDistance,
     people: mode === "same" ? input.samePersonCount : input.totalPersonCount,
-    start: input.startName, extra: input.segmentEqualSurcharge, split: input.splitMethod,
-    stops: input.segments.length ? input.segments.map(s => ({ id: s.id, name: s.name, km: String(s.distanceKm), count: s.dropCount })) : initial.stops,
-    adjustments: input.modifiers.map(mod => ({ ...mod, amount: String(mod.amount) })), night: input.nightSurcharge,
+    start: input.startName,
+    extra: input.segmentEqualSurcharge,
+    split: input.splitMethod,
+    stops: input.segments.length
+      ? input.segments.map(s => ({
+          id: s.id,
+          name: s.name,
+          km: String(s.distanceKm),
+          count: s.dropCount,
+        }))
+      : initial.stops,
+    adjustments: input.modifiers.map(mod => ({ ...mod, amount: String(mod.amount) })),
+    night: input.nightSurcharge,
   }
 }

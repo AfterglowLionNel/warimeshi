@@ -5,19 +5,58 @@ import { displayWidth, formatBillExport, type ExportRecord } from "@/lib/utils/e
 const record = (): ExportRecord => ({
   name: "金曜の飲み会",
   eventDate: "2026-11-27",
-  bill: calculateBill(4200, { taxMode: "excluded", taxRate: 10, coverCount: 3, coverUnitPrice: 300 }),
+  bill: calculateBill(4200, {
+    taxMode: "excluded",
+    taxRate: 10,
+    coverCount: 3,
+    coverUnitPrice: 300,
+  }),
   settlement: "confirmed",
   payerName: "たろう",
   payers: [{ name: "たろう", amount: 5610 }],
   payeeNote: "PayPay: taro",
   adjustments: [],
   members: [
-    { name: "たろう", isPayer: true, amount: 1870, paid: null, orderSubtotal: 1960, orders: [{ itemName: "生ビール", quantity: 2, amount: 1160, sharedWith: null }, { itemName: "からあげ", quantity: 1, amount: 800, sharedWith: 3 }] },
-    { name: "Hanako", isPayer: false, amount: 1870, paid: true, orderSubtotal: 1440, orders: [{ itemName: "ハイボール", quantity: 1, amount: 640, sharedWith: null }, { itemName: "からあげ", quantity: 1, amount: 800, sharedWith: 3 }] },
-    { name: "じろう", isPayer: false, amount: 1870, paid: false, orderSubtotal: 800, orders: [{ itemName: "からあげ", quantity: 1, amount: 800, sharedWith: 3 }] },
+    {
+      name: "たろう",
+      isPayer: true,
+      amount: 1870,
+      paid: null,
+      orderSubtotal: 1960,
+      orders: [
+        { itemName: "生ビール", quantity: 2, amount: 1160, sharedWith: null },
+        { itemName: "からあげ", quantity: 1, amount: 800, sharedWith: 3 },
+      ],
+    },
+    {
+      name: "Hanako",
+      isPayer: false,
+      amount: 1870,
+      paid: true,
+      orderSubtotal: 1440,
+      orders: [
+        { itemName: "ハイボール", quantity: 1, amount: 640, sharedWith: null },
+        { itemName: "からあげ", quantity: 1, amount: 800, sharedWith: 3 },
+      ],
+    },
+    {
+      name: "じろう",
+      isPayer: false,
+      amount: 1870,
+      paid: false,
+      orderSubtotal: 800,
+      orders: [{ itemName: "からあげ", quantity: 1, amount: 800, sharedWith: 3 }],
+    },
   ],
-  transfers: [{ from: "Hanako", to: "たろう", amount: 1870, isPaid: true }, { from: "じろう", to: "たろう", amount: 1870, isPaid: false }],
-  items: [{ itemName: "生ビール", unitPrice: 580, quantity: 2, amount: 1160 }, { itemName: "からあげ", unitPrice: 2400, quantity: 1, amount: 2400 }, { itemName: "ハイボール", unitPrice: 640, quantity: 1, amount: 640 }],
+  transfers: [
+    { from: "Hanako", to: "たろう", amount: 1870, isPaid: true },
+    { from: "じろう", to: "たろう", amount: 1870, isPaid: false },
+  ],
+  items: [
+    { itemName: "生ビール", unitPrice: 580, quantity: 2, amount: 1160 },
+    { itemName: "からあげ", unitPrice: 2400, quantity: 1, amount: 2400 },
+    { itemName: "ハイボール", unitPrice: 640, quantity: 1, amount: 640 },
+  ],
 })
 
 // 「■ 見出し」の次の行から空行までを、表の行として取り出す。
@@ -44,7 +83,9 @@ describe("formatBillExport: text", () => {
     const text = formatBillExport(record())
     const members = tableAfter(text, "各自の金額")
     // 右端の列が左寄せなので、金額の列（3列目）の右端がそろっていることを確かめる。
-    const amountEnds = members.filter(line => line.includes("円")).map(line => displayWidth(line.slice(0, line.lastIndexOf("円") + 1)))
+    const amountEnds = members
+      .filter(line => line.includes("円"))
+      .map(line => displayWidth(line.slice(0, line.lastIndexOf("円") + 1)))
     expect(new Set(amountEnds).size).toBe(1)
     const items = tableAfter(text, "注文（品ごと・税抜）")
     expect(new Set(items.map(displayWidth)).size).toBe(1)
@@ -70,7 +111,14 @@ describe("formatBillExport: text", () => {
     expect(text).toMatch(/合計 +4 +4,200円/)
   })
   it("leaves out amounts and transfers before the settlement", () => {
-    const before = { ...record(), settlement: "none" as const, payerName: null, payers: [], transfers: [], members: record().members.map(m => ({ ...m, isPayer: false, amount: null, paid: null })) }
+    const before = {
+      ...record(),
+      settlement: "none" as const,
+      payerName: null,
+      payers: [],
+      transfers: [],
+      members: record().members.map(m => ({ ...m, isPayer: false, amount: null, paid: null })),
+    }
     const text = formatBillExport(before)
     expect(text).toContain("精算: まだ精算していません")
     expect(text).toContain("負担額は、精算すると決まります。")
@@ -114,6 +162,11 @@ describe("formatBillExport: markdown", () => {
     odd.members[1].name = "A|B [x](http://example.invalid)"
     const text = formatBillExport(odd, { format: "markdown", sections: ["members"] })
     expect(text).toContain("A\\|B \\[x\\](http://example.invalid)")
-    expect(text.split("\n").filter(line => line.startsWith("|")).every(line => line.replace(/\\\|/g, "").split("|").length === 6)).toBe(true)
+    expect(
+      text
+        .split("\n")
+        .filter(line => line.startsWith("|"))
+        .every(line => line.replace(/\\\|/g, "").split("|").length === 6),
+    ).toBe(true)
   })
 })

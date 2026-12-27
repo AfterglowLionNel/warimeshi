@@ -15,19 +15,25 @@ let total = 0
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id: tableId } = await params
-  if (!z.string().uuid().safeParse(tableId).success) return new Response("Invalid id", { status: 400 })
+  if (!z.string().uuid().safeParse(tableId).success)
+    return new Response("Invalid id", { status: 400 })
   const userId = await requestUserId(request)
   if (!userId) return new Response("Unauthorized", { status: 401 })
   const limit = await rateLimit(`events:${userId}`, { windowSec: 60, max: 20 })
-  if (!limit.allowed) return new Response("Too many connections", { status: 429, headers: rateLimitHeaders(limit) })
+  if (!limit.allowed)
+    return new Response("Too many connections", { status: 429, headers: rateLimitHeaders(limit) })
   const allowed = async () => {
-    if (await requestUserId(request) !== userId) return false
+    if ((await requestUserId(request)) !== userId) return false
     const [table] = await db.select().from(tables).where(eq(tables.id, tableId))
-    const [member] = await db.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
+    const [member] = await db
+      .select({ id: tableMembers.id })
+      .from(tableMembers)
+      .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
     return !!table && canReadTable(userId, table, !!member)
   }
-  if (!await allowed()) return new Response("Forbidden", { status: 403 })
-  if ((open.get(userId) ?? 0) >= MAX_PER_USER || total >= MAX_TOTAL) return new Response("Too many connections", { status: 429, headers: { "Retry-After": "30" } })
+  if (!(await allowed())) return new Response("Forbidden", { status: 403 })
+  if ((open.get(userId) ?? 0) >= MAX_PER_USER || total >= MAX_TOTAL)
+    return new Response("Too many connections", { status: 429, headers: { "Retry-After": "30" } })
   const encoder = new TextEncoder()
   let unsubscribe = () => {}
   let timer: ReturnType<typeof setInterval> | undefined
@@ -49,22 +55,57 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     start(controller) {
       total++
       open.set(userId, (open.get(userId) ?? 0) + 1)
-      close = () => { if (!closed) { cleanup(); controller.close() } }
+      close = () => {
+        if (!closed) {
+          cleanup()
+          controller.close()
+        }
+      }
       const send = async (event?: TableEvent) => {
         if (closed || busy) return
         busy = true
         try {
-          if (!await allowed()) { close(); return }
-          if (!closed) controller.enqueue(encoder.encode(event ? `data: ${JSON.stringify(event)}\n\n` : ": ping\n\n"))
-        } catch { close() } finally { busy = false }
+          if (!(await allowed())) {
+            close()
+            return
+          }
+          if (!closed)
+            controller.enqueue(
+              encoder.encode(event ? `data: ${JSON.stringify(event)}\n\n` : ": ping\n\n"),
+            )
+        } catch {
+          close()
+        } finally {
+          busy = false
+        }
       }
-      unsubscribe = tableEvents.subscribeToTable(tableId, event => { void send(event) })
-      timer = setInterval(() => { void send() }, 30000)
+      unsubscribe = tableEvents.subscribeToTable(tableId, event => {
+        void send(event)
+      })
+      timer = setInterval(() => {
+        void send()
+      }, 30000)
       request.signal.addEventListener("abort", close, { once: true })
-      if (request.signal.aborted) { close(); return }
-      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "connected", tableId, timestamp: Date.now() })}\n\n`))
+      if (request.signal.aborted) {
+        close()
+        return
+      }
+      controller.enqueue(
+        encoder.encode(
+          `data: ${JSON.stringify({ type: "connected", tableId, timestamp: Date.now() })}\n\n`,
+        ),
+      )
     },
-    cancel() { cleanup() },
+    cancel() {
+      cleanup()
+    },
   })
-  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" } })
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  })
 }

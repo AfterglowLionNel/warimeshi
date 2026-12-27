@@ -42,7 +42,8 @@ async function check() {
   assert.match(db.protocol, /^postgres(ql)?:$/)
   assert.equal(db.host, `${host}:${dbPort}`)
   assert.equal(db.pathname, "/warimeshi_dev")
-  for (const key of db.searchParams.keys()) assert.ok(!/^(host|port|database|dbname|path)$/i.test(key))
+  for (const key of db.searchParams.keys())
+    assert.ok(!/^(host|port|database|dbname|path)$/i.test(key))
 
   const directory = process.env.WARIMESHI_BUILD_DIR || ".next"
   assert.match(directory, /^\.next(?:-[a-z0-9-]+)?$/)
@@ -54,8 +55,13 @@ async function check() {
   db.port = String(await listen(relay))
   await new Promise(done => probe.close(done))
   Object.assign(process.env, {
-    PORT: String(port), HOSTNAME: host, AUTH_URL: origin, NEXT_PUBLIC_SITE_URL: origin,
-    DATABASE_URL: db.href, DB_POOL_MAX: "3", NEXT_TELEMETRY_DISABLED: "1",
+    PORT: String(port),
+    HOSTNAME: host,
+    AUTH_URL: origin,
+    NEXT_PUBLIC_SITE_URL: origin,
+    DATABASE_URL: db.href,
+    DB_POOL_MAX: "3",
+    NEXT_TELEMETRY_DISABLED: "1",
   })
   await import(pathToFileURL(server).href)
   for (let i = 0; ; i++) {
@@ -73,7 +79,10 @@ async function check() {
 
   async function measure() {
     const start = performance.now()
-    const result = await fetch(origin + "/api/health", { redirect: "error", signal: AbortSignal.timeout(8000) })
+    const result = await fetch(origin + "/api/health", {
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    })
     const body = await result.text()
     assert.match(result.headers.get("cache-control") || "", /no-store/)
     assert.ok(result.status === 200 || result.status === 503)
@@ -91,11 +100,16 @@ async function check() {
   for (const socket of silent) socket.destroy()
   for (let i = 0; i < 25; i++) {
     await delay(250)
-    if ((await measure()).status === 200) return {
-      first: first.length, retry: retry.length, opened,
-      firstFastest: Math.min(...first.map(r => r.ms)), firstSlowest: Math.max(...first.map(r => r.ms)),
-      retrySlowest: Math.max(...retry.map(r => r.ms)), recoveredMs: Math.round(performance.now() - start),
-    }
+    if ((await measure()).status === 200)
+      return {
+        first: first.length,
+        retry: retry.length,
+        opened,
+        firstFastest: Math.min(...first.map(r => r.ms)),
+        firstSlowest: Math.max(...first.map(r => r.ms)),
+        retrySlowest: Math.max(...retry.map(r => r.ms)),
+        recoveredMs: Math.round(performance.now() - start),
+      }
   }
   throw new Error("The local health check did not recover")
 }
@@ -106,6 +120,14 @@ try {
   console.log("PASS local database outage and recovery", JSON.stringify(stats))
   process.exit(0)
 } catch (error) {
-  console.error("Readiness check failed", error.name, error.code || "", error.stack?.split("\n").find(line => line.includes("remediation-readiness.mjs"))?.trim())
+  console.error(
+    "Readiness check failed",
+    error.name,
+    error.code || "",
+    error.stack
+      ?.split("\n")
+      .find(line => line.includes("remediation-readiness.mjs"))
+      ?.trim(),
+  )
   process.exit(1)
 }

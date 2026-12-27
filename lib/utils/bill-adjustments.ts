@@ -13,7 +13,7 @@ export const FUN_ADJUSTMENT_TYPES = [
   "full_burden_roulette",
 ] as const
 
-type FunAdjustmentType = typeof FUN_ADJUSTMENT_TYPES[number]
+type FunAdjustmentType = (typeof FUN_ADJUSTMENT_TYPES)[number]
 
 export type FunAdjustment = {
   type: FunAdjustmentType
@@ -21,7 +21,11 @@ export type FunAdjustment = {
   amount?: number
 }
 
-function distributeAmount(memberAmounts: Record<string, number>, memberIds: string[], amount: number) {
+function distributeAmount(
+  memberAmounts: Record<string, number>,
+  memberIds: string[],
+  amount: number,
+) {
   if (amount <= 0 || memberIds.length === 0) return
 
   const base = Math.floor(amount / memberIds.length)
@@ -45,7 +49,7 @@ function applyMemberDiscount(
   const discount = Math.min(amount, Math.max(0, currentAmount))
   if (discount <= 0) return
 
-  const recipients = memberIds.filter((id) => id !== targetMemberId)
+  const recipients = memberIds.filter(id => id !== targetMemberId)
   if (recipients.length === 0) return
 
   memberAmounts[targetMemberId] = currentAmount - discount
@@ -66,7 +70,11 @@ export function applyMemberExemption(
   }
 
   memberAmounts[exemptMemberId] = 0
-  distributeAmount(memberAmounts, memberIds.filter((id) => id !== exemptMemberId), currentAmount)
+  distributeAmount(
+    memberAmounts,
+    memberIds.filter(id => id !== exemptMemberId),
+    currentAmount,
+  )
 }
 
 export function applyFunAdjustment(
@@ -76,8 +84,9 @@ export function applyFunAdjustment(
   exemptMemberId: string | null,
 ) {
   if (funAdjustment.type === "none") return
-  const eligibleMemberIds = memberIds.filter((id) => id !== exemptMemberId)
-  if (!funAdjustment.targetMemberId || !eligibleMemberIds.includes(funAdjustment.targetMemberId)) return
+  const eligibleMemberIds = memberIds.filter(id => id !== exemptMemberId)
+  if (!funAdjustment.targetMemberId || !eligibleMemberIds.includes(funAdjustment.targetMemberId))
+    return
 
   if (funAdjustment.type === "full_burden_roulette") {
     const totalAmount = memberIds.reduce((sum, id) => sum + (memberAmounts[id] || 0), 0)
@@ -100,9 +109,15 @@ export function applyFunAdjustment(
       carriedAmount += currentAmount - roundedAmount
     }
 
-    memberAmounts[funAdjustment.targetMemberId] = (memberAmounts[funAdjustment.targetMemberId] || 0) + carriedAmount
+    memberAmounts[funAdjustment.targetMemberId] =
+      (memberAmounts[funAdjustment.targetMemberId] || 0) + carriedAmount
     return
   }
 
-  applyMemberDiscount(memberAmounts, eligibleMemberIds, funAdjustment.targetMemberId, funAdjustment.amount || 500)
+  applyMemberDiscount(
+    memberAmounts,
+    eligibleMemberIds,
+    funAdjustment.targetMemberId,
+    funAdjustment.amount || 500,
+  )
 }

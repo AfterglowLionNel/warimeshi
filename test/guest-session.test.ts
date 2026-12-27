@@ -16,32 +16,48 @@ describe("guest identity during transport failures", () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each([503, 429])("retains the same guest after HTTP %i and recovers without creating another user", async status => {
-    const guest = await import("@/lib/guest/guest-session")
-    guest.setGuestSession("existing-token", "existing-user")
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("{}", { status }))
-      .mockResolvedValueOnce(Response.json({ userId: "existing-user" }))
-    vi.stubGlobal("fetch", fetchMock)
-    await expect(guest.getOrCreateGuestSession()).rejects.toThrow("保持")
-    expect(guest.getGuestToken()).toBe("existing-token")
-    expect(await guest.getOrCreateGuestSession()).toEqual({ token: "existing-token", userId: "existing-user" })
-    expect(fetchMock.mock.calls.every(([, options]) => !options.method)).toBe(true)
-  })
-  it.each([new TypeError("network"), new DOMException("timeout", "TimeoutError")])("keeps recovery information on a connection failure", async failure => {
-    const guest = await import("@/lib/guest/guest-session")
-    guest.setGuestSession("existing-token", "existing-user")
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure))
-    await expect(guest.getOrCreateGuestSession()).rejects.toThrow("保持")
-    expect(guest.getGuestToken()).toBe("existing-token")
-    expect(guest.getGuestUserId()).toBe("existing-user")
-  })
+  it.each([503, 429])(
+    "retains the same guest after HTTP %i and recovers without creating another user",
+    async status => {
+      const guest = await import("@/lib/guest/guest-session")
+      guest.setGuestSession("existing-token", "existing-user")
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response("{}", { status }))
+        .mockResolvedValueOnce(Response.json({ userId: "existing-user" }))
+      vi.stubGlobal("fetch", fetchMock)
+      await expect(guest.getOrCreateGuestSession()).rejects.toThrow("保持")
+      expect(guest.getGuestToken()).toBe("existing-token")
+      expect(await guest.getOrCreateGuestSession()).toEqual({
+        token: "existing-token",
+        userId: "existing-user",
+      })
+      expect(fetchMock.mock.calls.every(([, options]) => !options.method)).toBe(true)
+    },
+  )
+  it.each([new TypeError("network"), new DOMException("timeout", "TimeoutError")])(
+    "keeps recovery information on a connection failure",
+    async failure => {
+      const guest = await import("@/lib/guest/guest-session")
+      guest.setGuestSession("existing-token", "existing-user")
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure))
+      await expect(guest.getOrCreateGuestSession()).rejects.toThrow("保持")
+      expect(guest.getGuestToken()).toBe("existing-token")
+      expect(guest.getGuestUserId()).toBe("existing-user")
+    },
+  )
   it("replaces a confirmed expired token with one new guest", async () => {
     const guest = await import("@/lib/guest/guest-session")
     guest.setGuestSession("expired-token", "existing-user")
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 401 }))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
       .mockResolvedValueOnce(Response.json({ guestToken: "new-token", userId: "new-user" }))
     vi.stubGlobal("fetch", fetchMock)
-    expect(await guest.getOrCreateGuestSession()).toEqual({ token: "new-token", userId: "new-user" })
+    expect(await guest.getOrCreateGuestSession()).toEqual({
+      token: "new-token",
+      userId: "new-user",
+    })
     expect(guest.getGuestToken()).toBe("new-token")
     expect(fetchMock.mock.calls.map(([, options]) => options.method)).toEqual([undefined, "POST"])
   })
@@ -53,7 +69,9 @@ describe("guest identity during transport failures", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
   it("recovers a cookie-only guest after a confirmed signed-out profile", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 401 }))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
       .mockResolvedValueOnce(Response.json({ userId: "cookie-guest", nickname: "ゲスト" }))
     vi.stubGlobal("fetch", fetchMock)
     const { fetchClientUser } = await import("@/lib/auth/client-user")

@@ -17,7 +17,7 @@ export type ToolResult = {
   _meta?: Record<string, unknown>
 }
 
-export type RunTool = (
+type RunTool = (
   tool: string,
   tableId: string | null,
   fn: () => Promise<ToolResult>,

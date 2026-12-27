@@ -60,7 +60,7 @@ import {
 // warimeshi の MCP ツール。金額はすべて既存の計算関数（calculateBill・splitBill・orderTotal・calculateTaxi）で出す。
 // 書き込みは Web と同じサービス関数を通し、ロック・冪等・楽観ロック・権限を共有する。ツールは tools/ に分野ごとに置く。
 
-export const SERVER_INSTRUCTIONS = [
+const SERVER_INSTRUCTIONS = [
   "warimeshi は飲み会や旅行の会計（bill）を記録し、割り勘を計算する日本のサービスです。",
   "操作する会計がはっきりしないときは list_bills で候補を出し、名前と日付を示して利用者に選んでもらってください。推測で決めないでください。",
   "金額は自分で計算しないでください。合計・税・各自の負担は必ずツールの結果を使ってください。",

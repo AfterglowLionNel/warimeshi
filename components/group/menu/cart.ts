@@ -1,6 +1,6 @@
 // だれの注文か（1人、またはシェアする複数人）と商品の組で1行。
 export type CartLine = { itemId: string; memberIds: string[]; qty: number }
-export type SavedCart = { cart: CartLine[]; who: string[]; share: boolean }
+type SavedCart = { cart: CartLine[]; who: string[]; share: boolean }
 type LineTarget = { itemId: string; memberIds: readonly string[] }
 
 export const MAX_LINES = 50

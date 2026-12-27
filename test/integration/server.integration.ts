@@ -18,7 +18,15 @@ vi.mock("@/lib/auth", () => ({
 }))
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: state.guest }) }) }))
 import { db, queryClient, migrationClient } from "@/lib/db"
-import { users, tables, tableMembers, orders, payments, taxiRecords } from "@/lib/db/schema"
+import {
+  menuItems,
+  orders,
+  payments,
+  tableMembers,
+  tables,
+  taxiRecords,
+  users,
+} from "@/lib/db/schema"
 import { eq, sql } from "drizzle-orm"
 import * as orderRoute from "@/app/api/orders/route"
 import * as editRoute from "@/app/api/orders/[id]/route"
@@ -128,6 +136,40 @@ describe("real PostgreSQL route regressions", () => {
     expect((await orderRoute.POST(request("/api/orders", owner, data))).status).toBe(409)
     expect(await db.select().from(orders)).toHaveLength(1)
   })
+  // メニューの画面は、登録の結果が分からなければ、税や価格が変わっていても同じ内容を送り直す。
+  it("replays a saved menu order after the price and the tax settings have changed", async () => {
+    const [beer] = await db
+      .insert(menuItems)
+      .values({ tableId, name: "beer", unitPrice: 550 })
+      .returning()
+    const [{ billingVersion }] = await db.select().from(tables).where(eq(tables.id, tableId))
+    const data = {
+      requestId: randomUUID(),
+      orders: [
+        {
+          table_id: tableId,
+          member_id: memberIds[0],
+          menu_item_id: beer.id,
+          menu_version: beer.version,
+          billing_version: billingVersion,
+          item_name: beer.name,
+          unit_price: beer.unitPrice,
+          quantity: 2,
+        },
+      ],
+    }
+    const send = (body: unknown) => orderRoute.POST(request("/api/orders", owner, body))
+    expect((await send(data)).status).toBe(200)
+
+    await db.update(menuItems).set({ unitPrice: 600, version: beer.version + 1 })
+    await db.update(tables).set({ billingVersion: billingVersion + 1 })
+    const again = await send(data)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ replayed: true, data: [{ lineTotal: 1100 }] })
+    expect((await send({ ...data, requestId: randomUUID() })).status).toBe(409)
+    expect(await db.select().from(orders)).toHaveLength(1)
+  })
+
   it("rejects decimal/overflow and duplicate sharing before persistence", async () => {
     for (const fields of [
       { unit_price: 1.5 },

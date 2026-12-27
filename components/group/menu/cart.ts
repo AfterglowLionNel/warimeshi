@@ -1,6 +1,8 @@
 // だれの注文か（1人、またはシェアする複数人）と商品の組で1行。
 export type CartLine = { itemId: string; memberIds: string[]; qty: number }
-type SavedCart = { cart: CartLine[]; who: string[]; share: boolean }
+/** サーバーへ送った注文。body は送った内容そのもの、count は品数。 */
+export type SentOrder = { body: string; count: number }
+type SavedCart = { cart: CartLine[]; who: string[]; share: boolean; sent?: SentOrder }
 type LineTarget = { itemId: string; memberIds: readonly string[] }
 
 export const MAX_LINES = 50
@@ -44,6 +46,16 @@ export function changeQuantity(lines: CartLine[], target: LineTarget, delta: num
     : lines.map(line => (line === current ? { ...line, qty } : line))
 }
 
+/**
+ * 失敗の応答から、注文が残っていないと言い切れるか。言い切れれば、内容を変えて送れる。
+ * 送り直しへの 401・403・429 などは、前の分を調べる前に返るので、登録済みのこともある。
+ */
+export const isConclusive = (status: number, resending: boolean) =>
+  resending ? status === 400 || status === 409 : status >= 400 && status < 500
+
+const isSentOrder = (value: Partial<SentOrder> | null | undefined): value is SentOrder =>
+  typeof value?.body === "string" && Number.isInteger(value.count)
+
 export function readCart(storageKey: string): SavedCart | null {
   try {
     const raw = JSON.parse(
@@ -68,6 +80,7 @@ export function readCart(storageKey: string): SavedCart | null {
         ? raw.who.filter((id): id is string => typeof id === "string")
         : [],
       share: raw.share === true,
+      sent: isSentOrder(raw.sent) ? raw.sent : undefined,
     }
   } catch {
     return null

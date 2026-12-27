@@ -1,4 +1,5 @@
 import type { RefObject } from "react"
+import { ConfirmAction } from "@/components/layout/controls"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -14,16 +15,18 @@ import { focusOpener } from "../focus-opener"
 import { QuantityStepper } from "./quantity-stepper"
 import type { MenuCart } from "./use-menu-cart"
 
-/** 登録する前の確認。だれの・何を・いくつかを見て、ここでも数量を直せる。 */
+/** 登録する前の確認。だれの・何を・いくつかを見て、ここでも数量を直せる。前の送信の結果が分からなければ、再送か選び直しを選ぶ。 */
 export function ReviewDialog({
   open,
   setOpen,
   cart,
   priceLabel,
   busy,
+  uncertain,
   error,
   onChange,
   onSubmit,
+  onDiscard,
   returnFocusRef,
 }: {
   open: boolean
@@ -31,9 +34,11 @@ export function ReviewDialog({
   cart: MenuCart
   priceLabel: string
   busy: boolean
+  uncertain: boolean
   error: string
   onChange: (itemId: string, memberIds: readonly string[], delta: number) => void
   onSubmit: () => void
+  onDiscard: () => void
   returnFocusRef: RefObject<HTMLButtonElement | null>
 }) {
   return (
@@ -54,8 +59,8 @@ export function ReviewDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {/* 登録の途中で変えた数量は送られないので、終わるまで変えられないようにする。 */}
-          <fieldset disabled={busy} className="space-y-4">
+          {/* 登録の途中や、結果が分からない間に変えた数量は送られないので、変えられないようにする。 */}
+          <fieldset disabled={busy || uncertain} className="space-y-4">
             {cart.groups.map(({ key, people, lines }) => (
               <section key={key} className="space-y-1.5">
                 <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">
@@ -101,6 +106,25 @@ export function ReviewDialog({
               {error}
             </p>
           )}
+          {uncertain && (
+            <>
+              {!error && (
+                <p role="status" className="note">
+                  前の送信結果を確認できませんでした。同じ内容で再送できます。
+                </p>
+              )}
+              <ConfirmAction
+                title="選んだ商品を消しますか？"
+                detail="登録済みの注文は消えません。一覧を確認してから、足りない商品を選び直してください。"
+                action="選んだ商品を消す"
+                onConfirm={onDiscard}
+              >
+                <button className="action-link" type="button" disabled={busy}>
+                  選んだ商品を消して一覧を確認
+                </button>
+              </ConfirmAction>
+            </>
+          )}
           <div className="flex items-baseline justify-between text-[14px]">
             <span>
               {cart.count}品の小計（{priceLabel}）
@@ -110,15 +134,20 @@ export function ReviewDialog({
           <Button
             type="button"
             className="min-h-12 w-full text-[15px]"
-            disabled={busy || cart.count === 0}
+            disabled={busy || (cart.count === 0 && !uncertain)}
             onClick={onSubmit}
           >
-            {busy ? "登録中…" : "注文を登録"}
+            {submitLabel(busy, uncertain)}
           </Button>
         </div>
       </DialogContent>
     </Dialog>
   )
+}
+
+function submitLabel(busy: boolean, uncertain: boolean) {
+  if (busy) return "登録中…"
+  return uncertain ? "同じ内容で再送" : "注文を登録"
 }
 
 function peopleLabel(people: TableMember[]) {

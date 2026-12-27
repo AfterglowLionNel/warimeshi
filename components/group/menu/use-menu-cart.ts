@@ -10,6 +10,7 @@ import {
   readCart,
   saveCart,
   type CartLine,
+  type SentOrder,
 } from "./cart"
 
 export type MenuCart = ReturnType<typeof useMenuCart>
@@ -31,19 +32,21 @@ export function useMenuCart({
   const [who, setWho] = useState<string[]>([currentMemberId])
   const [share, setShare] = useState(false)
   const [cart, setCart] = useState<CartLine[]>([])
+  const [sent, setSent] = useState<SentOrder>()
   const [restored, setRestored] = useState(false)
   useEffect(() => {
     const saved = readCart(storageKey)
     if (saved) {
       setCart(saved.cart)
       setShare(saved.share)
+      setSent(saved.sent)
       if (saved.who.length) setWho(saved.who)
     }
     setRestored(true)
   }, [storageKey])
   useEffect(() => {
-    if (restored) saveCart(storageKey, { cart, who, share })
-  }, [restored, storageKey, cart, who, share])
+    if (restored) saveCart(storageKey, { cart, who, share, sent })
+  }, [restored, storageKey, cart, who, share, sent])
 
   const membersById = useMemo(() => new Map(members.map(m => [m.id, m])), [members])
   const itemsById = useMemo(() => new Map(items.map(item => [item.id, item])), [items])
@@ -106,6 +109,14 @@ export function useMenuCart({
       )
       return true
     },
-    clear: () => setCart([]),
+    /** 送ったあと、登録されたかどうかがまだ分からない注文。 */
+    sent,
+    setSent,
+    clear() {
+      setCart([])
+      setSent(undefined)
+      // 登録の途中で別の画面へ移ると、上の保存の処理はもう動かない。残すと、登録済みの商品をまた登録できてしまう。
+      saveCart(storageKey, { cart: [], who, share })
+    },
   }
 }

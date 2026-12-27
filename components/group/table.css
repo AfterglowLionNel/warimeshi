@@ -178,6 +178,7 @@
 .confirm-row .main-action, .confirm-row .outline-action { flex: 1; }
 .record-settings { margin-top: 18px; padding-block: 8px 14px; }
 .checkout-taxi { min-height: 72px; display: grid; align-items: center; grid-template-columns: 66px 1fr auto; gap: 12px; }
+.checkout-taxi > svg:first-child { width: 100%; height: auto; }
 .checkout-taxi:hover strong { color: var(--primary); }
 .fun-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 10px; gap: 8px; }
 .fun-actions button { text-align: left; padding: 9px; border-radius: 8px; border: 1px solid var(--wm-line-strong); font-size: .875rem; }

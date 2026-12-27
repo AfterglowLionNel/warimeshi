@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { finishOperation, menuHeaders, operationId } from "@/lib/menu/client"
-import { orderTotal } from "@/lib/utils/money"
+import { formatYen } from "@/lib/utils/format"
+import { MAX_ORDER_TOTAL } from "@/lib/utils/money"
 import type { MenuCart } from "./use-menu-cart"
 
 /** 選んだ商品を注文に登録する。結果が分からないまま送り直しても、同じ内容なら二重に登録しない。 */
@@ -29,22 +30,24 @@ export function useCartSubmit({
     if (running.current || !cart.lines.length) return
     setError("")
     setMessage("")
+    const tooLarge = cart.lines.find(({ item, qty }) => item.unitPrice * qty > MAX_ORDER_TOTAL)
+    if (tooLarge) {
+      const limit = formatYen(MAX_ORDER_TOTAL)
+      setError(`「${tooLarge.item.name}」の合計が${limit}を超えています。数量を減らしてください。`)
+      return
+    }
     try {
-      const orders = cart.lines.map(({ item, memberIds, qty }) => {
-        // 金額が大きすぎるときは、送る前にここで例外になる。
-        orderTotal(item.unitPrice, qty)
-        return {
-          table_id: tableId,
-          menu_item_id: item.id,
-          menu_version: item.version,
-          billing_version: billingVersion,
-          item_name: item.name,
-          unit_price: item.unitPrice,
-          member_id: memberIds[0],
-          ...(memberIds.length > 1 ? { member_ids: memberIds } : {}),
-          quantity: qty,
-        }
-      })
+      const orders = cart.lines.map(({ item, memberIds, qty }) => ({
+        table_id: tableId,
+        menu_item_id: item.id,
+        menu_version: item.version,
+        billing_version: billingVersion,
+        item_name: item.name,
+        unit_price: item.unitPrice,
+        member_id: memberIds[0],
+        ...(memberIds.length > 1 ? { member_ids: memberIds } : {}),
+        quantity: qty,
+      }))
       running.current = true
       setBusy(true)
       const requestId = await operationId(operationKey, orders)

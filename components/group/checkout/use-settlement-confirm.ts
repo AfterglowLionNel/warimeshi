@@ -65,9 +65,6 @@ export function useSettlementConfirm({
       if (!res.ok) throw new Error((await res.json()).error || "会計を更新できませんでした")
       onSaved()
       toast.success(saved.payerId ? "会計を更新しました" : "会計を確定しました")
-      requestAnimationFrame(() =>
-        document.getElementById("payments-panel")?.scrollIntoView({ block: "start" }),
-      )
     } catch (e) {
       toast.error(
         e instanceof Error && e.name === "Error"

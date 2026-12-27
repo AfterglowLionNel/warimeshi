@@ -15,6 +15,7 @@ import { RecordDialog } from "./checkout/record-dialog"
 import { SplitSettings } from "./checkout/split-settings"
 import { useCheckoutDraft } from "./checkout/use-checkout-draft"
 import { usePayeeNote } from "./checkout/use-payee-note"
+import { useScrollToPayments } from "./checkout/use-scroll-to-payments"
 import { settlementRequest, useSettlementConfirm } from "./checkout/use-settlement-confirm"
 import { PaymentTracker } from "./payment-tracker"
 import type { Settlement } from "./use-settlement"
@@ -91,6 +92,7 @@ export function TableCheckout({
     !syncFailed &&
     !changed &&
     !draft.roulette.spinningAdjustmentType
+  const scrollToPayments = useScrollToPayments(active, loading)
   const confirmation = useSettlementConfirm({
     request: canPreview ? settlementRequest(table.id, draft) : null,
     saved,
@@ -101,6 +103,7 @@ export function TableCheckout({
       draft.markSaved()
       setEditing(false)
       settlement.reload()
+      scrollToPayments()
     },
     refresh,
   })

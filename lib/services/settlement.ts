@@ -17,8 +17,6 @@ import { canManageMember } from "@/lib/auth/table-policy"
 // Web の精算 API と MCP の精算ツールが同じ計算と保存を使うための処理。
 // 戻り値は route handler と同じ NextResponse。MCP 側は JSON と status を読む。
 
-export { FUN_ADJUSTMENT_TYPES, type FunAdjustment } from "@/lib/utils/bill-adjustments"
-
 export const settleBodySchema = z.object({
   tableId: z.string().uuid(), payerId: z.string().uuid(),
   splitMode: z.enum(["equal", "weighted"]).default("equal"),

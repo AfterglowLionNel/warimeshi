@@ -20,13 +20,13 @@
 | 検査 | コマンド | 結果 |
 | --- | --- | --- |
 | コードの書き方と型 | `pnpm lint`、`pnpm typecheck` | エラーなし |
-| 単体テスト | `pnpm test` | 309件成功 |
+| 単体テスト | `pnpm test` | 306件成功 |
 | 結合テスト | `pnpm test:integration` | 14件成功 |
 | 本番用のビルド | `pnpm build` | 成功 |
 | HTTPの操作 | `pnpm test:http` | 109件成功 |
 | 権限 | `pnpm test:permissions` | 1,488通りと、精算の復旧2件が成功 |
 | AIアプリとの連携 | `node scripts/mcp-smoke.mjs` | 84件成功 |
-| 公開ページと検索向けの情報 | `node scripts/remediation-pages.mjs` | 115件成功 |
+| 公開ページと検索向けの情報 | `node scripts/remediation-pages.mjs` | 117件成功 |
 | ログインの設定 | `pnpm test:login` | GoogleとLINEの認証の画面へ移る直前まで成功 |
 | データベースの停止と復旧 | `node scripts/remediation-readiness.mjs` | 成功 |
 | 画面の表示 | [ブラウザーでの動作](browser.md#画面の表示) | 28の画面を5つの大きさで開いた140回とも、はみ出しとエラーなし |

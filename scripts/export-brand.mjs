@@ -19,11 +19,9 @@ if (!background) throw new Error("assets/warimeshi.svg の地の四角が見つ�
 const mark = logo.slice(logo.indexOf(background[0]) + background[0].length, logo.lastIndexOf("</svg>"))
 const fullBleed = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" fill="${background[1]}"/><g transform="translate(256 256) scale(0.84) translate(-256 -256)">${mark}</g></svg>`
 
-for (const [file, size] of [["apple-touch-icon.png", 180], ["apple-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512]]) {
+for (const [file, size] of [["apple-touch-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512]]) {
   await writeFile(out(file), await sharp(Buffer.from(fullBleed)).resize(size, size).png().toBuffer())
 }
 // 32px は、線を太くした小さい寸法用の絵から作る（共有の画像の見出しなどで使う）。
-for (const file of ["icon-light-32x32.png", "icon-dark-32x32.png"]) {
-  await writeFile(out(file), await sharp(Buffer.from(small), { density: 288 }).resize(32, 32).png().toBuffer())
-}
-console.log("Exported icon.svg and six PNG icons from assets/warimeshi.svg")
+await writeFile(out("icon-light-32x32.png"), await sharp(Buffer.from(small), { density: 288 }).resize(32, 32).png().toBuffer())
+console.log("Exported icon.svg and four PNG icons from assets/warimeshi.svg")

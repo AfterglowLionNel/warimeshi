@@ -13,7 +13,6 @@ class RejectedWrite extends Error {
   constructor(readonly response: NextResponse) { super("Rejected write") }
 }
 
-export type TableTransaction = Transaction
 
 // emit: false is for read-only previews that must see the same locked state as a write.
 export async function tableWrite(tableId: string, event: TableEventType, action: (tx: Transaction) => Promise<NextResponse>, userId?: string, options: { emit?: boolean } = {}) {

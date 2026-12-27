@@ -5,7 +5,7 @@ import { byMemberOrder } from "@/lib/utils/settlement-transfers"
 import { orders, payments, tableMembers, tables } from "@/lib/db/schema"
 import { calculateBill, type Bill } from "@/lib/utils/billing"
 import { matchesSettlementSnapshot } from "@/lib/utils/settlement-snapshot"
-import type { FunAdjustment } from "./settlement"
+import type { FunAdjustment } from "@/lib/utils/bill-adjustments"
 
 // 会計の記録ページ（/record/<token>）と MCP の書き出し（export_bill）が使う、読み取りだけの内容。
 // 記録ページはログインを求めないので、招待コード・パスワード・利用者の ID・メールアドレスは一切返さない。

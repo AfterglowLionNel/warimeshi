@@ -27,10 +27,6 @@ export function clearGuestSession(): void {
   try { localStorage.removeItem(GUEST_TOKEN_KEY); localStorage.removeItem(GUEST_USER_ID_KEY); } catch { /* Storage may be disabled. */ }
 }
 
-export function hasGuestSession(): boolean {
-  return !!getGuestToken();
-}
-
 export interface GuestSession {
   token: string;
   userId: string;
@@ -80,20 +76,6 @@ async function createOrReuseGuest(displayName?: string): Promise<GuestSession> {
   setGuestSession(data.guestToken, data.userId);
 
   return { token: data.guestToken, userId: data.userId };
-}
-
-export async function refreshGuestSession(): Promise<GuestSession | null> {
-  const token = getGuestToken();
-  if (!token) return null;
-
-  const validation = await validateGuestToken(token);
-  if (validation.retryable) throw new Error("通信が戻ってから再試行してください。ゲスト情報は保持しています。");
-  if (!validation.valid || !validation.userId) {
-    clearGuestSession();
-    return null;
-  }
-
-  return { token, userId: validation.userId };
 }
 
 export function getOrCreateGuestSession(displayName?: string): Promise<GuestSession> {

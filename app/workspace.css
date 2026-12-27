@@ -22,7 +22,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
   outline-offset: 3px;
 }
 @media (scripting: none) {
-  .site-body [role=status], .site-body .copy-action, .ai-guide .text-tabs, .ai-guide .prompt-tabs, .ai-guide .grant-check { display: none; }
+  .site-body [role=status], .site-body .copy-action, .ai-guide .text-tabs, .ai-guide .grant-check { display: none; }
 }
 .site-body { padding-bottom: var(--dock); }
 .site-body:not(:has(~ .mobile-tabs)) { padding-bottom: 0; }
@@ -249,7 +249,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (min-width: 610px) and (max-width: 899px) {
   :root { --column: min(88vw, 700px); }
   .reading-width { max-width: 564px; }
-  .ai-guide .setup-header .text-tabs { max-width: 370px; }
 }
 @media (min-width: 900px) {
   .table-create { max-width: 800px; }

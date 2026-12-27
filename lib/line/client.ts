@@ -63,5 +63,3 @@ export async function getProfile(lineUserId: string, groupId?: string) {
 export async function showLoading(lineUserId: string) {
   try { await call("/v2/bot/chat/loading/start", { method: "POST", body: JSON.stringify({ chatId: lineUserId, loadingSeconds: 10 }) }) } catch { /* 表示だけなので無視する */ }
 }
-
-export function _resetLineTokenForTest() { cached = null }

@@ -36,6 +36,3 @@ export function decodeAction(data: string): LineAction | null {
   const parsed = lineActionSchema.safeParse(Object.fromEntries(new URLSearchParams(data)))
   return parsed.success ? parsed.data : null
 }
-
-/** 下部メニュー（リッチメニュー）のボタン。注文するは LINE の中の画面を開く。 */
-export const RICH_MENU_ACTIONS = ["order", "photo", "orders", "settle", "invite", "switch", "more"] as const

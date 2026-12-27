@@ -1122,5 +1122,3 @@ export function createWarimeshiServer(actor: Actor) {
 
   return server
 }
-
-export const _test = { normalize, noUrl }

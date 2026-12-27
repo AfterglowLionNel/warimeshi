@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 
 import { db } from "@/lib/db";
-import { users, tables, tableMembers } from "@/lib/db/schema";
+import { users, tableMembers } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 
 /**
@@ -58,34 +58,4 @@ export async function resolveDbUserId(sessionUserId: string): Promise<string | n
 export async function isUserTableMember(userId: string, tableId: string): Promise<boolean> {
   const [member] = await db.select({ id: tableMembers.id }).from(tableMembers).where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId))).limit(1);
   return !!member;
-}
-
-export async function isUserTableOwner(userId: string, tableId: string): Promise<boolean> {
-  const [table] = await db.select({ id: tables.id }).from(tables).where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId))).limit(1);
-  return !!table;
-}
-
-/**
- * Check if a user can access a table (is member or owner)
- */
-export async function checkTableAccess(userId: string, tableId: string): Promise<boolean> {
-  const [isMember, isOwner] = await Promise.all([
-    isUserTableMember(userId, tableId),
-    isUserTableOwner(userId, tableId),
-  ]);
-
-  return isMember || isOwner;
-}
-
-/**
- * Get the user's member record for a table
- */
-export async function getUserTableMember(userId: string, tableId: string) {
-  const [member] = await db
-    .select()
-    .from(tableMembers)
-    .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
-    .limit(1);
-
-  return member ?? null;
 }

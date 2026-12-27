@@ -8,14 +8,6 @@ export interface User {
   updated_at: string
 }
 
-// Client Component に渡す最小限のユーザ情報。
-// is_admin / created_at / updated_at など UI で不要な属性は含めない。
-export interface UserSummary {
-  id: string
-  email: string | null
-  nickname: string | null
-}
-
 export interface Table {
   billing_settings?: import("@/lib/utils/billing").StoredBillingSettings | null
   billing_version?: number
@@ -63,9 +55,4 @@ export interface Order {
   created_at: string
   updated_at: string
   member?: TableMember
-}
-
-export interface TableWithMembers extends Table {
-  members: TableMember[]
-  member_count?: number
 }

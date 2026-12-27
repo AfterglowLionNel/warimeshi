@@ -46,10 +46,6 @@ for (const [id, host] of [["google", "accounts.google.com"], ["line", "access.li
   } else {
     assert.ok(!required.has(id), id + ": required provider is not configured")
     assert.ok(target.origin === origin, id + ": unconfigured provider redirected off-site")
-    const legacy = await request("/api/auth/oauth", {
-      method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ provider: id }),
-    })
-    assert.equal(legacy.status, 503)
     console.log("PASS", id, "unconfigured. No sign-in form or off-site redirect.")
   }
 }

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* 配色は明るいものだけ。shadcn/ui の部品を足したときに、dark: が端末のダークモードで有効にならないようにする。 */
 @custom-variant dark (&:is(.dark *));
 
 /* warimeshi リデザイン — 和紙基調 + 朱アクセント */
@@ -25,74 +26,18 @@
   --border: #e5dfd5;
   --input: #e5dfd5;
   --ring: #ad391f;
-  --chart-1: #ad391f;
-  --chart-2: #3F6B4E;
-  --chart-3: #3D5C7C;
-  --chart-4: #A47B3D;
-  --chart-5: #B8843D;
   --radius: 0.75rem;
-  --sidebar: #fffefa;
-  --sidebar-foreground: #29261f;
-  --sidebar-primary: #ad391f;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #f6f3ec;
-  --sidebar-accent-foreground: #29261f;
-  --sidebar-border: #e5dfd5;
-  --sidebar-ring: #ad391f;
 
   /* warimeshi 拡張トークン (デザイン由来) */
-  --wm-bg: #fffefa;
   --wm-surface: #f6f3ec;
-  --wm-card: #FFFFFF;
   --wm-line: #e5dfd5;
   --wm-line-strong: #c9bfb1;
-  --wm-ink: #29261f;
   --wm-ink-2: #5e594f;
   --wm-ink-3: #70695f;
-  --wm-ink-4: #C2BFB7;
   --wm-accent: #ad391f;
   --wm-accent-pressed: #A93E2A;
   --wm-accent-soft: #F6E4DE;
   --wm-success: #3F6B4E;
-  --wm-success-soft: #E1ECDF;
-  --wm-warning: #B8843D;
-  --wm-shadow-1: 0 1px 2px rgba(20, 18, 12, 0.04), 0 1px 1px rgba(20, 18, 12, 0.03);
-  --wm-shadow-2: 0 1px 2px rgba(20, 18, 12, 0.05), 0 6px 18px rgba(20, 18, 12, 0.06);
-}
-
-.dark {
-  --background: #14130F;
-  --foreground: #f6f3ec;
-  --card: #1C1B17;
-  --card-foreground: #f6f3ec;
-  --popover: #1C1B17;
-  --popover-foreground: #f6f3ec;
-  --primary: #D86D55;
-  --primary-foreground: #FFFFFF;
-  --secondary: #28261F;
-  --secondary-foreground: #f6f3ec;
-  --muted: #28261F;
-  --muted-foreground: #B5B2A8;
-  --accent: #3D2620;
-  --accent-foreground: #E8B5A8;
-  --destructive: #C24A3D;
-  --destructive-foreground: #FFFFFF;
-  --border: #2E2C25;
-  --input: #2E2C25;
-  --ring: #D86D55;
-  --chart-1: #D86D55;
-  --chart-2: #6B9B7A;
-  --chart-3: #6F8AAA;
-  --chart-4: #C19D5F;
-  --chart-5: #D8A35A;
-  --sidebar: #14130F;
-  --sidebar-foreground: #f6f3ec;
-  --sidebar-primary: #D86D55;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #28261F;
-  --sidebar-accent-foreground: #f6f3ec;
-  --sidebar-border: #2E2C25;
-  --sidebar-ring: #D86D55;
 }
 
 @theme inline {
@@ -117,23 +62,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
@@ -156,102 +88,7 @@
   letter-spacing: -0.01em;
 }
 
-.wm-screen {
-  width: 100%;
-  min-height: 100vh;
-  background: var(--wm-bg);
-  position: relative;
-}
-
-.wm-card {
-  background: var(--wm-card);
-  border-radius: 16px;
-  box-shadow: var(--wm-shadow-1);
-  border: 1px solid var(--wm-line);
-}
-
-.wm-card-dark {
-  background: var(--wm-ink);
-  color: #fff;
-  border-radius: 16px;
-  border: none;
-}
-
-.wm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--wm-surface);
-  color: var(--wm-ink-2);
-}
-
-.wm-chip-accent {
-  background: var(--wm-accent-soft);
-  color: var(--wm-accent-pressed);
-}
-
-.wm-chip-success {
-  background: var(--wm-success-soft);
-  color: var(--wm-success);
-}
-
-.wm-tabs {
-  display: flex;
-  gap: 4px;
-  background: var(--wm-surface);
-  padding: 4px;
-  border-radius: 12px;
-}
-
-.wm-tab {
-  flex: 1;
-  text-align: center;
-  padding: 8px 10px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--wm-ink-2);
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  font-family: inherit;
-  transition: background 0.15s, color 0.15s;
-}
-
-.wm-tab.is-active {
-  background: var(--wm-card);
-  color: var(--wm-ink);
-  box-shadow: var(--wm-shadow-1);
-}
-
 .wm-meta {
   font-size: 12px;
   color: var(--wm-ink-3);
-}
-
-.wm-divider {
-  height: 1px;
-  background: var(--wm-line);
-}
-
-.wm-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #fff;
-}
-
-/* iOS Safari セーフエリア対応 */
-.wm-safe-bottom {
-  padding-bottom: calc(12px + env(safe-area-inset-bottom));
 }

@@ -20,7 +20,7 @@ export function QuantityStepper({
             type="button"
             aria-label={`${name}を1つ減らす`}
             onClick={() => onChange(-1)}
-            className="inline-flex size-11 items-center justify-center rounded-full border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] active:bg-[var(--wm-surface)]"
+            className="inline-flex size-11 items-center justify-center rounded-full border border-[var(--wm-line-strong)] bg-card text-[var(--wm-ink-2)] active:bg-[var(--wm-surface)] disabled:opacity-40"
           >
             <Minus className="size-4" aria-hidden="true" />
           </button>

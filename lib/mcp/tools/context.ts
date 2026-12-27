@@ -57,10 +57,13 @@ const CODE_BY_STATUS: Record<number, string> = {
   409: "conflict",
 }
 
-export function serviceFail({ status, data }: { status: number; data: Record<string, unknown> }) {
+export function serviceFail(
+  { status, data }: { status: number; data: Record<string, unknown> },
+  extra: Record<string, unknown> = {},
+) {
   const code = typeof data.code === "string" ? data.code : (CODE_BY_STATUS[status] ?? "invalid")
   const message = typeof data.error === "string" ? data.error : "処理できませんでした。"
-  return fail(message, code)
+  return fail(message, code, extra)
 }
 
 // 同じ入力の再送が同じ requestId になるようにする（create_bill と同じ作り方）。

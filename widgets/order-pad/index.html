@@ -93,7 +93,8 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
   const MAX_LINES = 50, MAX_QTY = 99;
   const root = document.getElementById("app");
   const app = new App({ name: "warimeshi-order-pad", version: "1.0.0" }, {}, { autoResize: true });
-  const state = { data: null, token: null, who: [], share: false, cart: [], view: "menu", busy: false, error: "", done: null };
+  // sent は、送ったあと、登録されたかどうかがまだ分からない注文。その間は、同じものだけを送り直す。数量を変えて送ると、前の分も残って二重になる。
+  const state = { data: null, token: null, who: [], share: false, cart: [], sent: null, view: "menu", busy: false, error: "", done: null };
   const yen = (n) => "¥" + Number(n).toLocaleString("ja-JP");
   const key = (ids) => [...ids].sort().join(",");
   const el = (tag, props = {}, children = []) => {
@@ -145,7 +146,7 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
   function stepper(item, ids, qty, enabled) {
     const box = el("div", { class: "step" });
     if (qty > 0) {
-      box.append(el("button", { type: "button", "aria-label": item.name + "を1つ減らす", text: "−", onclick: () => change(item.menuItemId, ids, -1) }));
+      box.append(el("button", { type: "button", disabled: !enabled, "aria-label": item.name + "を1つ減らす", text: "−", onclick: () => change(item.menuItemId, ids, -1) }));
       box.append(el("span", { class: "num qty", "aria-label": qty + "個", text: String(qty) }));
     }
     box.append(el("button", { type: "button", class: "plus" + (qty > 0 ? " on" : ""), disabled: !enabled || qty >= MAX_QTY, "aria-label": item.name + "を1つ増やす", text: "＋", onclick: () => change(item.menuItemId, ids, 1) }));
@@ -221,7 +222,7 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
         const item = itemOf(line.itemId), total = item.unitPrice * line.qty;
         let detail = yen(total);
         if (ids.length > 1) { const [max, min] = shares(total, ids.length); detail += "（1人 " + (max === min ? yen(max) : yen(min) + "〜" + yen(max)) + "）"; }
-        section.append(el("div", { class: "row" }, [el("div", { class: "name" }, [el("b", { text: item.name }), el("span", { class: "num", text: detail })]), stepper(item, ids, line.qty, true)]));
+        section.append(el("div", { class: "row" }, [el("div", { class: "name" }, [el("b", { text: item.name }), el("span", { class: "num", text: detail })]), stepper(item, ids, line.qty, !state.busy && !state.sent)]));
       }
       box.append(section);
     }
@@ -229,8 +230,10 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
     out.push(el("div", { class: "total" }, [el("span", { text: count() + "品の小計（" + state.data.priceMode + "）" }), el("b", { class: "num", text: yen(subtotal()) })]));
     if (state.error) out.push(el("p", { class: "note error", role: "alert", text: state.error }));
     out.push(el("div", { class: "actions" }, [
-      el("button", { type: "button", class: "primary", disabled: state.busy || count() === 0, text: state.busy ? "登録中…" : "注文を登録", onclick: submit }),
-      el("button", { type: "button", class: "secondary", disabled: state.busy, text: "メニューに戻る", onclick: () => { state.view = "menu"; state.error = ""; render(); } }),
+      el("button", { type: "button", class: "primary", disabled: state.busy || count() === 0, text: state.busy ? "登録中…" : state.sent ? "同じ内容で再送" : "注文を登録", onclick: submit }),
+      state.sent && !state.busy
+        ? el("button", { type: "button", class: "secondary", text: "選んだ商品を消す", onclick: discard })
+        : el("button", { type: "button", class: "secondary", disabled: state.busy, text: "メニューに戻る", onclick: () => { state.view = "menu"; state.error = ""; render(); } }),
     ]));
     return out;
   }
@@ -243,39 +246,61 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
 
   const summaryText = () => state.cart.map((l) => "- " + (l.memberIds.length > 1 ? l.memberIds.map(nameOf).join("・") + " でシェア" : nameOf(l.memberIds[0])) + ": " + itemOf(l.itemId).name + " ×" + l.qty).join("\n");
 
+  const newOrder = () => ({
+    batchId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2),
+    lines: state.cart.map((l) => ({ menuItemId: l.itemId, quantity: l.qty, memberIds: l.memberIds })),
+    count: count(),
+    summary: summaryText(),
+  });
+
+  function discard() {
+    state.cart = []; state.sent = null; state.error = ""; state.view = "menu";
+    state.done = "選んだ商品を消しました。登録されたかどうかは、テーブルの注文一覧で確認してください。";
+    render();
+  }
+
   async function submit() {
     if (state.busy || superseded || !count()) return;
-    state.busy = true; state.error = ""; render();
-    const lines = state.cart.map((l) => ({ menuItemId: l.itemId, quantity: l.qty, memberIds: l.memberIds }));
-    state.batchId = state.batchId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+    const resending = !!state.sent;
+    const order = state.sent || newOrder();
+    state.sent = order; state.busy = true; state.error = ""; render();
     try {
       if (!state.token) throw Object.assign(new Error("no token"), { fallback: true });
-      const result = await app.callServerTool({ name: "submit_pad_orders", arguments: { billId: state.data.billId, padToken: state.token, batchId: state.batchId, lines } });
+      const result = await app.callServerTool({ name: "submit_pad_orders", arguments: { billId: state.data.billId, padToken: state.token, batchId: order.batchId, lines: order.lines } });
       const body = result.structuredContent || {};
-      if (result.isError) {
-        // 画面から呼べない AI アプリでは、チャットで登録を頼む。
-        if (/not found|unknown tool|not available/i.test(String((result.content && result.content[0] && result.content[0].text) || ""))) throw Object.assign(new Error("tool unavailable"), { fallback: true });
-        state.error = body.error || (result.content && result.content[0] && result.content[0].text) || "注文を登録できませんでした。";
-        if (body.code === "stale_menu" || body.code === "expired_pad") state.error += " AI に「注文の画面をもう一度出して」と頼んでください。";
-        state.batchId = null;
-        return;
-      }
-      const n = count();
-      const text = summaryText();
-      state.cart = []; state.batchId = null; state.view = "menu";
-      state.done = n + "品を注文に登録しました。会計の合計は " + yen(body.billAfter ? body.billAfter.totalAmount : 0) + " です。";
-      try { await app.updateModelContext({ content: [{ type: "text", text: "利用者が注文の画面から「" + state.data.billName + "」に次の注文を登録しました（登録済み。もう一度登録しないでください）。\n" + text }] }); } catch { /* 伝えられなくても登録は済んでいる */ }
+      if (result.isError) showFailure(result, body, resending);
+      else await finish(order, body);
     } catch (error) {
-      if (error && error.fallback) {
-        try {
-          await app.sendMessage({ role: "user", content: [{ type: "text", text: "warimeshi の「" + state.data.billName + "」に、次の注文を登録してください。\n" + summaryText() }] });
-          state.cart = []; state.view = "menu";
-          state.done = "この AI アプリでは画面から直接登録できないため、チャットに注文の内容を送りました。AI の確認に答えると登録されます。";
-        } catch { state.error = "注文を送れませんでした。チャットで注文の内容を伝えてください。"; }
-      } else {
-        state.error = "登録の結果を確認できませんでした。もう一度「注文を登録」を押すと、同じ注文が二重になることはありません。";
-      }
+      if (error && error.fallback && !resending) await askInChat(order);
+      else state.error = "登録の結果を確認できませんでした。同じ内容で再送できます。";
     } finally { state.busy = false; render(); }
+  }
+
+  // サーバーは、登録していないと言い切れる失敗に saved: 0 を付ける。それ以外と、送り直しへの失敗では、前の分が登録済みのこともある。
+  function showFailure(result, body, resending) {
+    const text = String((result.content && result.content[0] && result.content[0].text) || "");
+    // 画面から呼べない AI アプリでは、チャットで登録を頼む。
+    if (/not found|unknown tool|not available/i.test(text)) throw Object.assign(new Error("tool unavailable"), { fallback: true });
+    if (body.saved !== 0) throw new Error("unknown result");
+    state.error = body.error || "注文を登録できませんでした。";
+    if (body.code === "stale_menu" || body.code === "expired_pad") state.error += " AI に「注文の画面をもう一度出して」と頼んでください。";
+    if (resending) state.error += " 前の送信で登録されたかどうかは、テーブルの注文一覧で確認してください。";
+    else state.sent = null;
+  }
+
+  async function finish(order, body) {
+    state.cart = []; state.sent = null; state.view = "menu";
+    state.done = order.count + "品を注文に登録しました。会計の合計は " + yen(body.billAfter ? body.billAfter.totalAmount : 0) + " です。";
+    try { await app.updateModelContext({ content: [{ type: "text", text: "利用者が注文の画面から「" + state.data.billName + "」に次の注文を登録しました（登録済み。もう一度登録しないでください）。\n" + order.summary }] }); } catch { /* 伝えられなくても登録は済んでいる */ }
+  }
+
+  async function askInChat(order) {
+    state.sent = null;
+    try {
+      await app.sendMessage({ role: "user", content: [{ type: "text", text: "warimeshi の「" + state.data.billName + "」に、次の注文を登録してください。\n" + order.summary }] });
+      state.cart = []; state.view = "menu";
+      state.done = "この AI アプリでは画面から直接登録できないため、チャットに注文の内容を送りました。AI の確認に答えると登録されます。";
+    } catch { state.error = "注文を送れませんでした。チャットで注文の内容を伝えてください。"; }
   }
 
   function applyContext(context) {
@@ -299,7 +324,7 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
     state.data = data;
     state.token = (params._meta && params._meta["warimeshi/padToken"]) || null;
     state.who = data.selfMemberId ? [data.selfMemberId] : [];
-    state.cart = []; state.view = "menu"; state.error = ""; state.done = null;
+    state.cart = []; state.sent = null; state.view = "menu"; state.error = ""; state.done = null;
     render();
   };
   app.onhostcontextchanged = applyContext;

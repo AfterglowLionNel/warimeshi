@@ -143,20 +143,23 @@ export function registerSubmitPadOrders({ server, actor, run }: ToolContext) {
     },
     async args =>
       run("submit_pad_orders", args.billId, async () => {
+        // 1回目の送信なら、登録していないと言い切れる失敗に付ける。画面は、これがあれば数量を変えて送れるようにする。
+        const notSaved = { saved: 0 }
         const check = checkPadToken(args.padToken, actor.grantId, args.billId)
         if (!check.ok)
           return fail(
             "注文の画面の期限が切れたか、この会計の画面ではありません。もう一度画面を出してください。",
             "expired_pad",
+            notSaved,
           )
         const row = await tableRow(args.billId)
-        if (!row) return fail("会計が見つかりません。", "not_found")
+        if (!row) return fail("会計が見つかりません。", "not_found", notSaved)
         const menu = new Map((await activeMenu(args.billId)).map(item => [item.id, item]))
         const orders = []
         for (const line of args.lines) {
           // 品名と単価は、保存してあるメニューのものだけを使う。
           const item = menu.get(line.menuItemId)
-          if (!item) return fail("メニューが変わりました。", "stale_menu")
+          if (!item) return fail("メニューが変わりました。", "stale_menu", notSaved)
           const ids = [...new Set(line.memberIds)]
           orders.push({
             table_id: args.billId,
@@ -177,10 +180,16 @@ export function registerSubmitPadOrders({ server, actor, run }: ToolContext) {
             orders,
           }),
         )
-        if (!r.ok)
+        if (!r.ok) {
+          const extra = r.status < 500 ? notSaved : {}
           return r.status === 409
-            ? fail(String(r.data.error ?? "メニューか税の設定が変わりました。"), "stale_menu")
-            : serviceFail(r)
+            ? fail(
+                String(r.data.error ?? "メニューか税の設定が変わりました。"),
+                "stale_menu",
+                extra,
+              )
+            : serviceFail(r, extra)
+        }
         const saved = (r.data.data as { id: string }[]) ?? []
         await audit(
           actor,

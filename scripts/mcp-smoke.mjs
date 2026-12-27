@@ -937,6 +937,7 @@ try {
     "submit_pad_orders: needs the pad token, saves once per batch",
     noToken.isError &&
       noToken.data?.code === "expired_pad" &&
+      noToken.data.saved === 0 &&
       padSaved.data?.saved === 3 &&
       padAgain.data?.replayed === true &&
       (await countOrders()) === beforePad + 3,

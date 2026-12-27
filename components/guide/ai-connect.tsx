@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useState, type MouseEvent, type ReactNode } from "react"
 import { ArrowUpRight, Check } from "lucide-react"
 import { claudeInstallUrl, copyAndOpen, endpoint, providers, type Provider } from "@/lib/ai-setup"
+import { ChatGPTFields } from "./connection-fields"
 import type { Grant } from "./use-ai-connections"
 import "./ai-connect.css"
 
@@ -43,55 +44,38 @@ export function ClaudeConnect({
   )
 }
 
-type Feedback = "copied" | "manual" | "claude"
+export const launchMessage = {
+  copied: "接続先のURLをコピーしました。",
+  manual: "自動でコピーできませんでした。下のURLを選んでコピーしてください。",
+}
 
 export function useChatGPTLaunch() {
-  const [feedback, setFeedback] = useState<Feedback>()
+  const [launched, setLaunched] = useState<keyof typeof launchMessage>()
   async function launch(event: MouseEvent<HTMLAnchorElement>) {
     if (!ordinaryClick(event)) return
     event.preventDefault()
-    setFeedback(await copyAndOpen(endpoint, providers.ChatGPT.url))
+    setLaunched(await copyAndOpen(endpoint, providers.ChatGPT.url))
   }
-  return { feedback, setFeedback, launch }
+  return { launched, launch }
 }
 
-function LaunchFeedback({ feedback, guide }: { feedback?: Feedback; guide: boolean }) {
+function ChatGPTNextStep({ guide }: { guide: boolean }) {
   return (
-    <div className="setup-feedback" role="status">
-      {feedback === "claude" ? (
-        <>
-          Claudeで「追加」→「接続」を選び、warimeshiで許可します。{" "}
-          <Link href="/guide/ai#claude-manual">自動入力されないとき</Link>
-        </>
-      ) : (
-        feedback && (
-          <>
-            {feedback === "copied" ? (
-              <>
-                URLをコピーしました。「＋」から接続先を追加し、名前を <b>warimeshi</b>{" "}
-                にして「接続」欄に貼り付けてください。
-              </>
-            ) : (
-              <>
-                自動コピーができませんでした。次のURLを選んでコピーしてください。
-                <code dir="ltr">{endpoint}</code>
-              </>
-            )}
-            <div>
-              <a href={providers.ChatGPT.url} {...external}>
-                ChatGPTを開く
-                <ArrowUpRight size={14} aria-hidden />
-              </a>
-              {guide ? (
-                <a href="#chatgpt">貼り付ける場所を見る</a>
-              ) : (
-                <Link href="/guide/ai#chatgpt">貼り付ける場所を見る</Link>
-              )}
-            </div>
-          </>
-        )
-      )}
-    </div>
+    <>
+      <p>「＋」から「{providers.ChatGPT.add}」を選び、次の内容を入力します。</p>
+      <ChatGPTFields />
+      <div>
+        <a href={providers.ChatGPT.url} {...external}>
+          ChatGPTを開く
+          <ArrowUpRight size={14} aria-hidden />
+        </a>
+        {guide ? (
+          <a href="#chatgpt">続きの手順を見る</a>
+        ) : (
+          <Link href="/guide/ai#chatgpt">続きの手順を見る</Link>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -117,8 +101,10 @@ export function ConnectChoices({
   grants?: Grant[]
   guide?: boolean
 }) {
-  const { feedback, setFeedback, launch } = useChatGPTLaunch()
+  const { launched, launch } = useChatGPTLaunch()
+  const [pressed, setPressed] = useState<Provider>()
   const connected = (app: Provider) => grants.some(g => g.active && g.provider === app)
+  const next = pressed && !connected(pressed) ? pressed : undefined
   return (
     <div className="ai-options">
       <div className="ai-choices" role="group" aria-label="使うAIを選ぶ">
@@ -129,7 +115,7 @@ export function ConnectChoices({
             className="ai-choice"
             onStart={() => {
               if (guide) window.location.hash = "claude"
-              else setFeedback("claude")
+              else setPressed("Claude")
             }}
           >
             <strong>
@@ -146,7 +132,10 @@ export function ConnectChoices({
               className="ai-choice ai-install"
               href={providers.ChatGPT.url}
               {...external}
-              onClick={launch}
+              onClick={event => {
+                setPressed("ChatGPT")
+                launch(event)
+              }}
               title="接続先のURLをコピーしてChatGPTを開く"
               aria-description="接続先のURLをコピーしてプラグインを開きます"
             >
@@ -163,10 +152,18 @@ export function ConnectChoices({
           </>
         )}
       </div>
-      <LaunchFeedback
-        guide={guide}
-        feedback={connected(feedback === "claude" ? "Claude" : "ChatGPT") ? undefined : feedback}
-      />
+      <div className="setup-feedback">
+        <p role="status">
+          {next === "Claude" && (
+            <>
+              Claudeで「追加」→「接続」を選び、warimeshiで許可します。{" "}
+              <Link href="/guide/ai#claude-manual">自動入力されないとき</Link>
+            </>
+          )}
+          {next === "ChatGPT" && launched && launchMessage[launched]}
+        </p>
+        {next === "ChatGPT" && launched && <ChatGPTNextStep guide={guide} />}
+      </div>
     </div>
   )
 }

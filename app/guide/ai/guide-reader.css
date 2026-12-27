@@ -161,53 +161,11 @@
 .guide-instructions .note {
   font-size: 0.875rem;
 }
-.connection-value {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin: 16px 0 10px;
-  padding-left: 12px;
-  background: #fff;
-  border: 1px solid var(--wm-line-strong);
-  border-radius: 9px;
-}
-.connection-value code {
-  font-family: inherit;
-  font-weight: 600;
-  font-size: 0.93rem;
-  padding-block: 9px;
-  white-space: nowrap;
-  user-select: all;
-}
-.connection-value .copy-action {
-  flex: none;
-  margin-left: auto;
-}
-.connection-value .action-link {
-  min-height: 44px;
-  padding-inline: 9px;
-  gap: 4px;
-  font-size: 0.84rem;
-  white-space: nowrap;
-}
-.connection-value .action-link:hover {
-  background: var(--wm-surface);
-}
-
-.connection-value:has(textarea) {
-  display: block;
-  padding: 10px;
-}
 .open-provider {
   width: 100%;
 }
-.gpt-install {
-  display: grid;
-  gap: 12px;
-}
-.connection-value.no-script-only {
-  display: none;
+.gpt-install .note:not(:empty) {
+  margin-bottom: 10px;
 }
 .gpt-install .main-action {
   font-size: 0.94rem;
@@ -218,14 +176,8 @@
   .gpt-install .main-action {
     display: none;
   }
-  .connection-value.no-script-only {
-    display: flex;
-  }
-  .connection-value .copy-action {
-    display: none;
-  }
 }
-.quick-install {
+.guide-instructions > .open-provider {
   margin-block: 14px 6px;
 }
 .guide-instructions .switch-entry {
@@ -816,13 +768,6 @@ figure.guide-demo {
     gap: 22px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .connection-value {
-    gap: 4px;
-    padding-left: 8px;
-  }
-  .connection-value code {
-    font-size: 0.84rem;
-  }
 }
 @media (max-width: 959px) {
   .wm-guide.ai-guide {
@@ -877,10 +822,6 @@ figure.guide-demo {
   .ai-start {
     max-width: none;
   }
-  .quick-install,
-  .guide-instructions .install-trust {
-    margin: 0;
-  }
   .ai-heading p,
   .ai-heading > div > a {
     grid-column: 1 / -1;
@@ -904,27 +845,6 @@ figure.guide-demo {
   }
   .guide-instructions .guide-steps {
     margin-block: 16px 10px;
-  }
-  #connect .guide-instructions {
-    display: contents;
-  }
-  #connect .chapter-pair {
-    gap: 12px;
-  }
-  #connect :is(h2, .text-tabs, .connection-value, .guide-steps) {
-    margin: 0;
-  }
-  #connect .guide-after-demo {
-    order: 1;
-  }
-  #connect .guide-demo {
-    margin-top: 6px;
-  }
-  .connection-value code {
-    font-size: 0.84rem;
-  }
-  .connection-value .action-link {
-    padding-inline: 7px;
   }
   .guide-demo .demo-caption {
     min-height: 2.5em;
@@ -965,21 +885,6 @@ figure.guide-demo {
   }
   .demo-frame {
     font-size: 0.82rem;
-  }
-  .connection-value code {
-    font-size: 0.79rem;
-  }
-}
-@media (max-width: 389px) {
-  .connection-value .action-link {
-    width: 44px;
-  }
-  .connection-value .action-link span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }
 @media (scripting: none) {

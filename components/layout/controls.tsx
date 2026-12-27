@@ -48,12 +48,15 @@ export function ConfirmAction({
 
 export function CopyAction({
   text,
+  subject,
   label = "結果をコピー",
   successLabel = "コピーしました",
   className = "main-action w-full",
   disabled = false,
 }: {
   text: string
+  /** 同じ名前のボタンが並ぶときに、何をコピーするかを読み上げで伝える。 */
+  subject?: string
   label?: string
   successLabel?: string
   className?: string
@@ -78,7 +81,10 @@ export function CopyAction({
     <div className="copy-action">
       <button type="button" className={className} disabled={disabled || !text} onClick={copy}>
         {active && result.ok ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}
-        <span aria-live="polite">{active && result.ok ? successLabel : label}</span>
+        <span aria-live="polite">
+          {subject && <span className="sr-only">{subject}を</span>}
+          {active && result.ok ? successLabel : label}
+        </span>
       </button>
       {active && !result.ok && (
         <label className="line-note">

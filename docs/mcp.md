@@ -132,7 +132,7 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 
 ## ChatGPT から使う
 
-1. スマホでもPCでも、ホームの「ChatGPT」を押す。接続先のURLがコピーされ、Web版の[プラグイン](https://chatgpt.com/plugins)が開く。「＋」から「カスタム MCP サーバーを追加」を選ぶ。アプリ内で追加の項目が見つからないときは、ブラウザーで[接続手順](https://warimeshi.com/gpt)を開く。
+1. スマホでもPCでも、ホームの「ChatGPT」を押す。接続先のURLがコピーされ、Web版の[プラグイン](https://chatgpt.com/plugins)が開く。元の画面には、入力する名前とURLがコピーのボタン付きで残る。「＋」から「カスタム MCP サーバーを追加」を選ぶ。アプリ内で追加の項目が見つからないときは、ブラウザーで[接続手順](https://warimeshi.com/gpt)を開く。
 2. 名前を `warimeshi` とし、接続先に `https://warimeshi.com/api/mcp` を貼り付ける。認証はOAuthを選び、注意事項を確認してプラグインを作成する。
 3. warimeshi のログインと同意画面で許可する。
 

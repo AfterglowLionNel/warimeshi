@@ -274,6 +274,7 @@ export async function reassignSharedOrder(userId: string, data: z.infer<typeof s
 /**
  * 同じ会計の参加者 from を to にまとめるときに、from の注文を to へ移す（ゲストの引き継ぎ、会員の統合）。
  * シェアした料理は1人1行にする。2人とも加わっていた料理は1行に合算し、ほかの人の負担額は変えない。
+ * 1人1行はデータベースの制約でもあるので、余った行を消してから、最後に注文の持ち主を書き換える。
  * 会計の行をロックしてから呼ぶ。
  */
 export async function moveMemberOrders(tx: SharedTx, fromId: string, toId: string) {

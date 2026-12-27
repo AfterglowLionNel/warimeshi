@@ -178,7 +178,11 @@ export const orders = pgTable("orders", {
   deletedAt: timestamp("deleted_at", { mode: "date", withTimezone: true }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-}, (order) => [check("orders_money_valid", sql`${order.unitPrice} >= 0 AND ${order.quantity} BETWEEN 1 AND 10000 AND ${order.lineTotal} BETWEEN 0 AND 100000000 AND ${order.lineTotal}::bigint = ${order.unitPrice}::bigint * ${order.quantity}::bigint`)]);
+}, (order) => [
+  check("orders_money_valid", sql`${order.unitPrice} >= 0 AND ${order.quantity} BETWEEN 1 AND 10000 AND ${order.lineTotal} BETWEEN 0 AND 100000000 AND ${order.lineTotal}::bigint = ${order.unitPrice}::bigint * ${order.quantity}::bigint`),
+  // シェアした料理は1人1行。2行あると、シェアする人を変えたときに料理の合計が増える。
+  uniqueIndex("orders_shared_group_member_unique").on(order.sharedGroupId, order.memberId).where(sql`${order.sharedGroupId} IS NOT NULL AND ${order.deletedAt} IS NULL`),
+]);
 
 export const orderRequests = pgTable("order_requests", {
   tableId: uuid("table_id").notNull().references(() => tables.id, { onDelete: "cascade" }),

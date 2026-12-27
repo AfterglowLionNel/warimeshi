@@ -102,11 +102,10 @@ describe.each([
   })
 })
 
-it("removes leftover rows when a dish already has two rows for one person", async () => {
+it("refuses a second row for one person in the same dish", async () => {
   expect((await createOrders(owner, dish([a, a2, b]))).status).toBe(200)
-  // 以前の処理で統合した会計と同じ状態を作る。
-  await database.update(schema.orders).set({ memberId: a }).where(eq(schema.orders.memberId, a2))
-  expect((await reassign([a, b])).status).toBe(200)
-  expect(shares(await active())).toEqual(expect.arrayContaining([["a", 500], ["b", 500]]))
-  expect(total(await active())).toBe(1000)
+  // 合算せずに持ち主だけを書き換えると、1人に2行できる。データベースの制約で止める。
+  const rewrite = database.update(schema.orders).set({ memberId: a }).where(eq(schema.orders.memberId, a2))
+  await expect(rewrite).rejects.toMatchObject({ cause: { code: "23505", constraint: "orders_shared_group_member_unique" } })
+  expect(shares(await active())).toEqual(expect.arrayContaining([["a", 334], ["a2", 333], ["b", 333]]))
 })

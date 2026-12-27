@@ -6,6 +6,7 @@ import {
   orderRequests, orders, payments, tableMembers, tables, taxiRecords, taxiSegments, users,
 } from "@/lib/db/schema"
 import { tableEvents } from "@/lib/events/table-events"
+import { moveMemberOrders } from "@/lib/services/orders"
 
 // 2つの会員を1つにまとめる。from の会計・注文・連携・ログインの手段（accounts）をすべて to に移し、from を消す。
 // 例: LINE でログインしてできた会員を、普段使っている Google の会員にまとめる（LINE の公式アカウントの「つなぐ」から）。
@@ -50,7 +51,7 @@ export async function mergeUserInto(tx: Tx, fromId: string, toId: string) {
     collisions.push({ from: membership, existing })
   }
   for (const pair of collisions) {
-    await tx.update(orders).set({ memberId: pair.existing.id }).where(eq(orders.memberId, pair.from.id))
+    await moveMemberOrders(tx, pair.from.id, pair.existing.id)
     await tx.update(taxiSegments).set({ memberId: pair.existing.id }).where(eq(taxiSegments.memberId, pair.from.id))
     // 精算をやり直してもらう。支払い済みの記録が無いことは上で確かめた。
     await tx.delete(payments).where(eq(payments.tableId, pair.from.tableId))

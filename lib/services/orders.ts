@@ -2,13 +2,14 @@ import "server-only"
 import { NextResponse } from "next/server"
 import { createHash, randomUUID } from "crypto"
 import { z } from "zod"
-import { eq, and, isNull, desc, inArray } from "drizzle-orm"
+import { eq, and, ne, isNull, isNotNull, desc, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
 import { MAX_ORDER_TOTAL, orderTotal, allocateYen } from "@/lib/utils/money"
 import { participantCount } from "./bill-inputs"
 import { calculateBill } from "@/lib/utils/billing"
+import { sharedOrderSource } from "@/lib/utils/shared-order"
 
 // Web の注文 API と MCP の注文ツールが同じ検証・冪等・保存を使うための処理。
 // 権限: 会計の参加者なら、だれの名義の注文でも追加・変更・削除できる。
@@ -253,8 +254,10 @@ export async function reassignSharedOrder(userId: string, data: z.infer<typeof s
     const byMember = new Map(group.map(row => [row.memberId, row]))
     const now = new Date()
     const saved = []
+    // 使う行だけを残す。同じ人の行が2つあるときも、余った行を消さないと合計が増える。
+    const kept = new Set(data.memberIds.map(id => byMember.get(id)?.id))
     for (const row of group) {
-      if (!data.memberIds.includes(row.memberId)) await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(eq(orders.id, row.id))
+      if (!kept.has(row.id)) await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(eq(orders.id, row.id))
     }
     for (let i = 0; i < data.memberIds.length; i++) {
       const existing = byMember.get(data.memberIds[i])
@@ -266,6 +269,33 @@ export async function reassignSharedOrder(userId: string, data: z.infer<typeof s
     }
     return NextResponse.json({ success: true, data: saved })
   }, userId)
+}
+
+/**
+ * 同じ会計の参加者 from を to にまとめるときに、from の注文を to へ移す（ゲストの引き継ぎ、会員の統合）。
+ * シェアした料理は1人1行にする。2人とも加わっていた料理は1行に合算し、ほかの人の負担額は変えない。
+ * 会計の行をロックしてから呼ぶ。
+ */
+export async function moveMemberOrders(tx: SharedTx, fromId: string, toId: string) {
+  const shares = await tx.select().from(orders)
+    .where(and(inArray(orders.memberId, [fromId, toId]), isNotNull(orders.sharedGroupId), isNull(orders.deletedAt))).orderBy(orders.createdAt, orders.id)
+  const dishes = new Map<string, typeof shares>()
+  for (const row of shares) dishes.set(row.sharedGroupId!, [...(dishes.get(row.sharedGroupId!) ?? []), row])
+  const now = new Date()
+  for (const [sharedGroupId, [kept, ...extra]] of dishes) {
+    if (!extra.length) continue
+    const lineTotal = extra.reduce((sum, row) => sum + row.lineTotal, kept.lineTotal)
+    await tx.update(orders).set({ deletedAt: now, updatedAt: now }).where(inArray(orders.id, extra.map(row => row.id)))
+    const [other] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.sharedGroupId, sharedGroupId), ne(orders.id, kept.id), isNull(orders.deletedAt))).limit(1)
+    if (other) {
+      await tx.update(orders).set({ unitPrice: lineTotal, quantity: 1, lineTotal, updatedAt: now }).where(eq(orders.id, kept.id))
+      continue
+    }
+    // シェアする相手がいなくなったので、1人の注文に戻す。
+    const { unitPrice, quantity } = sharedOrderSource([{ source_unit_price: kept.sourceUnitPrice, source_quantity: kept.sourceQuantity, line_total: lineTotal }]) ?? { unitPrice: lineTotal, quantity: 1 }
+    await tx.update(orders).set({ unitPrice, quantity, lineTotal, sourceUnitPrice: unitPrice, sourceQuantity: quantity, isShared: false, sharedGroupId: null, updatedAt: now }).where(eq(orders.id, kept.id))
+  }
+  await tx.update(orders).set({ memberId: toId }).where(eq(orders.memberId, fromId))
 }
 
 /** シェアした料理を、全員分まとめて消す。 */

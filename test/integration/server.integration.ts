@@ -139,6 +139,27 @@ describe("real PostgreSQL route regressions", () => {
     const saved = await db.select().from(orders)
     expect(saved[0].lineTotal).toBe(123); expect(saved[0].memberId).toBe(memberIds[0]); expect(saved[0].createdByUserId).toBe(owner)
   })
+  it("waits for another participant's shared order, then keeps one row per person", async () => {
+    // 統合の当事者ではない人の注文を、保存の途中で止めておく。統合は会計の行のロックで待つ。
+    const [friend] = await db.insert(tableMembers).values({ tableId, userId: outsider, displayName: "friend" }).returning()
+    let entered!: () => void, release!: () => void
+    const saving = new Promise<void>(resolve => { entered = resolve }), released = new Promise<void>(resolve => { release = resolve })
+    const order = tableWrite(tableId, "order:created", async tx => {
+      const sharedGroupId = randomUUID()
+      await tx.insert(orders).values([memberIds[0], memberIds[1], friend.id].map((memberId, i) => ({ tableId, memberId, unitPrice: i ? 333 : 334, quantity: 1, lineTotal: i ? 333 : 334, isShared: true, sharedGroupId })))
+      entered(); await released
+      return NextResponse.json({})
+    }, outsider)
+    await saving
+    const linked = linkRoute.POST(request("/", owner, { guestToken: state.guest }))
+    try {
+      await expect.poll(async () => (await db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).length, { timeout: 5000 }).toBe(1)
+    } finally { release() }
+    expect([(await order).status, (await linked).status]).toEqual([200, 200])
+    const saved = (await db.select().from(orders)).filter(row => !row.deletedAt)
+    expect(saved.map(row => [row.memberId, row.lineTotal])).toEqual(expect.arrayContaining([[memberIds[0], 667], [friend.id, 333]]))
+    expect(saved).toHaveLength(2)
+  })
 
   it("rejects a settled guest merge without changing any related row", async () => {
     await orderRoute.POST(request("/", owner, payload()))

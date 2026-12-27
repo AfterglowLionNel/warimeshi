@@ -128,7 +128,7 @@ export const menuRequests = pgTable("menu_requests", {
   itemIds: jsonb("item_ids").$type<string[]>().notNull(),
 }, request => [primaryKey({ columns: [request.tableId, request.requestId] })]);
 
-// メニュー画像の読み取り（2026-11-27 に廃止）の記録。アプリからは読み書きしない。
+// 廃止したメニュー画像の読み取りの記録。アカウントの統合で持ち主を付け替えるほかは使わない。
 // 既存の行を消さないよう、表を落とすマイグレーションはまだ作らない。
 export const menuReadings = pgTable("menu_readings", {
   id: uuid("id").primaryKey(),

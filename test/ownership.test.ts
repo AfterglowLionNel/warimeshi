@@ -6,7 +6,7 @@ import * as schema from "@/lib/db/schema"
 import { DEFAULT_BILLING } from "@/lib/utils/billing"
 import { apiRequest, createTestDatabase, type TestDatabase } from "./helpers/pglite"
 
-// 会計の削除、幹事の交代、別の人を幹事にして作る（2026-11-27 に追加）。
+// 会計の削除、幹事の交代、別の人を幹事にして作る。
 
 const state = vi.hoisted(() => ({ db: null as unknown, userId: null as string | null }))
 vi.mock("@/lib/db", () => ({ get db() { return state.db } }))

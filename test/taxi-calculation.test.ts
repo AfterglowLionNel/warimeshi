@@ -59,7 +59,7 @@ describe("taxi inputs and persisted calculations", () => {
     return result
   }
   it("keeps the per-segment split for records saved without a split method", () => {
-    // 2026-11-27 に報告された例: メーター 4,200円 + 均等 600円、3km で1人、さらに 4km で2人が降りる。
+    // メーター 4,200円 + 均等 600円、3km で1人、さらに 4km で2人が降りる。
     const result = seg({ segmentMeterFare: "4200", segmentEqualSurcharge: "600", segments: [{ id: "a", name: "A", distanceKm: 3, dropCount: 1 }, { id: "b", name: "B", distanceKm: 4, dropCount: 2 }] })
     expect(result.splitMethod).toBe("segment")
     expect(result.passengers.map(p => p.amount)).toEqual([800, 2000])

@@ -7,7 +7,7 @@ import { DEFAULT_BILLING } from "@/lib/utils/billing"
 import { formatBillExport } from "@/lib/utils/export-bill"
 import { apiRequest, createTestDatabase, type TestDatabase } from "./helpers/pglite"
 
-// 2026-11-27 の変更: 会計の参加者なら、だれの注文でも操作できる。あわせて足したサービス（名前の変更・会計名・アーカイブ・タクシー・書き出し）。
+// 会計の参加者なら、だれの注文でも操作できる。名前の変更・会計名・アーカイブ・タクシー・書き出しの処理も確かめる。
 
 const state = vi.hoisted(() => ({ db: null as unknown, userId: null as string | null }))
 vi.mock("@/lib/db", () => ({ get db() { return state.db } }))

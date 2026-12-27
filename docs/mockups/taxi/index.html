@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>タクシー割り勘 | warimeshi</title>
+<style>
+:root {
+  --ink:#29261f; --muted:#68635a; --line:#dedbd3; --accent:#ad391f;
+  --paper:#fff2d5; --hover:#f7f4ed;
+  font: 16px/1.5 "Helvetica Neue", Arial, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  color:var(--ink); background:#fffefa; font-variant-numeric:tabular-nums;
+  -webkit-text-size-adjust:100%;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body,h1,h2,p {margin:0}
+body {padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+button,input,textarea,select {font:inherit;color:inherit;min-width:0}
+button,select,summary {cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:#ad391f18}
+button,input,textarea {border:0;background:none;padding:0}
+button,summary {min-height:44px;font-weight:600}
+button {display:inline-flex;align-items:center;justify-content:center;gap:8px}
+svg {flex:none;display:block}
+.icon {width:20px;height:20px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+button:disabled {cursor:default;color:#aca79c}
+:focus-visible {outline:3px solid #984320;outline-offset:3px}
+input {width:100%;text-align:right;caret-color:var(--accent);border-radius:0}
+input::placeholder {color:#787269;font-weight:400;opacity:1}
+input[aria-invalid=true] {box-shadow:inset 0 -2px var(--accent)}
+::selection {background:#ffdb9f;color:#271f17}
+.wrap {width:min(100% - 40px,510px);margin:auto}
+header {border-bottom:1px solid var(--line)}
+header .wrap,.brand,.title,.row,.step,.field,.between,.receipt-head,.pay,.label {display:flex;align-items:center;justify-content:space-between;gap:10px}
+header .wrap {height:64px}
+.brand {font:700 20px/1 Arial,sans-serif;letter-spacing:-.7px;gap:9px}
+.quiet,.link,summary {color:var(--muted);font-size:.9rem;font-weight:500}
+.quiet {gap:6px}
+.quiet .icon, .link .icon,summary .icon {width:17px;height:17px}
+.title {padding:26px 0 18px}
+h1 {font-size:clamp(1.45rem,6.8vw,1.85rem);line-height:1.35;letter-spacing:.01em}
+#cab {width:clamp(76px,25vw,115px);height:auto}
+.tabs {display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+.tabs button {position:relative;min-height:50px;color:var(--muted);font-size:.97rem}
+.tabs button[aria-pressed=true] {color:var(--accent)}
+.tabs button[aria-pressed=true]::after {content:"";position:absolute;inset:auto 0 -1px;height:3px;background:currentColor}
+.amount {padding-top:19px}
+.label,h2,.row>label,.row>span {font-size:1rem;font-weight:600}
+.link {color:var(--accent);gap:5px}
+.field {border:1px solid #bcb6ab;border-radius:9px;padding:0 13px;min-height:48px;background:#fff;gap:7px}
+.field:focus-within {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.field input:focus {outline:0}
+.field input {min-height:44px;font-size:1.2rem;font-weight:600}
+.field span {font-weight:500}
+.big {min-height:68px;padding:0 16px;gap:9px}
+.big input {font-size:clamp(1.9rem,9vw,2.35rem);line-height:1.3;font-weight:600;letter-spacing:-.025em}
+.big span {font-size:1.2rem;font-weight:600}
+.row {min-height:78px;border-bottom:1px solid var(--line);flex-wrap:wrap;padding:12px 0}
+.row .field {width:47%}
+.step {gap:2px}
+.step button,.remove {width:44px;height:44px;border-radius:9px}
+.step button {border:1px solid #ccc7bc;background:#fff}
+.step b {font-size:1.42rem;font-weight:600}
+.step span {min-width:68px;text-align:center}
+.step small {font-size:1rem;margin-left:3px}
+summary {list-style:none;display:flex;align-items:center;gap:8px;padding:6px 0;min-height:52px}
+summary::-webkit-details-marker {display:none}
+summary .arrow {margin-left:auto}
+details[open]>summary .arrow {transform:rotate(180deg)}
+details[open]>summary .plus {transform:rotate(45deg)}
+details>summary strong {margin-left:auto;font-weight:600;color:var(--ink)}
+details[open]>summary strong {display:none}
+.error {color:#a42d1a;font-size:.9rem;margin:6px 0 0}
+.error:empty {display:none}
+.helper {font-size:.875rem;color:var(--muted);line-height:1.6}
+#extras .field {margin:6px 0 14px}
+#rates .row {min-height:60px;padding:7px 0}
+#rates {border-bottom:1px solid var(--line)}
+#rates .row:last-of-type {border-bottom:0}
+#journey {margin-top:15px}
+.route {padding:0;margin:0;list-style:none}
+.stop {position:relative;padding:8px 0 12px 26px}
+.stop::before {content:"";position:absolute;left:6px;top:0;bottom:0;border-left:2px dashed #ccba9b}
+.stop:first-child::before {top:29px}
+.stop:last-child::before {bottom:auto;height:30px}
+.stop::after {content:"";position:absolute;left:0;top:23px;width:10px;height:10px;border:2px solid #ab3b20;background:#fffefa;border-radius:50%}
+.stop:last-child::after {background:var(--accent)}
+.stop .between {min-height:44px}
+.stop input.name {text-align:left;border-bottom:1px solid var(--line);font-size:1rem;min-height:42px;font-weight:600}
+.leg {display:flex;align-items:end;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding-top:8px}
+.leg>div:first-child {flex:1;min-width:104px}
+.leg label,.leg .caption {display:block;font-size:.9rem;color:var(--muted);margin-bottom:5px}
+.leg .field {padding:0 8px}
+.leg .field input {font-size:1rem}
+.leg .step {min-height:48px}
+.leg .step span {min-width:58px}
+.remove {color:var(--muted);flex:none}
+#add {width:100%;border:1px dashed #b6aba0;color:var(--accent);border-radius:8px;margin:5px 0 10px}
+#method {background:#fff;border:1px solid #ccc7bc;border-radius:8px;min-height:46px;padding:0 10px;font-size:1rem;max-width:100%}
+#methodRow {border-top:1px solid var(--line);min-height:70px}
+aside {min-width:0;margin-top:16px}
+.receipt {padding:21px 22px 28px;background:var(--paper);position:relative;border-radius:10px 10px 0 0}
+.receipt::after {content:"";position:absolute;bottom:-1px;left:0;right:0;height:8px;background:linear-gradient(135deg,transparent 49%,#fffefa 50%) 0 0/14px 14px repeat-x,linear-gradient(45deg,#fffefa 50%,transparent 51%) 0 0/14px 14px repeat-x}
+.receipt-head {padding-bottom:14px;border-bottom:1px dashed #c3ab80;flex-wrap:wrap}
+.receipt-head span {font-size:.91rem}
+.pay {gap:4px 12px;flex-wrap:wrap;margin-top:14px}
+.pay strong {font-size:2rem;line-height:1.2;letter-spacing:-.03em;font-weight:600}
+.pay small {font-weight:600;margin-left:5px;font-size:1rem;letter-spacing:0}
+.pay .who {font-weight:600;max-width:100%;overflow-wrap:anywhere}
+.pay .price {margin-left:auto;white-space:nowrap}
+.pay:only-child strong {font-size:2.55rem}
+#breakdown {margin-top:12px;font-size:.88rem;color:#645238}
+#empty {padding:18px 0 4px;color:var(--muted)}
+#copy {width:100%;border-radius:10px;background:var(--accent);color:white;min-height:54px;font-size:1rem;margin-top:18px}
+#copy:disabled {background:#e6e1d7;color:#68645b}
+#manual {margin-top:12px}
+textarea {background:white;width:100%;border:1px solid #bbb4a6;border-radius:8px;padding:10px}
+@media (hover:hover) {
+  button:not(:disabled):hover,summary:hover {color:var(--accent);background:var(--hover)}
+  #copy:not(:disabled):hover {background:#8e2d18;color:white}
+}
+@media (prefers-reduced-motion:no-preference) {
+  button {transition:background-color .14s,color .14s,transform .14s}
+  button:active:not(:disabled) {transform:scale(.97)}
+}
+@media (min-width:850px) {
+  .wrap {width:min(100% - 100px,924px)}
+  header .wrap {height:76px}
+  .title {padding:48px 0 24px;max-width:48%}
+  h1 {font-size:2rem}
+  .layout {display:grid;grid-template-columns:48% 44%;justify-content:space-between;align-items:start}
+  aside {position:sticky;top:24px;margin-top:0}
+  .receipt {padding:28px 28px 36px}
+  .pay {margin-top:22px}
+  .pay strong {font-size:2.3rem}
+}
+@media (max-width:359px) {
+  .wrap {width:calc(100% - 28px)}
+  .receipt {padding:16px 15px 24px}
+  .step span {min-width:54px}
+  .pay strong,.pay:only-child strong {font-size:1.7rem}
+  .tabs button {font-size:.9rem}
+  .big {padding:0 10px}
+  .stop {padding-left:20px}
+  .leg {gap:8px}
+  .leg .step span {min-width:50px}
+  .leg .field {gap:4px}
+  .leg .step b {font-size:1.15rem}
+  .leg .step small {margin-left:1px}
+  .leg label,.leg .caption {font-size:.875rem}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</svg>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true">
+        <rect width="512" height="512" rx="112" fill="#F4A63A"/>
+        <path d="M108 150V236A74 74 0 0 0 256 236V150M256 236A74 74 0 0 0 404 236V150M120 396H392" fill="none" stroke="#3A2418" stroke-width="48" stroke-linecap="round"/>
+      </svg>
+      warimeshi
+    </div>
+    <button class="quiet" id="reset"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 2 8"/></svg><span>リセット</span></button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="title">
+    <h1>タクシー割り勘</h1>
+    <svg id="cab" viewBox="0 0 136 58" fill="none" stroke="#30271f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 51h126M1 34h11M9 26h9M9 42h5" stroke-width="1.8"/>
+      <path d="m60 12 2-7h14l2 7" fill="#fff1c3"/>
+      <path d="M19 43V29q0-3 4-3l10-1 12-11q2-2 6-2h33q5 0 9 4l12 10 17 3q6 1 6 7v7H19Z" fill="#f6aa32"/>
+      <path d="m41 25 10-9h14v9Zm29 0v-9h14q3 0 6 3l7 6Z" fill="#fffefa"/>
+      <path d="M23 33h101" stroke-width="3.8" stroke-dasharray="3.5 4" stroke-linecap="butt"/>
+      <path d="M56 29h5m14 0h5M68 27v15" stroke-width="1.4"/>
+      <path d="M120 32h7v5h-7zM18 38h7v5h-7zM121 39h9v4h-9z" fill="#fffefa" stroke-width="1.8"/>
+      <g fill="#30271f"><circle cx="40" cy="43" r="8"/><circle cx="105" cy="43" r="8"/></g>
+      <g fill="#fffefa" stroke="none"><circle cx="40" cy="43" r="3.5"/><circle cx="105" cy="43" r="3.5"/></g>
+    </svg>
+  </div>
+  <div class="layout">
+    <section aria-label="料金と人数">
+      <div class="tabs" role="group" aria-label="降りる場所">
+        <button aria-pressed="true" id="same">同じ場所で降りる</button>
+        <button aria-pressed="false" id="apart">途中で降りる</button>
+      </div>
+      <div class="amount">
+        <div class="label">
+          <label for="fare" id="fareLabel">メーター料金</label>
+          <button class="link" id="estimate">距離から概算</button>
+        </div>
+        <div class="field big" id="meter"><input id="fare" value="3,200" inputmode="numeric" placeholder="0" aria-describedby="fareError" autocomplete="off"><span>円</span></div>
+        <div class="field big" id="kmBox" hidden><input id="km" inputmode="decimal" value="5" aria-label="走行距離" aria-describedby="fareError"><span>km</span></div>
+        <p class="error" id="fareError" role="alert"></p>
+        <details id="rates" hidden>
+          <summary><span id="rateTitle">概算の料金設定</span><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></summary>
+          <div class="row"><label for="base">初乗り料金</label><div class="field"><input id="base" value="500" inputmode="numeric"><span>円</span></div></div>
+          <div class="row"><label for="baseKm">初乗り距離</label><div class="field"><input id="baseKm" value="1.096" inputmode="decimal"><span>km</span></div></div>
+          <div class="row"><label for="perKm">1kmあたり</label><div class="field"><input id="perKm" value="392" inputmode="numeric"><span>円</span></div></div>
+          <p class="error" id="rateError" role="alert"></p>
+        </details>
+      </div>
+      <div id="people" class="row"><span>乗車人数</span><div id="count"></div></div>
+      <div id="journey" hidden>
+        <ol id="stops" class="route"></ol>
+        <button id="add"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>降りる場所を追加</button>
+        <div class="row" id="methodRow">
+          <label for="method">割り方</label>
+          <select id="method"><option value="distance">乗った距離で割る</option><option value="section">区間ごとに割る</option></select>
+        </div>
+      </div>
+      <details id="extras">
+        <summary><svg class="icon plus" aria-hidden="true"><use href="#plus"/></svg>高速料金などを追加<strong id="added"></strong></summary>
+        <label for="extra" class="helper">メーターに含まれない分を全員で均等に割ります。</label>
+        <div class="field"><input id="extra" inputmode="numeric" placeholder="0" aria-label="追加料金" aria-describedby="extraError"><span>円</span></div>
+        <p class="error" id="extraError" role="alert"></p>
+      </details>
+    </section>
+    <aside aria-label="計算結果">
+      <div class="receipt" aria-live="polite" aria-atomic="true">
+        <div class="receipt-head"><h2>1人あたり</h2><span id="total"></span></div>
+        <div id="payments"></div>
+        <p id="breakdown" hidden></p>
+        <p id="empty" hidden></p>
+      </div>
+      <button id="copy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg><span role="status">結果をコピー</span></button>
+      <div id="manual" hidden><label for="text" class="helper">下の結果を選択してコピーしてください。</label><textarea id="text" rows="5" readonly></textarea></div>
+    </aside>
+  </div>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const yen = n => n.toLocaleString('ja-JP') + '円'
+const limit = 100000000
+let separate = false, estimate = false, riders = 3, undo = null, timer
+let stops = [{km:'2', count:1, name:''}, {km:'3', count:1, name:''}]
+const clean = value => value.normalize('NFKC').trim()
+function money(value) {
+  const s = clean(value)
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(s)) return NaN
+  const n = Number(s.replaceAll(',', ''))
+  return n <= limit ? n : NaN
+}
+function distance(value) {
+  const s = clean(value)
+  const n = Number(s)
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(s) && n > 0 && n <= 10000 ? n : NaN
+}
+function stepper(box, label, current, max, onChange) {
+  box.className = 'step'
+  box.innerHTML = '<button><svg class="icon" aria-hidden="true"><use href="#minus"/></svg></button><span><b></b><small>人</small></span><button><svg class="icon" aria-hidden="true"><use href="#plus"/></svg></button>'
+  const [less, more] = box.querySelectorAll('button')
+  function sync() {
+    box.querySelector('b').textContent = current
+    less.disabled = current <= 1
+    more.disabled = current >= max
+  }
+  for (const [button, delta] of [[less,-1],[more,1]]) {
+    button.setAttribute('aria-label', label + (delta < 0 ? 'を減らす' : 'を増やす'))
+    button.onclick = () => {
+      current += delta
+      sync()
+      onChange(current)
+      changed()
+    }
+  }
+  sync()
+}
+function makeStops() {
+  $('stops').replaceChildren()
+  stops.forEach((stop,i) => {
+    const li = document.createElement('li')
+    const name = (i+1)+'か所目'
+    li.className = 'stop'
+    li.innerHTML = `<div class="between">
+        <input class="name" maxlength="40" aria-label="${name}で降りる人の名前や場所（任意）" placeholder="${name}（名前・場所は任意）">
+        <button class="remove" aria-label="${name}を削除"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <div class="leg">
+        <div>
+          <label for="leg${i}">${i === 0 ? '出発地から' : '前の場所から'}</label>
+          <div class="field"><input id="leg${i}" aria-label="${name}までの区間の距離" aria-describedby="legError${i}" inputmode="decimal" placeholder="0"><span>km</span></div>
+        </div>
+        <div><span class="caption">降りる人数</span><div class="counter"></div></div>
+      </div>
+      <p class="error" id="legError${i}" role="alert"></p>`
+    $('stops').append(li)
+    const field = li.querySelector('.name')
+    field.value = stop.name
+    field.oninput = () => { stop.name = field.value }
+    const km = $('leg'+i)
+    km.value = stop.km
+    km.oninput = () => { stop.km = km.value }
+    stepper(li.querySelector('.counter'),name+'で降りる人数',stop.count,99,n => { stop.count = n })
+    const remove = li.querySelector('.remove')
+    remove.hidden = stops.length <= 2
+    remove.onclick = () => {
+      stops.splice(i,1)
+      makeStops()
+      changed()
+      $('leg'+Math.min(i,stops.length-1)).focus()
+    }
+  })
+  $('add').disabled = stops.length >= 30
+}
+function build() {
+  stepper($('count'),'乗車人数',riders,30,n => { riders = n })
+  makeStops()
+  update()
+}
+function setMode(value) {
+  separate = value
+  changed()
+}
+$('same').onclick = () => setMode(false)
+$('apart').onclick = () => setMode(true)
+$('estimate').onclick = () => { estimate = !estimate; changed() }
+$('add').onclick = () => {
+  stops.push({km:'',count:1,name:''})
+  makeStops()
+  changed()
+  $('leg'+(stops.length-1)).focus()
+}
+function changed() {
+  undo = null
+  $('reset').lastElementChild.textContent = 'リセット'
+  update()
+}
+const fields = ['fare','km','base','baseKm','perKm','extra','method']
+$('reset').onclick = () => {
+  if (undo) {
+    ;({separate,estimate,riders,stops} = undo)
+    fields.forEach(id => { $(id).value = undo.values[id] })
+    $('rates').open = undo.rates
+    $('extras').open = undo.extras
+    undo = null
+  } else {
+    undo = {separate,estimate,riders,stops,rates:$('rates').open,extras:$('extras').open,
+      values:Object.fromEntries(fields.map(id => [id,$(id).value]))}
+    riders = 2
+    separate = estimate = false
+    stops = Array.from({length:2},()=>({km:'',count:1,name:''}))
+    for (const id of fields) $(id).value = ['base','baseKm','perKm'].includes(id) ? $(id).defaultValue : ''
+    $('method').value = 'distance'
+    $('rates').open = $('extras').open = false
+  }
+  $('reset').lastElementChild.textContent = undo ? '元に戻す' : 'リセット'
+  build()
+}
+document.querySelector('main section').addEventListener('input',changed)
+document.addEventListener('focusin',event => {
+  const field = event.target
+  if (field.inputMode === 'numeric' && Number.isFinite(money(field.value))) {
+    field.value = String(money(field.value))
+    field.select()
+  }
+})
+document.addEventListener('focusout',event => {
+  const field = event.target
+  if (field.inputMode === 'numeric' && Number.isFinite(money(field.value))) {
+    field.value = money(field.value).toLocaleString('ja-JP')
+  }
+})
+
+// Split the integer total once across all riders, with stable ties in drop-off order.
+function split(fare,extra,groups,method) {
+  const persons = groups.reduce((sum,g) => sum+g.count,0)
+  const length = groups.reduce((sum,g) => sum+g.km,0)
+  let remaining = persons, ridden = 0, shared = 0
+  // Match the operation order in lib/utils/taxi-calculation.ts and money.ts,
+  // including normalization before allocating the last yen.
+  const distances = groups.map(g => (ridden += g.km))
+  const passengerKm = groups.reduce((n,g,i) => n+distances[i]*g.count,0)
+  const weights = groups.map((g,i) => {
+    shared += g.km * (fare/length) / remaining
+    remaining -= g.count
+    return (method === 'section' ? shared : fare*distances[i]/passengerKm) + extra/persons
+  })
+  const indexes = groups.flatMap((g,i) => Array(g.count).fill(i))
+  const sum = indexes.reduce((n,i) => n+weights[i],0)
+  const parts = indexes.map(i => {
+    const raw = sum ? (fare+extra) * (weights[i]/sum) : 0
+    return {i,amount:Math.floor(raw),fraction:raw-Math.floor(raw)}
+  })
+  const rest = fare+extra-parts.reduce((sum,p) => sum+p.amount,0)
+  parts.sort((a,b) => b.fraction-a.fraction || a.i-b.i)
+  for (let i=0;i<rest;i++) parts[i].amount++
+  return groups.flatMap((group,i) => {
+    const counts = new Map()
+    for (const part of parts) if (part.i === i) counts.set(part.amount,(counts.get(part.amount)||0)+1)
+    return Array.from(counts,([amount,count]) => ({name:group.name,count,amount,groupSize:group.count}))
+  })
+}
+function check(id,errorId,message) {
+  $(id).setAttribute('aria-invalid', String(Boolean(message)))
+  $(errorId).textContent = message
+}
+function update() {
+  clearTimeout(timer)
+  $('copy').lastElementChild.textContent = '結果をコピー'
+  $('manual').hidden = true
+  $('same').setAttribute('aria-pressed',String(!separate))
+  $('apart').setAttribute('aria-pressed',String(separate))
+  $('people').hidden = separate
+  $('journey').hidden = !separate
+  $('meter').hidden = estimate
+  $('kmBox').hidden = !estimate || separate
+  $('rates').hidden = !estimate
+  $('estimate').textContent = estimate ? 'メーター料金を入力' : '距離から概算'
+  $('fareLabel').textContent = estimate ? (separate ? '距離から概算' : '走行距離') : 'メーター料金'
+  $('fareLabel').htmlFor = estimate ? (separate ? 'leg0' : 'km') : 'fare'
+  let fare = money($('fare').value)
+  let error = !estimate && $('fare').value && !Number.isFinite(fare) ? '0〜1億円の範囲で、1円単位で入力してください。' : ''
+  const extra = $('extra').value ? money($('extra').value) : 0
+  const groups = separate ? stops.map((stop,i) => {
+    const km = distance(stop.km)
+    check('leg'+i,'legError'+i,stop.km && !km ? '0より大きく、10,000km以下の距離を入力してください。' : '')
+    return {km,count:stop.count,name:stop.name.trim() || (i+1)+'か所目'}
+  }) : [{km:1,count:riders,name:''}]
+  const length = separate ? groups.reduce((n,g) => n+g.km,0) : distance($('km').value)
+  const persons = groups.reduce((n,g) => n+g.count,0)
+  const base = money($('base').value), baseKm = distance($('baseKm').value), rate = money($('perKm').value)
+  const ratesValid = Number.isFinite(base+rate+baseKm)
+  if (estimate) {
+    fare = Math.round(base + Math.max(0,length-baseKm)*rate)
+    if (!separate && $('km').value && !length) error = '0より大きく、10,000km以下の距離を入力してください。'
+    $('rateTitle').textContent = ratesValid ? '初乗り'+yen(base)+'・1kmごとに'+yen(rate) : '料金設定を確認'
+    $('rateError').textContent = ratesValid ? '' : '初乗り距離は0より大きく、料金は1円単位で入力してください。'
+    if (fare > limit) error = '概算が1億円を超えています。距離と料金設定を確認してください。'
+  }
+  check(estimate ? 'km' : 'fare','fareError',error)
+  const extraError = !Number.isFinite(extra) ? '追加料金を0〜1億円の整数で入力してください。' :
+    fare<=limit && fare+extra>limit ? '合計が1億円を超えています。追加料金を確認してください。' : ''
+  check('extra','extraError', extraError)
+  $('added').textContent = extraError ? '要確認' : extra ? yen(extra) : ''
+  $('payments').replaceChildren()
+  $('breakdown').hidden = true
+  $('empty').hidden = false
+  $('total').textContent = ''
+  $('copy').disabled = true
+  $('text').value = ''
+  let missing = ''
+  if (separate && length > 10000) missing = '合計距離が10,000kmを超えています。'
+  else if (persons > 990) missing = '乗車人数が990人を超えています。'
+  else if (error || extraError) missing = '—'
+  else if (estimate && !ratesValid) missing = '概算の料金設定を確認してください。'
+  else if (!estimate && !Number.isFinite(fare)) missing = '—'
+  else if ((separate || estimate) && !length) missing = '—'
+  if (missing) {
+    $('empty').textContent = missing
+    return
+  }
+  $('empty').hidden = true
+  const total = (estimate ? '概算 ' : '')+'合計 '+yen(fare+extra)
+  $('total').textContent = total
+  const result = split(fare,extra,groups,$('method').value)
+  const lines = ['タクシー割り勘　'+total+'（'+persons+'人）']
+  if (separate) lines.push($('method').selectedOptions[0].textContent)
+  for (const row of result) {
+    const who = separate ? row.name + (row.groupSize>1 ? '（'+row.count+'人）' : '') :
+      result.length === 1 ? '全員' : row.count+'人'
+    const line = document.createElement('div')
+    line.className = 'pay'
+    const each = row.count>1 && (separate || result.length>1) ? 'ずつ' : ''
+    line.innerHTML = '<span class="who"></span><span class="price"><strong>'+row.amount.toLocaleString('ja-JP')+'</strong><small>円</small></span>'
+    line.firstChild.textContent = who
+    $('payments').append(line)
+    lines.push((who==='全員' && !separate ? '1人あたり' : who)+'　'+yen(row.amount)+each)
+  }
+  if (extra || separate) {
+    $('breakdown').textContent = [separate ? persons+'人乗車' : '',extra ? '追加料金 '+yen(extra)+'を含む' : ''].filter(Boolean).join('・')
+    $('breakdown').hidden = false
+    if (extra) lines.push('追加料金 '+yen(extra)+'を含む')
+  }
+  $('text').value = lines.join('\n')
+  $('copy').disabled = false
+}
+$('copy').onclick = async () => {
+  const value = $('text').value
+  try {
+    await navigator.clipboard.writeText(value)
+    if ($('text').value !== value) return
+    $('copy').lastElementChild.textContent = 'コピーしました'
+    clearTimeout(timer)
+    timer = setTimeout(()=>{ $('copy').lastElementChild.textContent='結果をコピー' },2200)
+  } catch {
+    if ($('text').value !== value) return
+    clearTimeout(timer)
+    $('copy').lastElementChild.textContent = '結果をコピー'
+    $('manual').hidden = false
+    $('text').select()
+  }
+}
+build()
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import "server-only"
 
-// LINE 公式アカウントの設定。LINE_ENABLED=1 のときだけ関係するルートを開く。
+// LINE 公式アカウントの設定。環境変数で渡す。LINE_ENABLED=1 のときだけ関係するルートを開く。
 
 export function lineEnabled() {
   return process.env.LINE_ENABLED === "1"
@@ -16,7 +16,7 @@ export function liffId() {
   return process.env.LINE_LIFF_ID || ""
 }
 
-/** LINE の API の送り先。手元の確認（scripts/line-smoke.mjs）では、代わりのサーバーに向ける。 */
+/** LINE の API の送り先。手元の確認では、代わりのサーバーに向ける。 */
 export function lineApiBase() {
   return process.env.LINE_API_BASE || "https://api.line.me"
 }

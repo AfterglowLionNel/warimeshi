@@ -12,6 +12,7 @@ import type { TableMember } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
 import { allocateYen } from "@/lib/utils/money"
 import { focusOpener } from "../focus-opener"
+import { OrderFields } from "../order-fields"
 import { QuantityStepper } from "./quantity-stepper"
 import type { MenuCart } from "./use-menu-cart"
 
@@ -58,48 +59,46 @@ export function ReviewDialog({
             だれの・何を・いくつかを確かめて登録します。金額は{priceLabel}です。
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {/* 登録の途中や、結果が分からない間に変えた数量は送られないので、変えられないようにする。 */}
-          <fieldset disabled={busy || uncertain} className="space-y-4">
-            {cart.groups.map(({ key, people, lines }) => (
-              <section key={key} className="space-y-1.5">
-                <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">
-                  {peopleLabel(people)}
-                </h3>
-                <ul className="overflow-hidden rounded-[12px] border border-[var(--wm-line)]">
-                  {lines.map(({ item, memberIds, qty }, i) => (
-                    <li
-                      key={item.id}
-                      className={`flex items-center gap-3 px-3 py-2 ${i ? "border-t border-[var(--wm-line)]" : ""}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="break-words text-[14px] font-medium leading-snug">
-                          {item.name}
-                        </div>
-                        <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">
-                          {formatYen(item.unitPrice * qty)}
-                          {people.length > 1 && (
-                            <>（1人 {shareRange(item.unitPrice * qty, people.length)}）</>
-                          )}
-                        </div>
+        {/* 登録の途中や、結果が分からない間に変えた数量は送られないので、変えられないようにする。 */}
+        <OrderFields disabled={busy || uncertain} className="py-4">
+          {cart.groups.map(({ key, people, lines }) => (
+            <section key={key} className="space-y-1.5">
+              <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">
+                {peopleLabel(people)}
+              </h3>
+              <ul className="overflow-hidden rounded-[12px] border border-[var(--wm-line)]">
+                {lines.map(({ item, memberIds, qty }, i) => (
+                  <li
+                    key={item.id}
+                    className={`flex items-center gap-3 px-3 py-2 ${i ? "border-t border-[var(--wm-line)]" : ""}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words text-[14px] font-medium leading-snug">
+                        {item.name}
                       </div>
-                      <QuantityStepper
-                        name={item.name}
-                        qty={qty}
-                        onChange={delta => onChange(item.id, memberIds, delta)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-            {cart.groups.length === 0 && (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                選んだ商品はありません。
-              </p>
-            )}
-          </fieldset>
-        </div>
+                      <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">
+                        {formatYen(item.unitPrice * qty)}
+                        {people.length > 1 && (
+                          <>（1人 {shareRange(item.unitPrice * qty, people.length)}）</>
+                        )}
+                      </div>
+                    </div>
+                    <QuantityStepper
+                      name={item.name}
+                      qty={qty}
+                      onChange={delta => onChange(item.id, memberIds, delta)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {cart.groups.length === 0 && (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              選んだ商品はありません。
+            </p>
+          )}
+        </OrderFields>
         <div className="space-y-2 border-t px-5 py-3">
           {error && (
             <p role="alert" className="text-sm text-destructive">

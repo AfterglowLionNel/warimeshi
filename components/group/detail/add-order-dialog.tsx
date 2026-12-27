@@ -17,6 +17,7 @@ import { menuHeaders } from "@/lib/menu/client"
 import type { Order, TableMember } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
 import { allocateYen, orderTotal } from "@/lib/utils/money"
+import { OrderFields } from "../order-fields"
 
 type Draft = {
   itemName: string
@@ -305,158 +306,156 @@ export function AddOrderDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-            <fieldset className="space-y-4" disabled={isSubmitting || uncertain}>
-              <div role="group" aria-label="注文する人">
-                {(members.length > 1 || share) && (
-                  <div className="text-tabs mb-3">
-                    <button
-                      type="button"
-                      aria-pressed={!share}
-                      onClick={() => {
-                        setShare(false)
-                        setSelected([chosen[0] ?? currentMemberId])
-                        setError("")
-                      }}
-                    >
-                      1人分
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={share}
-                      onClick={() => {
-                        setShare(true)
-                        setError("")
-                      }}
-                    >
-                      シェア
-                    </button>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {members.map(m => {
-                    const checked = chosen.includes(m.id)
-                    return (
-                      <button
-                        type="button"
-                        key={m.id}
-                        aria-pressed={checked}
-                        onClick={() => choose(m.id)}
-                        className={`inline-flex max-w-full min-h-11 items-center gap-1 rounded-lg border px-3 py-1.5 text-[15px] font-medium ${
-                          checked
-                            ? "border-primary bg-primary/5 text-primary"
-                            : "border-[var(--wm-line-strong)]"
-                        }`}
-                      >
-                        {checked && <Check size={15} className="shrink-0" aria-hidden />}
-                        <span>
-                          {m.display_name}
-                          {m.id === currentMemberId && "（自分）"}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-                {share && (
+          <OrderFields disabled={isSubmitting || uncertain} className="pb-4">
+            <div role="group" aria-label="注文する人">
+              {(members.length > 1 || share) && (
+                <div className="text-tabs mb-3">
                   <button
                     type="button"
-                    className="action-link"
+                    aria-pressed={!share}
                     onClick={() => {
-                      setSelected(memberIds)
+                      setShare(false)
+                      setSelected([chosen[0] ?? currentMemberId])
                       setError("")
                     }}
                   >
-                    全員でシェア
+                    1人分
                   </button>
-                )}
-                {removed && (
-                  <p role="alert" className="form-error">
-                    参加者が変わりました。注文する人を選び直してください。
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="block mb-1.5 font-semibold" htmlFor={`${fieldId}-name`}>
-                  品名 <span className="note font-normal">任意</span>
-                </label>
-                <input
-                  id={`${fieldId}-name`}
-                  className="straight-input"
-                  placeholder="例　だし巻き卵"
-                  maxLength={200}
-                  value={itemName}
-                  onChange={e => setItemName(e.target.value)}
-                />
-                {!itemName && !unitPrice && !!suggestions.size && (
-                  <div
-                    aria-label="直近の注文から選ぶ"
-                    role="group"
-                    className="flex flex-wrap gap-x-3"
+                  <button
+                    type="button"
+                    aria-pressed={share}
+                    onClick={() => {
+                      setShare(true)
+                      setError("")
+                    }}
                   >
-                    {[...suggestions].map(([name, unit]) => (
-                      <button
-                        className="action-link max-w-full"
-                        type="button"
-                        key={name}
-                        onClick={() => {
-                          setItemName(name)
-                          setUnitPrice(String(unit))
-                          setError("")
-                        }}
-                      >
-                        <span className="truncate">{name}</span>
-                        <span className="text-sm shrink-0">{formatYen(unit)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
-                <div>
-                  <label htmlFor={`${fieldId}-price`} className="block mb-1.5 font-semibold">
-                    単価（{taxMode === "excluded" ? "税抜" : "税込"}）
-                  </label>
-                  <NumberField
-                    id={`${fieldId}-price`}
-                    autoComplete="off"
-                    placeholder="500"
-                    required
-                    value={unitPrice}
-                    onChange={next => {
-                      setUnitPrice(next)
-                      setError("")
-                    }}
-                  />
+                    シェア
+                  </button>
                 </div>
-                <div>
-                  <label htmlFor={`${fieldId}-qty`} className="block mb-1.5 font-semibold">
-                    数量
-                  </label>
-                  <NumberField
-                    id={`${fieldId}-qty`}
-                    unit=""
-                    autoComplete="off"
-                    required
-                    value={quantity}
-                    onChange={next => {
-                      setQuantity(next)
-                      setError("")
-                    }}
-                  />
-                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {members.map(m => {
+                  const checked = chosen.includes(m.id)
+                  return (
+                    <button
+                      type="button"
+                      key={m.id}
+                      aria-pressed={checked}
+                      onClick={() => choose(m.id)}
+                      className={`inline-flex max-w-full min-h-11 items-center gap-1 rounded-lg border px-3 py-1.5 text-[15px] font-medium ${
+                        checked
+                          ? "border-primary bg-primary/5 text-primary"
+                          : "border-[var(--wm-line-strong)]"
+                      }`}
+                    >
+                      {checked && <Check size={15} className="shrink-0" aria-hidden />}
+                      <span>
+                        {m.display_name}
+                        {m.id === currentMemberId && "（自分）"}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
-              {shares.length > 0 && (
-                <p className="note" aria-live="polite">
-                  {chosen
-                    .map(
-                      (id, i) =>
-                        `${members.find(m => m.id === id)?.display_name} ${formatYen(shares[i])}`,
-                    )
-                    .join("、")}
+              {share && (
+                <button
+                  type="button"
+                  className="action-link"
+                  onClick={() => {
+                    setSelected(memberIds)
+                    setError("")
+                  }}
+                >
+                  全員でシェア
+                </button>
+              )}
+              {removed && (
+                <p role="alert" className="form-error">
+                  参加者が変わりました。注文する人を選び直してください。
                 </p>
               )}
-            </fieldset>
-          </div>
+            </div>
+            <div>
+              <label className="block mb-1.5 font-semibold" htmlFor={`${fieldId}-name`}>
+                品名 <span className="note font-normal">任意</span>
+              </label>
+              <input
+                id={`${fieldId}-name`}
+                className="straight-input"
+                placeholder="例　だし巻き卵"
+                maxLength={200}
+                value={itemName}
+                onChange={e => setItemName(e.target.value)}
+              />
+              {!itemName && !unitPrice && !!suggestions.size && (
+                <div
+                  aria-label="直近の注文から選ぶ"
+                  role="group"
+                  className="flex flex-wrap gap-x-3"
+                >
+                  {[...suggestions].map(([name, unit]) => (
+                    <button
+                      className="action-link max-w-full"
+                      type="button"
+                      key={name}
+                      onClick={() => {
+                        setItemName(name)
+                        setUnitPrice(String(unit))
+                        setError("")
+                      }}
+                    >
+                      <span className="truncate">{name}</span>
+                      <span className="text-sm shrink-0">{formatYen(unit)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
+              <div>
+                <label htmlFor={`${fieldId}-price`} className="block mb-1.5 font-semibold">
+                  単価（{taxMode === "excluded" ? "税抜" : "税込"}）
+                </label>
+                <NumberField
+                  id={`${fieldId}-price`}
+                  autoComplete="off"
+                  placeholder="500"
+                  required
+                  value={unitPrice}
+                  onChange={next => {
+                    setUnitPrice(next)
+                    setError("")
+                  }}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${fieldId}-qty`} className="block mb-1.5 font-semibold">
+                  数量
+                </label>
+                <NumberField
+                  id={`${fieldId}-qty`}
+                  unit=""
+                  autoComplete="off"
+                  required
+                  value={quantity}
+                  onChange={next => {
+                    setQuantity(next)
+                    setError("")
+                  }}
+                />
+              </div>
+            </div>
+            {shares.length > 0 && (
+              <p className="note" aria-live="polite">
+                {chosen
+                  .map(
+                    (id, i) =>
+                      `${members.find(m => m.id === id)?.display_name} ${formatYen(shares[i])}`,
+                  )
+                  .join("、")}
+              </p>
+            )}
+          </OrderFields>
           <div className="border-t px-5 py-3">
             {(error || amountError) && (
               <p role="alert" className="form-error">

@@ -17,11 +17,15 @@ export function findLine<Line extends CartLine>(
   return lines.find(line => line.itemId === itemId && peopleKey(line.memberIds) === key)
 }
 
+/** 行数の上限まで入っていても、同じ商品と人の行があれば数量は増やせる。 */
+export const hasRoomFor = (lines: CartLine[], target: LineTarget) =>
+  lines.length < MAX_LINES || !!findLine(lines, target)
+
 /** 1行の数量を増減する。0になった行は消し、行数と数量は上限で止める。 */
 export function changeQuantity(lines: CartLine[], target: LineTarget, delta: number) {
   const current = findLine(lines, target)
   if (!current) {
-    if (delta <= 0 || lines.length >= MAX_LINES) return lines
+    if (delta <= 0 || !hasRoomFor(lines, target)) return lines
     return [...lines, { itemId: target.itemId, memberIds: [...target.memberIds], qty: 1 }]
   }
   const qty = Math.min(MAX_QTY, current.qty + delta)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { menuHeaders } from "@/lib/menu/client"
+import { saveErrorMessage } from "./save-error-message"
 
 const STORAGE_KEY = "wm-payee-note"
 
@@ -63,10 +64,4 @@ export function usePayeeNote(
     saving,
     save,
   }
-}
-
-export function saveErrorMessage(error: unknown) {
-  return error instanceof Error && error.name !== "TimeoutError"
-    ? error.message
-    : "保存結果を確認できません。再読み込みして確認してください。"
 }

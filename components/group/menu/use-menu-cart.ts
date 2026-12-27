@@ -4,7 +4,7 @@ import type { TableMember } from "@/lib/types/group"
 import {
   changeQuantity,
   findLine,
-  MAX_LINES,
+  hasRoomFor,
   peopleKey,
   readCart,
   saveCart,
@@ -15,7 +15,7 @@ export type MenuCart = ReturnType<typeof useMenuCart>
 type ItemLine = CartLine & { item: MenuItem }
 type CartGroup = { key: string; people: TableMember[]; lines: ItemLine[] }
 
-/** 登録する前の注文と、次に選ぶ商品をだれの注文にするか。ページを開き直しても残る。 */
+/** 登録する前の注文と、次に選ぶ商品をだれの注文にするか。商品を選んであれば、同じタブで開き直しても残る。 */
 export function useMenuCart({
   storageKey,
   items,
@@ -98,7 +98,7 @@ export function useMenuCart({
     /** 数量を増減する。行数の上限で足せないときは false を返す。 */
     change(itemId: string, memberIds: readonly string[], delta: number) {
       const target = { itemId, memberIds }
-      if (delta > 0 && cart.length >= MAX_LINES && !findLine(cart, target)) return false
+      if (delta > 0 && !hasRoomFor(cart, target)) return false
       setCart(current => changeQuantity(current, target, delta))
       return true
     },

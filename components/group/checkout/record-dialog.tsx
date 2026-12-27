@@ -13,7 +13,8 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { menuHeaders } from "@/lib/menu/client"
 import type { Table } from "@/lib/types/group"
-import { saveErrorMessage, type PayeeNote } from "./use-payee-note"
+import { saveErrorMessage } from "./save-error-message"
+import type { PayeeNote } from "./use-payee-note"
 
 /** 受け取り先の入力と、記録を見返せるリンクの設定。 */
 export function RecordDialog({

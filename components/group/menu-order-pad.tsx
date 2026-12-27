@@ -95,7 +95,7 @@ export function MenuOrderPad({
     onCartCountChange(cart.count)
   }, [cart.count, onCartCountChange])
 
-  const changeQuantity = (itemId: string, memberIds: readonly string[], delta: number) => {
+  const handleQuantityChange = (itemId: string, memberIds: readonly string[], delta: number) => {
     setMessage("")
     const changed = cart.change(itemId, memberIds, delta)
     setError(
@@ -172,7 +172,7 @@ export function MenuOrderPad({
               query={query}
               setQuery={setQuery}
               cart={cart}
-              onChange={changeQuantity}
+              onChange={handleQuantityChange}
             />
             <p className="note">
               金額は{priceLabel}です。
@@ -235,7 +235,7 @@ export function MenuOrderPad({
         priceLabel={priceLabel}
         busy={busy}
         error={error}
-        onChange={changeQuantity}
+        onChange={handleQuantityChange}
         onSubmit={submit}
         returnFocusRef={reviewButton}
       />

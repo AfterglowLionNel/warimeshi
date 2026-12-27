@@ -62,7 +62,7 @@ import {
 import { handleLineEvent, _test, type LineEvent } from "@/lib/line/handlers"
 import { getLineImage, saveLineImage } from "@/lib/line/images"
 import { POST as webhook } from "@/app/api/line/webhook/route"
-import { createWarimeshiServer } from "@/lib/mcp/tools"
+import { createWarimeshiServer } from "@/lib/mcp/server"
 
 let pg: PGlite
 let database: TestDatabase

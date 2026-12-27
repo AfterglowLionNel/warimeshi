@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 
 // Clients can distinguish connector releases without a manual version bump.
 const catalog = createHash("sha256")
+const toolFiles = readdirSync(new URL("lib/mcp/tools/", import.meta.url)).sort()
 for (const path of [
-  "lib/mcp/tools.ts",
+  "lib/mcp/server.ts",
+  ...toolFiles.map(name => `lib/mcp/tools/${name}`),
   "lib/mcp/compatibility.ts",
   "lib/mcp/widget/order-pad.generated.ts",
   "lib/utils/billing.ts",

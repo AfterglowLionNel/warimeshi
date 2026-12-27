@@ -1,6 +1,6 @@
 # AI アプリとの連携（MCP）
 
-Claude や ChatGPT から warimeshi の会計を読み書きするための MCP サーバーです。実装は `lib/mcp/` と `lib/oauth/` にあります。
+Claude や ChatGPT から warimeshi の会計を読み書きするための MCP サーバーです。実装は `lib/mcp/` と `lib/oauth/` にあります。ツールは `lib/mcp/tools/` に分野ごとに置き、`lib/mcp/server.ts` が権限に応じて登録します。
 
 ## できること
 

@@ -1,7 +1,8 @@
 import { createMcpHandler, InMemoryServerEventBus } from "@modelcontextprotocol/server"
 import type { Actor } from "@/lib/oauth/server"
 import { compatibleCall } from "./compatibility"
-import { createWarimeshiServer, CATALOG_VERSION, ORDER_PAD_URI } from "./tools"
+import { createWarimeshiServer, CATALOG_VERSION } from "./server"
+import { ORDER_PAD_URI } from "./tools/order-pad"
 
 // A new worker starts with an empty map. A client reconnecting after a deploy
 // gets an invalidation, but reconnects on the same release don't loop. The

@@ -1,0 +1,1968 @@
+{
+  "version": 2,
+  "profile": "site-delivery",
+  "project": "warimeshi",
+  "knowledgeRoot": ".design-motion-knowledge",
+  "scope": {
+    "summary": "サイトのすべての画面。会計と精算、注文の記録と訂正、店のメニュー、参加と招待、参加人数で決まる追加料金、区間ごとに分けるタクシー代、割り勘の計算機、端末に残すソロの記録、AIアプリとの連携、LINEから開く画面を対象にする。",
+    "audience": "飲み会や移動中にスマートフォンまたはPCで会計する幹事と参加者",
+    "primaryAction": "参加中のテーブルを開いて、注文を記録し、誰にいくら支払うか確認する",
+    "routes": [
+      "/",
+      "/group",
+      "/group/create",
+      "/group/join/[token]",
+      "/group/table/[token]",
+      "/group/table/[token]/taxi",
+      "/taxi",
+      "/calc",
+      "/solo",
+      "/solo/history",
+      "/solo/[sessionId]",
+      "/record/[token]",
+      "/guide",
+      "/guide/ai",
+      "/menu",
+      "/auth/login",
+      "/auth/error",
+      "/settings",
+      "/contact",
+      "/privacy",
+      "/liff",
+      "/liff/invite",
+      "/line/link",
+      "/oauth/consent/[requestId]"
+    ]
+  },
+  "watch": [
+    "app",
+    "components",
+    "lib",
+    "public",
+    "assets",
+    "widgets",
+    "auth.ts",
+    "proxy.ts",
+    "next.config.mjs",
+    "package.json",
+    "pnpm-lock.yaml",
+    "scripts/knowledge-check.mjs",
+    "scripts/check-build.mjs",
+    "scripts/remediation-readiness.mjs",
+    "scripts/remediation-http.mjs",
+    "scripts/remediation-pages.mjs",
+    "scripts/remediation-permissions.mjs",
+    "scripts/mcp-smoke.mjs",
+    "test/health.test.ts",
+    "test/taxi-draft.test.ts",
+    "test/quick-split.test.ts",
+    "test/service-worker.test.ts",
+    "test/solo-order.test.ts",
+    "test/multi-payer.test.ts",
+    "test/my-payment.test.ts",
+    "test/order-ledger.test.ts",
+    "scripts/check-login.mjs",
+    "test/login-config.test.ts",
+    "test/billing.test.ts",
+    "test/line-cards.test.ts",
+    "test/mcp-oauth.test.ts",
+    "test/menu-api.test.ts",
+    "test/oauth-reconnect.test.ts",
+    "docs/mcp.md",
+    "docs/menu-import.md",
+    "docs/data-inventory.md",
+    "docs/design-spec.md",
+    "test/ai-setup.test.ts",
+    "test/shared-order-merge.test.ts",
+    "test/money.test.ts",
+    "test/taxi-calculation.test.ts",
+    "test/open-orders.test.ts",
+    "test/integration/server.integration.ts"
+  ],
+  "context": [
+    "AGENTS.md",
+    "docs/site-production-brief.md",
+    "docs/design-spec.md",
+    "docs/release-runbook.md",
+    "docs/verification/README.md"
+  ],
+  "quality": {
+    "brief": "docs/site-production-brief.md",
+    "benchmarks": [
+      {
+        "name": "warimeshi タクシー割り勘の試作",
+        "target": "docs/mockups/taxi/index.html",
+        "adopt": "入力を先に置き、人数と支払額を対応させ、入口を小さな挿絵で見分けられるようにする。",
+        "exclude": "例示用の入力値と黄色いセダンは採用しない。保存の処理は、サーバーの仕様に従う。",
+        "renders": [
+          {
+            "viewport": "desktop",
+            "path": "docs/verification/benchmark/taxi-desktop.png",
+            "width": 1440,
+            "height": 900
+          },
+          {
+            "viewport": "mobile",
+            "path": "docs/verification/benchmark/taxi-mobile.png",
+            "width": 390,
+            "height": 844
+          }
+        ]
+      }
+    ],
+    "criteria": [
+      {
+        "id": "content-specificity",
+        "benchmark": "ラベルだけで入力に進める",
+        "acceptance": "金額、保存先、連携に必要な権限と操作が、実際の動作と一致する",
+        "verify": "操作名とリンクを通読し、よくある質問と計算例の合計を計算し直す",
+        "result": "met",
+        "evidence": [
+          "docs/verification/wording.md",
+          "docs/verification/code.md",
+          "docs/verification/details/ai-order.png"
+        ]
+      },
+      {
+        "id": "information-architecture",
+        "benchmark": "降り方から距離入力までの順序が見える",
+        "acceptance": "最初の作成と参加、参加中のテーブルの再開、AIでの記録に、トップページから進める",
+        "verify": "初めて開いたとき、参加中のテーブルがあるとき、記録がないときの画面を開いて確かめる",
+        "result": "met",
+        "evidence": [
+          "docs/verification/design-review.md",
+          "docs/verification/screens.md"
+        ]
+      },
+      {
+        "id": "visual-hierarchy",
+        "benchmark": "明細とコピーが近い",
+        "acceptance": "合計と支払う相手を、補足や任意の設定より前に示す",
+        "verify": "同じ会計で、変更前と変更後の画面を並べて確かめる",
+        "result": "met",
+        "evidence": [
+          "docs/verification/screens.md",
+          "docs/verification/details/several-payers.png"
+        ]
+      },
+      {
+        "id": "brand-specificity",
+        "benchmark": "横向きの車とレシートで用途が分かる",
+        "acceptance": "食卓、伝票、深藍の車を、実際の会計に合わせて描き分ける",
+        "verify": "題材の名前や色だけを変えても成り立つ文と構図がないかを点検する",
+        "result": "met",
+        "evidence": [
+          "docs/verification/design-review.md",
+          "docs/verification/screens/after/home-desktop.png",
+          "docs/verification/screens/after/taxi-mobile.png"
+        ]
+      },
+      {
+        "id": "typography",
+        "benchmark": "金額を右にそろえた明細",
+        "acceptance": "主なラベルと円の単位を隠さず、日本語の名前を折り返す",
+        "verify": "上限に近い金額と長い名前で、文字の幅と200%に拡大した表示を確かめる",
+        "result": "met",
+        "evidence": [
+          "docs/verification/typography.md",
+          "docs/verification/details/ten-people.png",
+          "docs/verification/details/orders-zoom.png"
+        ]
+      },
+      {
+        "id": "interaction-motion",
+        "benchmark": "人数の変更が支払額にすぐ反映される",
+        "acceptance": "保存前と保存後を区別し、入力や設定を元に戻せる。動きを減らす設定に従う",
+        "verify": "キーボード、タッチ、動きを減らす設定、JavaScriptを無効にした表示を操作して確かめる",
+        "result": "met",
+        "evidence": [
+          "docs/verification/browser.md",
+          "docs/verification/details/order-edit.png"
+        ]
+      },
+      {
+        "id": "responsive-composition",
+        "benchmark": "PCで入力と結果が並び、スマホで先に入力できる",
+        "acceptance": "幅320pxからPCまで金額を隠さず、下部のナビと操作が重ならない",
+        "verify": "幅320px、390px、768px、1440pxで、はみ出しと並び順を確かめる",
+        "result": "met",
+        "evidence": [
+          "docs/verification/browser.md",
+          "docs/verification/details/orders-landscape.png"
+        ]
+      }
+    ]
+  },
+  "requirements": [
+    {
+      "id": "purpose-content",
+      "decision": "最初は作成と参加、参加中のテーブルがあれば再開を先に表示する。お会計では、本人の支払額と相手、または受け取る残りの額を優先し、設定は折りたたまない。AI連携では、会話の例と実際の画面を区別し、レシートの見本、依頼文、登録後の金額を対応させる。",
+      "sources": [
+        {
+          "path": "docs/05-ui-ux-information-architecture.md",
+          "heading": "## 5. User Flow"
+        },
+        {
+          "path": "web-writing-typography/00-method-and-core-decision.md",
+          "heading": "## 1. 判断順序"
+        }
+      ],
+      "implementation": [
+        "app/page.tsx",
+        "app/group/page.tsx",
+        "lib/services/tables.ts",
+        "lib/services/table-view.ts",
+        "components/group/table-checkout.tsx",
+        "components/group/payment-tracker.tsx",
+        "app/guide/ai/page.tsx",
+        "app/guide/ai/examples.tsx",
+        "app/guide/ai/setup.tsx",
+        "components/group/ai-order-launcher.tsx",
+        "app/guide/ai/grant-check.tsx",
+        "public/guide/receipt-sample.png",
+        "components/settings/connected-apps.tsx",
+        "app/oauth/consent/[requestId]/page.tsx",
+        "public/guide/orders.png",
+        "components/guide/ai-connect.tsx",
+        "components/landing/ai-notice.tsx"
+      ],
+      "verify": "初めて開いたとき、ゲストと会員の一覧、通信に失敗したときを比べる。AI連携の説明と、登録した注文を実際の画面で照らし合わせる。"
+    },
+    {
+      "id": "visual-typography",
+      "decision": "椀、深藍のタクシー、紙色の明細を用途に合わせて使う。同じ場所で降りる人の端数は1つの見出しにまとめ、人数と金額を対応させる。明細では名前と注文額を対応させ、単価、数量、金額を右にそろえる。",
+      "sources": [
+        {
+          "path": "web-writing-typography/12-copy-typography-system.md",
+          "heading": "## 10. 最終検証"
+        },
+        {
+          "path": "web-writing-typography/17-ai-smell-checklist.md",
+          "heading": "## 12. 6つの短縮Test"
+        }
+      ],
+      "implementation": [
+        "app/globals.css",
+        "components/taxi/taxi-calculator.tsx",
+        "components/layout/illustrations.tsx",
+        "app/workspace.css",
+        "components/taxi/taxi-results.tsx",
+        "lib/utils/share-amounts.ts",
+        "components/landing/table-entrance.tsx",
+        "components/group/detail/order-entry.tsx",
+        "components/group/detail/member-list.tsx",
+        "components/group/detail/total-card.tsx",
+        "components/guide/ai-connect.css",
+        "app/home.css"
+      ],
+      "verify": "実際の日本語、端数のある計算結果、長い名前で、折り返しと桁のそろいを確かめる。"
+    },
+    {
+      "id": "navigation-input",
+      "decision": "上部と下部のナビから各機能へ移動でき、タッチとキーボードで操作できる。名前で絞り込んでも、シェアした全員分を編集できる。AI連携の途中でテーブルを変えず、戻ったときに許可が有効かを確かめる。",
+      "sources": [
+        {
+          "path": "web-gimmicks/08-responsive-performance-accessibility.md",
+          "heading": "## Keyboard"
+        },
+        {
+          "path": "web-gimmicks/08-responsive-performance-accessibility.md",
+          "heading": "## Touch"
+        }
+      ],
+      "implementation": [
+        "components/layout/bottom-tab-bar.tsx",
+        "components/calc/split-calculator.tsx",
+        "components/layout/site-header.tsx",
+        "components/solo/solo-index.tsx",
+        "components/group/detail/add-order-dialog.tsx",
+        "app/guide/page.tsx",
+        "components/group/table-detail-client.tsx",
+        "components/group/menu-order-pad.tsx",
+        "lib/utils/order-ledger.ts",
+        "test/order-ledger.test.ts",
+        "components/solo/solo-detail.tsx",
+        "components/group/detail/order-editor.tsx",
+        "components/group/detail/member-list.tsx",
+        "components/group/detail/order-entry.tsx",
+        "components/guide/use-ai-connections.ts",
+        "components/group/ai-order-launcher.tsx",
+        "app/guide/ai/connection-instructions.tsx",
+        "components/settings/connected-apps.tsx"
+      ],
+      "verify": "選択中のリンク、ダイアログを閉じたあとのフォーカス、人数の増減を操作する。未接続、接続、取り消し、再接続、コピーの拒否を確かめる。"
+    },
+    {
+      "id": "responsive",
+      "decision": "スマートフォンでは入力のあとに明細を読み、PCでは両方を並べて比べられる。幅900px以上は一覧と操作を左右に置き、高さの低い横向きの画面では、明細と合計を左右に並べる。AIアプリの接続は、どの端末でも同じ手順にする。",
+      "sources": [
+        {
+          "path": "web-gimmicks/08-responsive-performance-accessibility.md",
+          "heading": "## Responsive Motion"
+        }
+      ],
+      "implementation": [
+        "app/globals.css",
+        "app/taxi/page.tsx",
+        "components/taxi/taxi-amounts-bar.tsx",
+        "components/taxi/taxi.css",
+        "app/group/group.css",
+        "app/solo/solo.css",
+        "app/guide/guide.css",
+        "app/workspace.css",
+        "app/home.css",
+        "components/group/table.css",
+        "app/group/create/page.tsx",
+        "app/gpt/route.ts",
+        "app/guide/ai/guide-reader.css",
+        "components/guide/ai-connect.css"
+      ],
+      "verify": "幅320px、390px、768px、1440pxと200%の拡大で、はみ出しと並び順を測る。横向きの画面で、一覧と下の操作が重ならないことを確かめる。"
+    },
+    {
+      "id": "motion",
+      "decision": "計算に演出の待ち時間を入れず、動きを減らす設定でも支払額をすぐに確認できる。説明を切り替えたときは、先頭から表示する。",
+      "sources": [
+        {
+          "path": "web-gimmicks/08-responsive-performance-accessibility.md",
+          "heading": "## Reduced Motion"
+        },
+        {
+          "path": "tech-stack/17-coding-guidelines.md",
+          "heading": "## 禁止Pattern"
+        }
+      ],
+      "implementation": [
+        "app/globals.css",
+        "components/calc/split-calculator.tsx",
+        "components/group/use-fun-adjustment-roulette.ts",
+        "components/group/use-settlement.ts",
+        "components/taxi/use-taxi-record.ts",
+        "app/guide/ai/setup.tsx",
+        "components/guide/ai-connect.tsx"
+      ],
+      "verify": "通常の設定と動きを減らす設定で、人数の変更と計算の結果を比べる。説明を開いた直後の位置と、閉じたあとのフォーカスを確かめる。"
+    },
+    {
+      "id": "delivery",
+      "decision": "専用のDBで開発版と本番用のビルドを検証し、実機と外部サービスの確認は分けて記録する。AIアプリの接続先は公開しているURLに限り、アプリが名乗る名前だけで連携先を判断しない。",
+      "sources": [
+        {
+          "path": "tech-stack/11-testing-tooling-ci.md",
+          "heading": "## Test pyramid"
+        },
+        {
+          "path": "docs/UI-UX設計チートシート 2026年版.md",
+          "heading": "## 実装後Review"
+        }
+      ],
+      "implementation": [
+        "package.json",
+        "scripts/knowledge-check.mjs",
+        "scripts/remediation-readiness.mjs",
+        "scripts/remediation-pages.mjs",
+        "scripts/remediation-http.mjs",
+        "scripts/remediation-permissions.mjs",
+        "scripts/mcp-smoke.mjs",
+        "proxy.ts",
+        "app/api/health/route.ts",
+        "lib/db/index.ts",
+        "public/sw.js",
+        "app/opengraph-image.tsx",
+        "lib/ai-setup.ts",
+        "lib/oauth/server.ts",
+        "app/api/oauth/grants/route.ts",
+        "test/ai-setup.test.ts",
+        "test/oauth-reconnect.test.ts"
+      ],
+      "verify": "pnpm verify、pnpm test:integration、pnpm build、pnpm knowledge:release の結果と、ローカルでの操作を記録する。許可の一覧に、トークンや戻り先を含めない。"
+    }
+  ],
+  "reviews": {
+    "code": {
+      "status": "passed",
+      "note": "2026年12月28日に、lint、型検査、単体テスト309件、結合テスト14件、本番用のビルド、HTTP 109件、権限1,488通り、AI連携84件、データベースの停止と復旧を実行し、すべて成功した。金額の計算、同時の操作、ログイン、AIアプリとの連携で確かめた内容を記録した。",
+      "routes": [
+        "/",
+        "/group",
+        "/group/create",
+        "/group/join/[token]",
+        "/group/table/[token]",
+        "/group/table/[token]/taxi",
+        "/taxi",
+        "/calc",
+        "/solo",
+        "/solo/history",
+        "/solo/[sessionId]",
+        "/record/[token]",
+        "/guide",
+        "/guide/ai",
+        "/menu",
+        "/auth/login",
+        "/auth/error",
+        "/settings",
+        "/contact",
+        "/privacy",
+        "/liff",
+        "/liff/invite",
+        "/line/link",
+        "/oauth/consent/[requestId]"
+      ],
+      "evidence": [
+        "docs/verification/code.md",
+        "docs/verification/amounts.md",
+        "docs/verification/reliability.md",
+        "docs/verification/rounding.mjs"
+      ]
+    },
+    "browser": {
+      "status": "passed",
+      "note": "2026年12月28日に、28の画面を5つの大きさで開き、横のはみ出しとエラーがないことを確かめた。注文の編集、2人の立て替え、10人の会計、7人のタクシー代も操作した。作成、招待、精算、競合、AI連携などの操作は、2026年12月22日から24日に確かめた。実機、GoogleとLINEの本人認証、実際のLINEアカウントの統合は未確認。",
+      "routes": [
+        "/",
+        "/group",
+        "/group/create",
+        "/group/join/[token]",
+        "/group/table/[token]",
+        "/group/table/[token]/taxi",
+        "/taxi",
+        "/calc",
+        "/solo",
+        "/solo/history",
+        "/solo/[sessionId]",
+        "/record/[token]",
+        "/guide",
+        "/guide/ai",
+        "/menu",
+        "/auth/login",
+        "/auth/error",
+        "/settings",
+        "/contact",
+        "/privacy",
+        "/liff",
+        "/liff/invite",
+        "/line/link",
+        "/oauth/consent/[requestId]"
+      ],
+      "evidence": [
+        "docs/verification/browser.md",
+        "docs/verification/details/order-edit.png",
+        "docs/verification/details/several-payers.png",
+        "docs/verification/details/ten-people.png",
+        "docs/verification/details/offline.png"
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "note": "24の画面を、見直し前と見直し後の両方で、スマホとPCの同じ大きさで撮って比べた。WebKitだけで絵が文字に重なる不具合は、修正の前後を並べて確かめた。LINEの3つの画面は、つながらない場合とリンクの期限が切れた場合だけを確かめた。",
+      "routes": [
+        "/",
+        "/group",
+        "/group/create",
+        "/group/join/[token]",
+        "/group/table/[token]",
+        "/group/table/[token]/taxi",
+        "/taxi",
+        "/calc",
+        "/solo",
+        "/solo/history",
+        "/solo/[sessionId]",
+        "/record/[token]",
+        "/guide",
+        "/guide/ai",
+        "/menu",
+        "/auth/login",
+        "/auth/error",
+        "/settings",
+        "/contact",
+        "/privacy",
+        "/liff",
+        "/liff/invite",
+        "/line/link",
+        "/oauth/consent/[requestId]"
+      ],
+      "evidence": [
+        "docs/verification/screens.md",
+        "docs/verification/details/taxi-picture.png"
+      ],
+      "resolution": {
+        "result": "revised",
+        "issueIds": [
+          "PAY1",
+          "PAY2",
+          "PAY3",
+          "PAY4",
+          "PAY5",
+          "ORD1",
+          "ORD2",
+          "ORD3",
+          "ORD4",
+          "ORD5",
+          "ORD6",
+          "PC1",
+          "PC2",
+          "TAX1",
+          "TAX2",
+          "TAX3",
+          "TAX4",
+          "AI1",
+          "AI2",
+          "AI3",
+          "AI4",
+          "AI5",
+          "AI6",
+          "AI7",
+          "AI8",
+          "AI9",
+          "HOME1",
+          "HOME2",
+          "HOME3",
+          "NAV1",
+          "NAV2",
+          "NAV3",
+          "HELP1",
+          "INV1",
+          "BRAND1"
+        ],
+        "change": "お会計は、本人の支払いを先頭にし、設定を折りたたまずに並べた。注文は、名前、品名、金額を列にそろえ、行を押して編集できるようにした。PCでは、一覧と金額を左右に並べた。タクシーは、降りる場所ごとに端数をまとめ、入力している間も金額を表示する。AI連携は、接続の手順を先頭に置き、会話の例を目的ごとに分けた。ナビは、すべての画面で同じ位置と順番にそろえた。"
+      },
+      "iterations": [
+        {
+          "label": "見直し前（2026年12月22日）",
+          "pages": [
+            {
+              "route": "/",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/home-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/home-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/group-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/group-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/create",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/create-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/create-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/join/[token]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/join-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/join-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/table/[token]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/orders-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/orders-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/table/[token]/taxi",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/groupTaxi-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/groupTaxi-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/taxi",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/taxi-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/taxi-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/calc",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/calc-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/calc-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/solo",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/solo-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/solo-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/solo/history",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/history-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/history-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/solo/[sessionId]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/soloDetail-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/soloDetail-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/record/[token]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/record-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/record-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/guide",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/guide-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/guide-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/guide/ai",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/ai-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/ai-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/menu",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/menu-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/menu-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/auth/login",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/login-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/login-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/auth/error",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/authError-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/authError-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/settings",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/settings-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/settings-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/contact",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/contact-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/contact-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/privacy",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/privacy-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/privacy-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/liff",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/liff-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/liff-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/liff/invite",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/liffInvite-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/liffInvite-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/line/link",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/line-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/line-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/oauth/consent/[requestId]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/before/consent-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/before/consent-mobile.png"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "見直し後（2026年12月28日）",
+          "pages": [
+            {
+              "route": "/",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/home-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/home-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/group-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/group-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/create",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/create-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/create-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/join/[token]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/join-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/join-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/table/[token]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/orders-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/orders-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/group/table/[token]/taxi",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/groupTaxi-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/groupTaxi-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/taxi",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/taxi-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/taxi-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/calc",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/calc-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/calc-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/solo",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/solo-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/solo-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/solo/history",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/history-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/history-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/solo/[sessionId]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/soloDetail-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/soloDetail-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/record/[token]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/record-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/record-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/guide",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/guide-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/guide-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/guide/ai",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/ai-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/ai-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/menu",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/menu-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/menu-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/auth/login",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/login-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/login-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/auth/error",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/authError-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/authError-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/settings",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/settings-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/settings-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/contact",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/contact-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/contact-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/privacy",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/privacy-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/privacy-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/liff",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/liff-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/liff-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/liff/invite",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/liffInvite-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/liffInvite-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/line/link",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/line-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/line-mobile.png"
+                }
+              ]
+            },
+            {
+              "route": "/oauth/consent/[requestId]",
+              "renders": [
+                {
+                  "viewport": "desktop",
+                  "width": 1440,
+                  "height": 900,
+                  "path": "docs/verification/screens/after/consent-desktop.png"
+                },
+                {
+                  "viewport": "mobile",
+                  "width": 390,
+                  "height": 844,
+                  "path": "docs/verification/screens/after/consent-mobile.png"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "copy": {
+      "status": "passed",
+      "note": "24の画面の見出し、ボタン、入力欄、説明を通読し、変えた言葉と理由を記録した。画面と文書に載せた金額の例は、アプリの計算の関数で計算し直した。",
+      "routes": [
+        "/",
+        "/group",
+        "/group/create",
+        "/group/join/[token]",
+        "/group/table/[token]",
+        "/group/table/[token]/taxi",
+        "/taxi",
+        "/calc",
+        "/solo",
+        "/solo/history",
+        "/solo/[sessionId]",
+        "/record/[token]",
+        "/guide",
+        "/guide/ai",
+        "/menu",
+        "/auth/login",
+        "/auth/error",
+        "/settings",
+        "/contact",
+        "/privacy",
+        "/liff",
+        "/liff/invite",
+        "/line/link",
+        "/oauth/consent/[requestId]"
+      ],
+      "evidence": [
+        "docs/verification/wording.md",
+        "docs/verification/details/ai-order.png"
+      ]
+    },
+    "critique": {
+      "status": "passed",
+      "note": "課題ごとに、使いにくかった点と直し方、採らなかった案を記録した。利用者を集めた調査はしていない。",
+      "routes": [
+        "/",
+        "/group",
+        "/group/create",
+        "/group/join/[token]",
+        "/group/table/[token]",
+        "/group/table/[token]/taxi",
+        "/taxi",
+        "/calc",
+        "/solo",
+        "/solo/history",
+        "/solo/[sessionId]",
+        "/record/[token]",
+        "/guide",
+        "/guide/ai",
+        "/menu",
+        "/auth/login",
+        "/auth/error",
+        "/settings",
+        "/contact",
+        "/privacy",
+        "/liff",
+        "/liff/invite",
+        "/line/link",
+        "/oauth/consent/[requestId]"
+      ],
+      "evidence": [
+        "docs/verification/design-review.md",
+        "docs/verification/details/taxi-help.png"
+      ]
+    },
+    "typography": {
+      "status": "passed",
+      "note": "文字の大きさ、色のコントラスト、axe-coreの検査は2026年12月28日に、文字の間隔、長い名前と金額、200%の拡大は2026年12月22日から23日に確かめた。Windows以外の書体と、OSの設定で文字を大きくした表示は未確認。",
+      "routes": [
+        "/",
+        "/group",
+        "/group/create",
+        "/group/join/[token]",
+        "/group/table/[token]",
+        "/group/table/[token]/taxi",
+        "/taxi",
+        "/calc",
+        "/solo",
+        "/solo/history",
+        "/solo/[sessionId]",
+        "/record/[token]",
+        "/guide",
+        "/guide/ai",
+        "/menu",
+        "/auth/login",
+        "/auth/error",
+        "/settings",
+        "/contact",
+        "/privacy",
+        "/liff",
+        "/liff/invite",
+        "/line/link",
+        "/oauth/consent/[requestId]"
+      ],
+      "evidence": [
+        "docs/verification/typography.md",
+        "docs/verification/details/orders-zoom.png",
+        "docs/verification/details/orders-landscape.png"
+      ]
+    }
+  },
+  "snapshot": {
+    "project": {
+      "AGENTS.md": "21ba01a95f295ea9985b0cc0d2cc1d720028b341a4dd843ed9cd5f15d31e24d1",
+      "app/api/auth/[...nextauth]/route.ts": "c3e8185d66af3fe7019dd236a463365cce7e1e8dcaea2a7c3b8f0b103e930ce4",
+      "app/api/auth/guest/route.ts": "4de0b46598bc0e45d8f5bf027ee980825a2f45f5c34168415e6e592e8873fbe9",
+      "app/api/auth/link-guest/route.ts": "8d5aa982f1a040c0e274c883d501786a8e8796cab4f9820242a313015a3cc8bd",
+      "app/api/auth/oauth/route.ts": "e4f7cb88957d695f101b19d56e9094382618f5df6195f3be53e8dc8c95a118e7",
+      "app/api/health/route.ts": "1e791207dd8f9c8d1dfb30b57e7e38a48dd411fc33c41142bd1039accfa3648b",
+      "app/api/line/liff-target/route.ts": "0f61287c45fb7b50d6d5ee160c3e899f9ba5c1340b0933f2826b0533c1a7b892",
+      "app/api/line/webhook/route.ts": "717e513a74d84131dab691861398cf4914ab6462e37e88fcc7da738ceb3348c2",
+      "app/api/mcp/route.ts": "48299b047f0ae2ed0c26b961855bc908e37f24ab43a834df077ee75e07d18da4",
+      "app/api/oauth/authorize/decision/route.ts": "dc87e8137d64f413eb37411ae0830ec91b33afb98e9f65bd2923be414e283ea2",
+      "app/api/oauth/authorize/route.ts": "d28a6e5179c6ac243d8f4fe10fdd57b6fc609ad3e918aaec6b812004b28af068",
+      "app/api/oauth/grants/route.ts": "f0e0de8e381bfd16ac9fd1d95ab0e4e1d355ee231f41cb2f78731a1aa671fad6",
+      "app/api/oauth/register/route.ts": "c7b14309b49d7fe20aa32275de109811890a12d7abc86e071e36ffcb7605b013",
+      "app/api/oauth/revoke/route.ts": "47c259e041e937b6c2bf35ce8d7ce28c572e55f853a3dd9d35e29f7c3292048f",
+      "app/api/oauth/token/route.ts": "f5bbaa2682709e6593607469b9b270d35cfa62cd0b890a929e6079b891c70fb5",
+      "app/api/orders/[id]/route.ts": "bafcafe720bdfa5a34ee2a073d6987f7a06e5cbcca8af618a4c4ff6dc6e022f4",
+      "app/api/orders/route.ts": "846b85c8acd3af2cf3156b2b66d8d074c4538edf422b0ab021e70aedffb6f3c0",
+      "app/api/payments/[id]/route.ts": "9069763335a95728b8a9b67a7b24457a78ab892af3f89a12743a29643bc48928",
+      "app/api/payments/preview/route.ts": "caed6ef33d91f8ce4b5bad1f00925d4dc52eae35042e0a9cf557ffe50b02179c",
+      "app/api/payments/route.ts": "6b42092f0e3589dda52da6135797905c0d572b6030956f01077832ad2014a36e",
+      "app/api/table-members/route.ts": "b331a46b7bf965e8961961c36939cc42bd9e87237cc276260450287ead206637",
+      "app/api/tables/[id]/events/route.ts": "a48416effc65a4edfa4f75b7a84d4e9526d331d4879cc0318ad8cca82a0d9de8",
+      "app/api/tables/[id]/menu/route.ts": "0c53490dd7f6e00d0b7e37320900ac597440418015099ff8e18b167def550d50",
+      "app/api/tables/[id]/owner/route.ts": "637ad30b00808f098a3c5f3f7d5cf5e35d2b51d38ae9aa05f327638e17b4c085",
+      "app/api/tables/[id]/record/route.ts": "9ca26a65a8c6b4229f8a54dd403caf3fe8ef4bb59ed905f0eefd962d30e35e3c",
+      "app/api/tables/[id]/route.ts": "1177c81fb89553ba1df11eeff87f6f9f7e58afc7e88fad04efbf785c65868099",
+      "app/api/tables/[id]/view/route.ts": "0267bce309d2f07dbe416a4b7b19eed2fc878337296c86140c458b16ee1b124a",
+      "app/api/tables/archive/route.ts": "7e971b8a37f2467eb6bda293c8c9f1943e0303fe3657d597ee972cd5fbc73d7b",
+      "app/api/tables/route.ts": "db65544a1177b23a63e6a21cec76151c9a3f6d5b69617a30b6ad79e9605cd687",
+      "app/api/taxi-records/route.ts": "5725477d2b070d5c17b9b244d0064db386a26eb9ea7a979acfc0805ff3b93b13",
+      "app/api/users/profile/route.ts": "28cb952bddfe2be78ebfabd0b65027fbdcca910360602a6a0da4e1109314cf4c",
+      "app/api/well-known/oauth-authorization-server/route.ts": "9affc3785c208a9bf9b3f02b75e857342d233189811db9659bf16db335a76b97",
+      "app/api/well-known/oauth-protected-resource/route.ts": "88100cc6482aabbecbdd912d9ad22cd1a0a159868073525fcd45f42b664d9837",
+      "app/auth/callback/route.ts": "3b8d6345453fd77fafab35f3d821c3f120b8304f021ad62d6c6cb0ae8b94a0e9",
+      "app/auth/error/page.tsx": "f784f11606c20637206d45da1e725e112a5598dd419b0b576cb7efa4e294654a",
+      "app/auth/layout.tsx": "3e17c0bbed0ad483a26d35f986c6b8998638883712a5701fbb4c8d661e9740fc",
+      "app/auth/login/actions.ts": "09a221a1572026e4e8dd6e2e1843ae87941fb9ca6cee1aa9ca14978b7f8f7b38",
+      "app/auth/login/loading.tsx": "16b916b9fa3aea2ca7aa0dccba1469314e8f965c55a3e53da64e9dd2bf5c8bb6",
+      "app/auth/login/login-buttons.tsx": "ea24092f71d8f3a1c3605e39f5ceb6f89b3b25a1e610befb919768057cd1d69f",
+      "app/auth/login/page.tsx": "77d28c9a0d7ff6d52ec4b565db8b8dcc52c6e1ce57395bb014cd58c7086981f9",
+      "app/auth/logout/route.ts": "6c761474507b49f9b1af27fbca0c8b45e964c729219166f1db843919a4e611d1",
+      "app/auth/sign-in-message.ts": "b761b4e0776dc6a6bcc009e79ef812b10d22fd820e104a24792f242f22751a1b",
+      "app/calc/page.tsx": "8dd5b763d9aad694adaaced3f7bbc896b85d1d12015a86e74dc5b33be4ef1ace",
+      "app/contact/page.tsx": "1ce09c374c223386931993fe9f4faa25e1427d8410547dc4ae79431e7c9bc621",
+      "app/error.tsx": "3ef250f43193544942abac113fa717c21a9e5576672a0eb7c2e6aed108c402c0",
+      "app/globals.css": "c1e00a67f9313f0ef3008fa4a69495c7a9a7a483b3b805e3692975aabc262ec7",
+      "app/gpt/route.ts": "b81c1e3b9d14831c24a7f478f5c4f4334d1ccbb835fbbd0d645400c7c5d80b34",
+      "app/group/create/layout.tsx": "5687d768b78e55d8a02f59704ed0eae6e1bf97513ae4438b6c5522dbc3f24fae",
+      "app/group/create/page.tsx": "319dfef2a89b561d1a6b97bf77308246777c64ac4090fe5cd6ed7b83ca501da3",
+      "app/group/group.css": "2a7705bbc70f4f9f08e50c4b9ef6e17869cbfd0e5f4373e4400823010c522214",
+      "app/group/join/[token]/page.tsx": "059d718f690adc926d4c5a554a9adf991bea93091a7871c15f80042f0f52247b",
+      "app/group/layout.tsx": "160f439f34630cbe0de5960233e5ed6f4ba29975916a94e82699505d34428c54",
+      "app/group/page.tsx": "44719ce129e6615b4329cf166623c7c4c856c37fcdadda396f00007963148f0b",
+      "app/group/table/[token]/page.tsx": "da996b34a6a089cde67adcf4fe56c862a0c5c770ab2f9540396cc08aab45226c",
+      "app/group/table/[token]/taxi/page.tsx": "80a3eba35c0b72a5faa567916c734f559be7a8985278a2cec74a896d52330365",
+      "app/guide/ai/connection-instructions.tsx": "ea559306fe7acc83fe67fc6b9d4340fc2cfc69228162132221faa170f9f05685",
+      "app/guide/ai/demo-player.tsx": "beb65aa64f9c00f502a3245d1b20e8b32b29c4d8eed142578373dd74a1129989",
+      "app/guide/ai/examples.css": "281fb3008ddb6c153e0db8811b777076113d7a24af660c26c7d1ba7c1910baad",
+      "app/guide/ai/examples.tsx": "8c7f211caa845d754dbf2507380c945b9768a73b8ecf377a1613032891a0ccf5",
+      "app/guide/ai/grant-check.tsx": "e5e62fe9302b8efbfea5ac00f2842baccac889d884f86981a16aa1549c711c8e",
+      "app/guide/ai/guide-reader.css": "2e11b0f2ee02b17b82f217561eeb739a7af2271201f82e962cbe895279870d62",
+      "app/guide/ai/image-viewer.css": "3f60a8d6f23cf2bef8a83c9226de6c67907672354670245b67d20b2529530a14",
+      "app/guide/ai/image-viewer.tsx": "27252409908fc2c33d86b46722f4880e58930e82d9d5d65567809a2eeb594e1b",
+      "app/guide/ai/page.tsx": "c921233348b886e6f7c51546e06c68c291f87c9a8f7a8470acfae6e7802e179c",
+      "app/guide/ai/practice-pad.tsx": "3bdc5856f1e5e3af0f5f28b4741c2cef8cceed7d1b838c76064fc6e69f7f18ed",
+      "app/guide/ai/setup.tsx": "b9f5a36d3cf6fb0499ca42f43bd7eef152a1cebc549c9fdff4929ee80a03e9ab",
+      "app/guide/ai/walkthrough.tsx": "96527544566dafa19e286bf3650e1e68128b897e348d74cba2ca32fc33f50463",
+      "app/guide/guide.css": "0f523cd2c36519429e3a708c2225d6abb51e488e55b259ef7421990971d929f9",
+      "app/guide/help-reader.tsx": "4ad72f4d7ae3311b7e41842fa47a7a7483b37e8b8e428c240d9002452c27c4eb",
+      "app/guide/help.css": "5f791ef88a39db70b3ffa1d011e684881a999afb6ffb6b3da993c76b2f51efea",
+      "app/guide/page.tsx": "706e712ec7ac52f0c2d7935aebeffaf06374708ed262dd6479f9aa21de7d9a93",
+      "app/home.css": "3e2224c8d2bc90bf99fad3bbd8ffd82ce3c1c35d4f8b47ee0ec4fa8d229b718e",
+      "app/layout.tsx": "2f7083a1c58ee5779de1525012299a467390d449f5a8009d6fe74d021129e9a8",
+      "app/liff/invite/page.tsx": "3e793a41b6427da2cad712451475ee3908d48389dda53f0b3bf296dc98784e22",
+      "app/liff/page.tsx": "f539f607975b48d6a81904fb6c23c90de5815ece4228705becde516028b9ed84",
+      "app/line/link/page.tsx": "ef95ad59eae00c719590ead024f2f72fc2fc5b0e578303af7e9e0e9fc973ba73",
+      "app/menu/page.tsx": "ed6034f944e05a304e05cd6998a1460d40981e70080a1ba6356bb1c891afbdcf",
+      "app/not-found.tsx": "63eb0f81f6f6aa8867b04bb7d83177262979fe903c0063e232c2cc8546b6ddf0",
+      "app/oauth/consent/[requestId]/page.tsx": "2e7baa1e1a69f92da4a35f5f660387dc91b310244473fad8414844076ac14d6a",
+      "app/opengraph-image.tsx": "e951e627d3e4e07897cc181cfe6131afabfd8adae24eceedd42e652d5047cbec",
+      "app/page.tsx": "a771031c3bc956bcdb6560b0eb1ff0f69d6a5711cd5806cd3082451d07383b4c",
+      "app/privacy/page.tsx": "c1f92f12c9a1f9620c7cc0497842e84e7ebd040bcc0ff3e9b6f3f9063fcfc816",
+      "app/privacy/privacy.css": "c2dbb3e75b6b984a72de8efee4f9b56e1b4e77537a508e53353bcd74524871b7",
+      "app/record/[token]/page.tsx": "9528486d9a5fd8a764e95d114e6e94672bb4f4bfeab91e1d5e72fc6299f1af81",
+      "app/record/[token]/record.css": "7bbec13706f0f2d4bae16e47db67883db2b6147056e1aec50853ce2d9b367ab5",
+      "app/robots.ts": "dc142fb087fb6ef5c4c179d1977e53ff5d9f60467daf82ac9b42bbf72b74a2a5",
+      "app/settings/layout.tsx": "160f439f34630cbe0de5960233e5ed6f4ba29975916a94e82699505d34428c54",
+      "app/settings/page.tsx": "ad2e764e793663a515a88c6d7fb71dbe85798e7ca09579bfe2c5929ac83166c2",
+      "app/sitemap.ts": "1a4603bbcea59184fb3da49d990133ef79dab199a44ca4d412703d2bd873d795",
+      "app/solo/[sessionId]/layout.tsx": "01b1bdeec1d6edb2c57779d1646bf0654583de03e175a75222211bf2f4709ce5",
+      "app/solo/[sessionId]/loading.tsx": "e6ea3e38d17285a8788c6a057948b5c5864499f27c5df2fd5384c4a058015c8a",
+      "app/solo/[sessionId]/page.tsx": "d56320a6446d4c960e473cf7fc1e3153004286fbe70e5cf0ace0fcfebacf0939",
+      "app/solo/history/layout.tsx": "e660355aeaac4e347c85eb0d6b4b8ef1ec9e8b605e358902206eb95192b9aaa5",
+      "app/solo/history/page.tsx": "6436ec0281108622d04e26f2bc1609fa440e4b76df64a3333254d78e716e759a",
+      "app/solo/layout.tsx": "fc6e8836ff8d8200b68cb67abbcb5d55ead8b7c8c6b2e241279395471ed4c543",
+      "app/solo/page.tsx": "73d1e745ca7ee47474650f9c0d3635e292c7d228cdb85f69bcc9c0c9004e9f37",
+      "app/solo/solo.css": "0e2eac5bfee50735d8b95b5b73270b8a95794c53831714dae9e66cadebe98dcf",
+      "app/taxi/page.tsx": "03bcb4c779afac8efd2191acec16a3056dea31ada961eb98a4b57a9f334a17a0",
+      "app/workspace.css": "bc73dab5748d46da67ddb0885c3332c3e7101ca0a3f8cfe32a2d60830270ce93",
+      "assets/fonts/WarimeshiOG.ttf": "a71ceae665e82ff7a911fbfc4ddef8be9babe0626966ece268e3a3d4abcc3af7",
+      "assets/line/ZenKakuGothicNew-OFL.txt": "0fac78a235c98d640cb06332eb5362c211d86fa03c011df438c35005d22ad2c7",
+      "assets/line/profile.png": "4510e7e5ccce85f0c5c2cc6be4e7c04ef287b4b2777da9d01c723c7a3c71c4b1",
+      "assets/line/richmenu.png": "3b1e966c03f796e267f7e9d67cbf8c37f36985abbaf2f602c4e8fd75805eef03",
+      "assets/warimeshi-16.svg": "58730b47017230af558548d0b1bfb59f44dee3b2d5d299ecda546ce0ba393f03",
+      "assets/warimeshi.svg": "f5c57156d6b33dc02ed484a3178cc096d036f91d3c9133d09ce95cb7a0bbf49f",
+      "auth.ts": "4671c55d4e9052bd14ac73f28427266b4c3209e93303402d7c7e255803b7d1f0",
+      "components/auth/logout-control.tsx": "beb2e4afa79ed679da90565afdd06b85b4a68c4909507e1015970d6d6e54a9dc",
+      "components/calc/calculator.module.css": "49c540c1a28b098992801c2c72fb101398dc6a5716fdbde76caa391fc36b138b",
+      "components/calc/split-calculator.tsx": "b62677b40ff82c8542b448998cd8f704e91ea56e378e0fd386725af3aec03701",
+      "components/group/ai-order-launcher.tsx": "046aed63916dd84e84673bf0911f530dc76fffbc7258f37c7246d93ebff13dfb",
+      "components/group/archived-table-notice.tsx": "bdf1236fa2ca829197ab31425f9e0607b4ad52d1eb36151648634e9bc0e7a17a",
+      "components/group/bill-breakdown.tsx": "9d82c0fce8e413cfe9130d8b923323e77a82b7e67b28f199d5ab50ef44e8aa69",
+      "components/group/billing-editor.tsx": "ff66984861149f7cf5887032e50e41042a2324788971bed9b08b6f6ba626e50e",
+      "components/group/billing-fields.tsx": "367a7fbf095807ecfee6c40ce6edefa0bc88fa344b20d85f5ba112a8a7ecbd85",
+      "components/group/detail/add-order-dialog.tsx": "1c90e1245f9ac87532b3632dabf447a1cfef5a2f33f97e0b7710bc2d8e7249b5",
+      "components/group/detail/invite-members.tsx": "2863dbde137b50273da4022d87a44cf14cf3998c137ce3a63d0d93441e92b193",
+      "components/group/detail/member-list.tsx": "5a92542d0304f05763c2cbaad67c895322ac9ed59580d149a18df5754229a887",
+      "components/group/detail/order-editor.tsx": "d0ac42d4cb00061c7a1b1947ce6e8f86a467891e563d9feead0191e538fd506a",
+      "components/group/detail/order-entry.tsx": "d34957fb056cfdf7492c10593e5270cb0915d9bbb8c96729eb237ab1e0f98ead",
+      "components/group/detail/table-settings.tsx": "ace5f4ee60abe286fe7fe8f1ada4578bfa8713433d442fd463313f934aabed48",
+      "components/group/detail/total-card.tsx": "7374af33124b68c2b5f3bb313bff43a1488dd1c5f68f87e75070f03de99d2779",
+      "components/group/detail/use-invite-status.ts": "1b1a499f6d23950a0f797f552cdbc8dea0ee377840c774eacc328ad96b942b43",
+      "components/group/detail/view-switch.tsx": "38308875b168d903dbc9d7b5c206568af62aa100f36553e47d4eb92abdc8b319",
+      "components/group/group-page-client.tsx": "80f2b2f66b7141353750bc7a401db1b3bcc93b92df639c427ba3668157cb437a",
+      "components/group/group-workspace.module.css": "a1888ec156385e8340fbf946445a581b62f38b355a8df0c5eace6256991b115f",
+      "components/group/invite-qr-code.tsx": "11dc0218b4efb9f3686eb53a03f5a69cc6913c7c2d86fcdfb3bde7ffd747a411",
+      "components/group/invite-share-button.tsx": "9bba60d09ae23dbdc8062c7aa7818ab51c32b254ee89b42f1ae45ac74cb98e3a",
+      "components/group/join-table-page-client.tsx": "da7d2b6ff21e209b45314791572ca50790c805194e876ad8ef8cb2338f46891a",
+      "components/group/menu-editor.tsx": "920521374991646e3dcd678f1c714006d9c9827a295ea98590a11aa07f9b2e94",
+      "components/group/menu-order-pad.tsx": "91c42cd5af0e849a82e653f7c45f2445c2ec2e47f317f0132c7e544c5ad19ac5",
+      "components/group/payment-tracker.tsx": "5acf0081539b49c459521b4d53d97dc69db56a4638fea62554e3a6c9f87c2c3e",
+      "components/group/settlement-share-button.tsx": "e5f7f862588d79f2a22e715546f4718ac0e72de73d7f30fd4e47d141f9a9c378",
+      "components/group/table-checkout.tsx": "9feac69546e7e8dd6d9a7bd01179ab8aa9f136d3e9c891cb5f892759260326f1",
+      "components/group/table-detail-client.tsx": "df9b3d740ed4a8b4d45470471d7f71d354d70ac8272eaa3be9d906d287ea96bf",
+      "components/group/table-detail-page-client.tsx": "19779d08d2ff52944dc66c87a2c9573aa46fffd759df2bd34cdbc451cfd21ab2",
+      "components/group/table-index-loading.tsx": "5a8a53900d8b6cb94d77c031ed420d2899c4f452c2e8802a59e5fe757485a5cf",
+      "components/group/table.css": "ba972ad4b4d554c9c97aaf2b2edf2ba84ae84f5773abe43c4bfda21bc2241de9",
+      "components/group/use-fun-adjustment-roulette.ts": "9610120a64d59d46d9dbf23c38ce1fd2ed1695231e30a97772f5ab8a22b97ff9",
+      "components/group/use-settlement.ts": "1b85513e246f6da9f2452d662ada498140c1ea0b63c92668fd5c0a06bb09cb63",
+      "components/guide/ai-connect.css": "845ff274aa487919c65585160c8cf8bef6f8465a2b3687e6556e727873167e9f",
+      "components/guide/ai-connect.tsx": "827d1d676cf30a9f0ecd03cb16f0813913ae49143b96883d5d079f3359c96843",
+      "components/guide/calc-instructions.tsx": "f2d99dfbe8c73874c3c1d2cb2b8b3035c91846876967f424be7ae3b7a11f85ae",
+      "components/guide/group-instructions.tsx": "9960b6b9de2651b8ad736ab9d1d5d1d6458ffb581a1b0b515dae5ce6c888270d",
+      "components/guide/help-dialog.tsx": "df7ebe52b8fff727ba02a569dd6c1b839b2ec9cab1dffcbc39ee7d35ff7f1e9a",
+      "components/guide/instructions.css": "003c6ae9f3f8de7b375d17964807d4767c0bd84e8b55b13f1aca1eb487842db6",
+      "components/guide/taxi-instructions.tsx": "bd4bbc9b91fa939fb07164620bd1b2f12e5d7f31602eb631d188e7556828a9ee",
+      "components/guide/use-ai-connections.ts": "b2afb3c444f8a4378c370ee3ae3a846b156347a0cc07144be7a337d422ff64e5",
+      "components/landing/ai-notice.tsx": "b7e52e36f5810eb3f8d536d4468db7c9026052e42a25029545659e68dffa0511",
+      "components/landing/current-table.tsx": "e86fc0b5c80cc8a56e6377f062dec8e9752ba58cf695efd496eedeacd0bc5274",
+      "components/landing/faq-section.tsx": "eb1e7281ecb4ba4257e8b3ae48cf35b063b35399643868aa951d861bfdc46224",
+      "components/landing/features-section.tsx": "3989a454b3935ca0bcba156621a70a845fa86873dd4b95ec657d56b07cb80e8e",
+      "components/landing/hero-section.tsx": "f94f3fcb09d49a3cd20a2f0b8aac788979b44332ac48d6e97d2ba30b5b3f25a8",
+      "components/landing/index-state.tsx": "4c7051429f81c64da9b95b4daaa5f6f5bb16bb709826e81d37026841deb1f3b6",
+      "components/landing/join-section.tsx": "fe4ba9f32c6c13f4c7239ab9a1487d38bab7157363084db2c4e0a1736da95aa2",
+      "components/landing/landing.module.css": "8d864dab23afee94ac451e1662dae8d8e4d8d1b9c0e80982a4f118eb01d7174a",
+      "components/landing/preview-card.tsx": "f76852dd299cb1a4820cc5805c9acf8e13ecfc30401bfaf302a9599310711217",
+      "components/landing/table-entrance.tsx": "4b4d2e460fca3edd967fc9d06650c5689ffb2226a7cc9a4c72384c13a882ea66",
+      "components/layout/account-menu.tsx": "98123e1a2d3763425525abc33b2f1ce17f003746805dcf0c3596df24c7cac14c",
+      "components/layout/analytics-consent.tsx": "50c42c35e82503094748c4ad75b93f1a77e9decba5fec058b949699249bd0798",
+      "components/layout/bottom-tab-bar.tsx": "350f222b81134dfc2fb21a8dc32f5130ab651dc42d17b58a4954f9d994defbca",
+      "components/layout/brand-mark.tsx": "2f8260eab99c30e035d59055f48c172d98de5604634f7d02a9cc24a974f302b3",
+      "components/layout/controls.tsx": "cea8f598c824aa1a283bee33b01d80cae2c15f9a35fe586b0a708a79e5c02071",
+      "components/layout/detail-dialog.tsx": "81b0fa331178f262689797dcbbc4ba18a642b31d11f4831e327e776bd43afbbb",
+      "components/layout/header-tools.tsx": "ac497298d8db9aa97fdb9203e78aafb052d46ef6e2ee1f7da883c33300ca16ab",
+      "components/layout/illustrations.tsx": "2374edf09f288895beedf37d3cec0fc79bcc0efc24d30ccb6db23d6ddeae252c",
+      "components/layout/main-links.ts": "de0309f3c6ba7eaefd97b92831a20cdc4b8b37df33539733ecbc7e5a157b776a",
+      "components/layout/site-footer.tsx": "a67ae49b3d5f8c13670ae3fc678bad07b002a75f167baec68d40f111b04b893c",
+      "components/layout/site-header.tsx": "1eff2412910ea566e4dc8285f14188343d1bd6fbda0cfcedf2ef5155369e4468",
+      "components/liff/liff-gate.tsx": "89077e5ec32847f202d934ada3c57b70af2293dd236aff9d22c0ad621cb4472a",
+      "components/oauth/consent-actions.tsx": "4d5219e8807231aba035fe9cfbce800b0d80a43eba5b4f02ca373e50425df23e",
+      "components/pdf-capture.tsx": "dceb8d8878970c461793949d33e62a1ecebe03b05dbc267deb1bf296c66089f8",
+      "components/settings/connected-apps.tsx": "df1ed03624abb15f86d5201e59800ba5890a8851004d5989f7874a917f2ada16",
+      "components/settings/guest-handoff.tsx": "57bf2fc24c193f79ddaacd7c954718a47d0ab53e4a654792237cb66745293c73",
+      "components/settings/settings-form.tsx": "95e2e128a7b6421a64b80e0d292e088c6e1fce450f3b0966b442b8841c4acf7b",
+      "components/solo/solo-detail.tsx": "cfaecf7568c804a16323881f3e4cf9bc50668e77484668be49a0bae6525e7fdf",
+      "components/solo/solo-index.tsx": "edd09201acd5e249161e8ea80798b4f11f7f6e632650ac0d96173647b536a31d",
+      "components/solo/solo-order-form.tsx": "951222035c499704a47087addb9394ad77f7e740c3cdcf808ec094be20a681f0",
+      "components/taxi/fare-options.tsx": "826943787f72db2f02f8367bb71660cf782eae17473007eb66524659411be484",
+      "components/taxi/stop-fields.tsx": "3a16f0d54c9680c0ab9e0c59e6e50852af151ac7c09525ac7a7174bff4510b4f",
+      "components/taxi/taxi-amounts-bar.tsx": "c96923fdc39adea44d641d486d7ed997acc3df2757b69b26f8cf95a4986a8690",
+      "components/taxi/taxi-calculator.tsx": "137de2995f8300e31abdb3cfae73c53399d370bb0572e8190699ed51e690617e",
+      "components/taxi/taxi-draft.ts": "1895b4b4079c8f313338e7fc7d6aa8a630f4e1ea50606d5c94fd898a68f00298",
+      "components/taxi/taxi-results.tsx": "092e17c151f1cfb2ef6cab06e1bce7edcf9571004e4d540db0edf16ad61d485b",
+      "components/taxi/taxi-workspace.module.css": "3944f6ab2c34dba26ed86bc03711ac006707bb956c7ad44f06c0c548f98d7b51",
+      "components/taxi/taxi.css": "d578adaa7c033dc6f55b6ba427310367dad6c1f8b90b2c918698e530e3ff16c6",
+      "components/taxi/use-taxi-record.ts": "58688914d9fc6135e40d10e8676ea724dc28d7241b25ef75e333a534a2d405cb",
+      "components/theme-provider.tsx": "7c1edcfa7a0614bfc279aeb8ce3e60e0642b1c24a6ff3d4d03d3e256efc95b20",
+      "components/ui/alert-dialog.tsx": "8181c7be76533bb5e1d721274cf16bcc07dbe25c521aa6f15e01fe8a302eb481",
+      "components/ui/badge.tsx": "92dfe1cb7278ffac5c23656e33d0827da93b067724f377923f618c248204fa67",
+      "components/ui/button.tsx": "7cb96ee534dedef7eb138952dc02fda0cb2caf2e02f2d3c08afab7f978d58dc3",
+      "components/ui/card.tsx": "541ffffc9e6533063116770ae651e359b41de8546c52a29a3b560074878a37db",
+      "components/ui/checkbox.tsx": "3961e59177cd9187fd2b612499ab0dea086af618b675da1962d3b3d74286a5cb",
+      "components/ui/collapsible.tsx": "c2c74dc3e99482d00a57de673b56920860c2ff4b330373d783843f505dc11dae",
+      "components/ui/dialog.tsx": "ed6cc5c918eff08865d2c1411d90d4a9b2e46faa572096974bedbd9bd082dd4c",
+      "components/ui/dropdown-menu.tsx": "3124a8b0edfe90400cf4d14d438dfe6ac3af9ec9a6181feee10f48390aeb1815",
+      "components/ui/input.tsx": "b67dea8a8d35c004c6d94c22aacbbf2340b0e536c614e4c87a69d8814a7b4502",
+      "components/ui/label.tsx": "dfd466a53a86f0bd002050d33e96b5385ac4e102e93485ff8d9943fdc2fbeb12",
+      "components/ui/select.tsx": "e2b4198bbf3968eae76d71fd04074b43f802357d997dbd01a1721a96e5895383",
+      "components/ui/sonner.tsx": "5f2418e3437ab5fcf922fefa408f3b0257431ac9353a10c5c3d18fd3e68b30f7",
+      "components/ui/switch.tsx": "5dab2aa4908dec0e04518c2b3eabbdbf98428122976cd99392543d374bb9f9eb",
+      "components/ui/table.tsx": "7e4ec95a993de8b29a144facf8c5e99271239ee40ca158a93cbc8b6853e7ca54",
+      "components/ui/tabs.tsx": "23cc67b5360458decab2e93b3827aebbe142fd2d9f76ec418f96cb3269f1820a",
+      "docs/data-inventory.md": "d0211dbffc07e6c22be9d232add672a4f629d8314e5c3f17670931eaf9d38e8a",
+      "docs/design-spec.md": "f9c77b38e88a772226780817a7259aef9a74188e546bc977bcb60fab2ef8e557",
+      "docs/mcp.md": "23040a4cf7fa37c76d8e89ad69f9b370c7d1bcb4d79c4bab7022e8ba0d5d2450",
+      "docs/menu-import.md": "fbaf6731fd45de73826d315d30e28537b99359c80b6e8218295e00ec28b0033d",
+      "docs/release-runbook.md": "f070c23b31ae8b5f457a2770ec1801585866a449655c5f29755a79aef276ec2e",
+      "docs/site-production-brief.md": "8d8efc0c53b20635f2eecaa64a8a7c83582761b3ec2564c84f4631a73eff042d",
+      "docs/verification/README.md": "865bb18b12c70f2afcc425d32a140ac93c21dcd6cc74f94d2321ae4f48e552aa",
+      "docs/verification/amounts.md": "943715e41bd85e7bab5b2755d2f8ab9a649699d69914fdd1233d449513a89692",
+      "docs/verification/benchmark/taxi-desktop.png": "b000a82851863e08c890eac4177be3047d9f3987d798a6b276f5f5a1fa945513",
+      "docs/verification/benchmark/taxi-mobile.png": "160fb861dd46fe13b11f674738c96830dd7a7cc6bb2c4f0f12e0bbebdf3e10cb",
+      "docs/verification/browser.md": "fd52b3f5a51fb602dc717c8251dcc7be3df395c9e48e73a2f7fae5b1db8bb6db",
+      "docs/verification/code.md": "ab58c5e01a1ff40b757f2c98d095e4347587cce39bd35692fc6663cad1cf28a4",
+      "docs/verification/design-review.md": "918ab1d85a7df374332094d07570522efe0cb71596fa2c5e6dcfc76e31e28f91",
+      "docs/verification/details/ai-order.png": "6d1afbd81e7449a1739eafa0f1bdb57875cdf512f9741615d1a185c057b986dc",
+      "docs/verification/details/offline.png": "5402ecb0184124cdb6928740582f9456c5a72175043b71e7825666a5507bcd8d",
+      "docs/verification/details/order-edit.png": "111d0a0f62e8a2b17f5fbf134720aacc049b7371dcd055d7c1e7c5f687485a69",
+      "docs/verification/details/orders-landscape.png": "b7c2c995da194de76febf5f09fb9007ad68ac6062109e484e952a20d51b5c094",
+      "docs/verification/details/orders-zoom.png": "4e50660cf82f56c5cc086d0fc3698d7bece0a58a5f872662720d339909c87715",
+      "docs/verification/details/several-payers.png": "1a426dc2500aaa8c735a76cedc2c506c43335cb7f2ab95cb1adeb8ef33921739",
+      "docs/verification/details/taxi-help.png": "9aa28397e2f96c1c99358c7b049207099bce733671ac21872dd87a4441bef122",
+      "docs/verification/details/taxi-picture.png": "bae665f2cd04da61aa0a6e0af559398af1809fa8900866b7c3fd755c0e6f19bb",
+      "docs/verification/details/ten-people.png": "e7147e75d6c9959a452a168873b86dfdf06fef81a977ba54b6bc358f096fbcdd",
+      "docs/verification/reliability.md": "aacf59105fc6f692831be44de380e4874e081bd0ad94a2efb13e420c6b118470",
+      "docs/verification/rounding.mjs": "e08da3f83e7dcbea43dac8aea67b87d466e82d854564bb60dc867f3a1675a16d",
+      "docs/verification/screens.md": "612c3a1b7963809f33f0d0613e5b5dc7c225b2410b22eef9f46b86b6c555cd10",
+      "docs/verification/screens/after/ai-desktop.png": "7bd306c61372f396ae08675ca954503e43b1f239138bc7dff54402f369cd159a",
+      "docs/verification/screens/after/ai-mobile.png": "fdf3183cfa16cf90e35fc1d93b16caf560c006b6b2cd96350492c335bfe7d010",
+      "docs/verification/screens/after/authError-desktop.png": "9a52a92a50c37d4b74fc4383413d777d39a64febc841ced94a1bb9a5a3d182dd",
+      "docs/verification/screens/after/authError-mobile.png": "7836d8199e6d425da878bc4cb2935f79fa3227ecb144598195f9529ba74f1cb0",
+      "docs/verification/screens/after/calc-desktop.png": "99375c1da112678a7c3a03d8b3dbfe56a54c9f9d78ef1e67ee386884a9cfea20",
+      "docs/verification/screens/after/calc-mobile.png": "bfa35c69d927619a718fb59ed853abbdf3cd6ba6068e1dfb1647dd31b0d94c80",
+      "docs/verification/screens/after/consent-desktop.png": "288333ac9da59953c6887f1efc996f3cf8c0912dbc11f7074905e38f5e4da9ce",
+      "docs/verification/screens/after/consent-mobile.png": "bf19e5d7f758aef6185d3d9db9fc50ad58bf292af6274d45e80ce7e7ae5e6b04",
+      "docs/verification/screens/after/contact-desktop.png": "181a89859122814d66cf576d47d00dfab7041df838280acf182905330e32e9f5",
+      "docs/verification/screens/after/contact-mobile.png": "d67d6c42ad38907311f9d206fcaaca26577efeefaac3d39a1d86286fc2f10f9e",
+      "docs/verification/screens/after/create-desktop.png": "0f1267776dc33f1096467bd23b7f6de9a05a65d932d4209cb7751e2723414425",
+      "docs/verification/screens/after/create-mobile.png": "44d21e56503fd1aeae157789ce95c354eecd66a4114dd9cfb6be9059a14335c0",
+      "docs/verification/screens/after/group-desktop.png": "04ea6933aba3fc53d0d44b9375edbc40cd4e8cc354153db01817a9e0c7ef53ea",
+      "docs/verification/screens/after/group-mobile.png": "9cea642c73395a77a0edc88a77e7e4342e66f858e269234f014fb80ab7d8676d",
+      "docs/verification/screens/after/groupTaxi-desktop.png": "035db2217e9d84157a2ff8abca15921cacd5e818699d3f274fb1577c693c0f84",
+      "docs/verification/screens/after/groupTaxi-mobile.png": "52c2350644be61f5797025ca4c4817a1719ac1204de9c20cbe96d1be1c501c69",
+      "docs/verification/screens/after/guide-desktop.png": "f4e782d49531a8e96f7170dd1b60cee048ad055848e1a4501e0ce82191fddc0a",
+      "docs/verification/screens/after/guide-mobile.png": "d0b2d1076c3a6eae2191fd39e32aea8fb645f20e61c542de7744b986e9bfdaf5",
+      "docs/verification/screens/after/history-desktop.png": "750fed995fb8838b4434e648325c569e2b8ff77511ba9a1172fd24ddcaf946c9",
+      "docs/verification/screens/after/history-mobile.png": "177369221bf996a529b10e44e23e4202f8cd3c6cd036522060cc1d365bbac3a4",
+      "docs/verification/screens/after/home-desktop.png": "c03e287936441e874542599d3667251e7545ba5d83a85180414532cda5156464",
+      "docs/verification/screens/after/home-mobile.png": "d8cbecdb555d036d2b556c7349af4374421c976de029a29ce350c06f3c30bb18",
+      "docs/verification/screens/after/join-desktop.png": "eabd3811f075e4ef74b4d166278b57a7b884406b6d8f0b7d14afd8ad082fe5e3",
+      "docs/verification/screens/after/join-mobile.png": "4dd4a0d80ad4c6cea0e8aa0038907027f43d3192556cf316c350e677b6b48da2",
+      "docs/verification/screens/after/liff-desktop.png": "030bc1a9987e881a20283d2a005e32684427216e061a8aa024499ddbf0b34bd3",
+      "docs/verification/screens/after/liff-mobile.png": "84d7bf118903483b2a6a91c4f5bf29d75a02e2c6a40442e075df99015f11c8eb",
+      "docs/verification/screens/after/liffInvite-desktop.png": "86c62a9730781f9f7696999449f347ebdb6403c8746276cf651c8d59f1a0856d",
+      "docs/verification/screens/after/liffInvite-mobile.png": "611a1ac9b6c449ab5e6cf5f94216929f5c191a6658de7f28a50434098a231e9e",
+      "docs/verification/screens/after/line-desktop.png": "25a78bf5b2b0482de1176562f34ea9c7b79e436194505d7135cc9ce2cb0424dc",
+      "docs/verification/screens/after/line-mobile.png": "520ecc7bdcf6f1cc28100e09daab08dd91ec7870e64552c328caa092325cacc4",
+      "docs/verification/screens/after/login-desktop.png": "74f39f49c17cad8d783902b0c6ccb82e268c7fa228769a88bd9517e6ed12170b",
+      "docs/verification/screens/after/login-mobile.png": "434113d83209e82733a2a51f3046a177106dfecd96d6456148371dec5db42567",
+      "docs/verification/screens/after/menu-desktop.png": "c5c3d3e4f4f46a601b316b5ea9521c36a1a30096afe8b52fd4e1be42030feb83",
+      "docs/verification/screens/after/menu-mobile.png": "ca0918dad42fcdfb99f68a27db473aeb11b407f6b58dbe0adc25d25453a1d3a4",
+      "docs/verification/screens/after/orders-desktop.png": "65b9ce194557543df7827bb23e9241759949fdc8ecff53c7123364e9bd26e37a",
+      "docs/verification/screens/after/orders-mobile.png": "8ffbd03dbab1d24a1c89503e684b099ce1b39cfaf2f8c5413b223c14813f8352",
+      "docs/verification/screens/after/privacy-desktop.png": "fa542a5b6aea475b9dd2fb1fe5c18f6b97c592e2066822f246a84af09e89a793",
+      "docs/verification/screens/after/privacy-mobile.png": "9a2dc8ce437b224d0c6e190f34ab17d87ddc14ccfe49c4417bde229b88537d98",
+      "docs/verification/screens/after/record-desktop.png": "01dba37ea8802d9a5dae44c06b1a0250ecabfcfce0787ba1a7d29190e8c3ad6f",
+      "docs/verification/screens/after/record-mobile.png": "fd4ccd6bdb96b9c354c5574ef869dc7ff24a1e9a43e8dee50e6ba5535d036ef6",
+      "docs/verification/screens/after/settings-desktop.png": "c49cf01c68a9f22f24b3234ebb1873f4f96857157bde51f613887ed384e5d3ac",
+      "docs/verification/screens/after/settings-mobile.png": "2cc985363c92258f3bfae0e5aaefcdecd452c1f98128f7d4ab31753e96d55f25",
+      "docs/verification/screens/after/solo-desktop.png": "bbf499ddca5337b4a0110a65f6dbd040ffcfe8106b834598f3649c4c27716f6d",
+      "docs/verification/screens/after/solo-mobile.png": "b6ab91e8a4d2e7827bcb64c32694939d32e432c34ef1fbd5de6de17c54ddac54",
+      "docs/verification/screens/after/soloDetail-desktop.png": "0a4751e93294d03207471830e6a147803b03a5eba12b135eb6cfea935e6cae31",
+      "docs/verification/screens/after/soloDetail-mobile.png": "09facbf8fceebd740ac8e1054c964c0f89bace5d19e2b2bb821f8458d429c6bd",
+      "docs/verification/screens/after/taxi-desktop.png": "884b1952ed56a2d46f04529e5b33659a754628b18dc7e54905952a3026a2e06b",
+      "docs/verification/screens/after/taxi-mobile.png": "d5ffe66b84a93668e1ac48e5c42b72dabc892610be0013f4cc5f360000f0a297",
+      "docs/verification/screens/before/ai-desktop.png": "cde3f0826378251664430b9b432d896c4feed0b973453a61c61b8d8595886ad7",
+      "docs/verification/screens/before/ai-mobile.png": "4c075211c643d0d790b82512a559d295e87116317ea00400bfab5bf720e39dab",
+      "docs/verification/screens/before/authError-desktop.png": "4b280ca579dbe9272074440f938966650ea6d8e3ab1c2006a414607adb92a890",
+      "docs/verification/screens/before/authError-mobile.png": "1299bd40f0d5e26079967a70cb361fe048c23cff13404bb893bd78e978841dd3",
+      "docs/verification/screens/before/calc-desktop.png": "cd1f6abadc037ca4e82bf892a155cf3ca441d4ada1c8f84cebe85b0d5463124f",
+      "docs/verification/screens/before/calc-mobile.png": "b23549ee79fcaedb120859fbe4b23b400027fd80a5e80cbe540e7b6763bc6743",
+      "docs/verification/screens/before/consent-desktop.png": "b4935c618c664be26246a895d1cd88a588bd8b9dde186c9d7b8557682959e7c9",
+      "docs/verification/screens/before/consent-mobile.png": "0dd5fae0b18a3d229a6d9fe127b88e79a2ae734f40f7f5a6e166a5398a00a8df",
+      "docs/verification/screens/before/contact-desktop.png": "2c5eabe9f7ff8180cb916763d40c2abe29cae173533450081b08749794a3147c",
+      "docs/verification/screens/before/contact-mobile.png": "60148f051c6cba160b2bec429a65c5be96fa4654dc53107747e2dce2f6a201a6",
+      "docs/verification/screens/before/create-desktop.png": "07e2d6ff0333754b917d672ff17ecbf323a062e6fe7f14238ab07210bf67bb75",
+      "docs/verification/screens/before/create-mobile.png": "33b6bcc129ac0a362e40ce455a10325830cf62f7b67864ba12095846a7d99672",
+      "docs/verification/screens/before/group-desktop.png": "7c4b9e398259c9a28fd37bf75d6a8af426a3c6d0aaf2736d571d1d0283399553",
+      "docs/verification/screens/before/group-mobile.png": "72fdb61ad292e78b50a78c91d1e20e9910e464304fbd04faa4d7b07598d16ab5",
+      "docs/verification/screens/before/groupTaxi-desktop.png": "d9f21c8dfd1eff795842677f0bbc323a26d9826dba23ac063f73e915be12f3fc",
+      "docs/verification/screens/before/groupTaxi-mobile.png": "a961a4e92e0df936032d0d7e585a09e86c5dddc34ec4390427ca9ca24a722825",
+      "docs/verification/screens/before/guide-desktop.png": "509052066f088f37c8b3c8c5c9f3a37e486cc4b2c27d4f2a123517b04dc820e7",
+      "docs/verification/screens/before/guide-mobile.png": "6d08d0249b89f801d246a814ce59ed7580d5ce92a53313a629510e3cbf44e4fe",
+      "docs/verification/screens/before/history-desktop.png": "0a8f58c1d27cbd6d3b45a10ea6300251325494fb688ae3d5106bc35261d00d4b",
+      "docs/verification/screens/before/history-mobile.png": "f3a6113ad6b6f37e23cad7ee708751316c2116bd769536c29184c9d87d92e69e",
+      "docs/verification/screens/before/home-desktop.png": "e16d583202e62f7cf6e7e2b462d15d7c3856d6b758189fe8e5a2936f2b09d769",
+      "docs/verification/screens/before/home-mobile.png": "1ed8eccf71f4eb0888f2cc5b771c1d084d3bb2bc129bab21b4f19ff1082c78b6",
+      "docs/verification/screens/before/join-desktop.png": "e01315dcff2c7ab904883880d8be4118e5282f0d09dd7b454e5b5f0fd1bb8892",
+      "docs/verification/screens/before/join-mobile.png": "ca6550908501e933cb1d1a03961a439670754bab8e96d3f9dba788700cfc8f9d",
+      "docs/verification/screens/before/liff-desktop.png": "0cb716a2d1a77f56708d1344be5d2dc581f93722e25293ff9df0818470fa2347",
+      "docs/verification/screens/before/liff-mobile.png": "dfd7434600c7f9e689452a78c1d747453ba96eadfb5f9cf6340167db0b1b95b0",
+      "docs/verification/screens/before/liffInvite-desktop.png": "618b5d73c95fea4bd5fbe34a0a52156a283665a78df89412a3f686bc5f128f08",
+      "docs/verification/screens/before/liffInvite-mobile.png": "23eb85938f21dc45d4b1d53c8dfd88299b8beff0887a7e1ef14df73fb0f39503",
+      "docs/verification/screens/before/line-desktop.png": "3db2a1fa0ac1d4c52585d1b5280e78eb61b637d0992dfd3a4ad0794eb8f7b9c9",
+      "docs/verification/screens/before/line-mobile.png": "0f2a1f30ac5ce1dfd2f5f1906f46ccb5da4a00a29331cc918b5f31d40b7640f8",
+      "docs/verification/screens/before/login-desktop.png": "0211de44b119175a3bc360465714cd5bd3d3962a8f5a502ba12e634256f3cfa8",
+      "docs/verification/screens/before/login-mobile.png": "13936c8e32b3a24c4cb330c260be8b86253757e79ce3d19483ba0a12c4794ee2",
+      "docs/verification/screens/before/menu-desktop.png": "49ca321a73053dcf7c5d6cedb650a4a8e6180723bc41b77450fbfb61897eb85d",
+      "docs/verification/screens/before/menu-mobile.png": "35e9c78aa5fbad174b4604fb23b9614ee2c3d8d2a86017dad6d2247aba4d33a3",
+      "docs/verification/screens/before/orders-desktop.png": "5a9d161212934a440fb44764f7a3fe23de4ec6ce54d523bcd6ffb4d0b3bbb5b6",
+      "docs/verification/screens/before/orders-mobile.png": "83dbde6f3cfafcfd6e8f8184af4ec7bee07754ceba566dd4dea0bc47394d8399",
+      "docs/verification/screens/before/privacy-desktop.png": "ef01bfcdbdcb0cce465c69b55e9e3619e5dea79da9d7cb72a145c020633f7b0a",
+      "docs/verification/screens/before/privacy-mobile.png": "0ce3a5ab79c22144468e5ce316f40b6055aa41e73b012a5b5aa20edac2ba14a3",
+      "docs/verification/screens/before/record-desktop.png": "4732af35f70d3079cdfbb2b1c03b55519fae7c9cf9383339814083ce890c0bc9",
+      "docs/verification/screens/before/record-mobile.png": "99b70129fff9aff9a3d5ab036e19fc52687584bc730d5d2293deb07b3647e799",
+      "docs/verification/screens/before/settings-desktop.png": "87096005d781319afc84cf0498577f49a0a023e0a8203c8d1c64246d68546f92",
+      "docs/verification/screens/before/settings-mobile.png": "0b0ec784a1fefdd5ad93b4e95b686cf5c1c55419967d2a648a94b6d394b85dd2",
+      "docs/verification/screens/before/solo-desktop.png": "497041919f7b53ae83f0d7d68fa5664b0e392ffed64ecc725c7074541d1a0582",
+      "docs/verification/screens/before/solo-mobile.png": "30fac6371bce2f781bee87751a6677ac31a8de0a7ebfa36fe5569323c72bd76e",
+      "docs/verification/screens/before/soloDetail-desktop.png": "262e1ac995c935c839db09eddfafae5af529464cbb23fb7113bba19ca29872d7",
+      "docs/verification/screens/before/soloDetail-mobile.png": "8226b30805a1b0a680ad821ca2b064bbfb0a9b17695650d112180ca14b9dc871",
+      "docs/verification/screens/before/taxi-desktop.png": "8f395c82e52d5a6caf90d934aa478319b08910c98622e1234c2a3d94cfc17334",
+      "docs/verification/screens/before/taxi-mobile.png": "28917563b3198b7e823215d79510752e2335739b8295997b86a23caabe7f290e",
+      "docs/verification/typography.md": "c25c9224d52910c7691fa989bae26d8555fb6ad945c43bc529191852ffa191a2",
+      "docs/verification/wording.md": "f06c68ee904dcee618218a92ba838f126303f871bbe4e1462e0029b866adb403",
+      "lib/ai-setup.ts": "3696c3011f6067f90fe63b1117234c019a2566bf045cca0d880fee34c0b059cc",
+      "lib/auth/client-user.ts": "852a1cf41776a71427165691b1f421912d9061c4585afa9e6e1058927d45fe49",
+      "lib/auth/index.ts": "896ce33bceff7a9a6acfdf0bbbfc2d324a231f9da5c09168592b0687ff52ebf0",
+      "lib/auth/login-config.ts": "cedadfb304068956dd91a54173bc7e6dc1ab32e18e4cd24a5cb8fff3a2c7d743",
+      "lib/auth/permissions.ts": "435d2730ae27e1f51a10e8d015cc02c64c2f1a4f2683d04c4f8e6035770a008b",
+      "lib/auth/request-user.ts": "87963ea6901f33ab366afd12046565e182a5ce4601e0f63908d934ccdeb78082",
+      "lib/auth/table-policy.ts": "c3ea72ca0a40964a0c879a86f51717b352caa6c2e770ed3b49ae3618830f5a1b",
+      "lib/crypto/invite-password.ts": "2535469b95fe392a03806cb3f1e0f4a31b0697bbdbf3d06c8af3628cc9f12116",
+      "lib/db/index.ts": "8fe1328de8bdeecf33374f81420ac7a525ee7e6c766bbcb7503aee7febcb022f",
+      "lib/db/migrations/0000_add_guest_and_lock_fields.sql": "307b53f3473f8a8d27e22dd1a8121c67da0b168a601915721e304366caf0eecf",
+      "lib/db/migrations/0001_neat_the_spike.sql": "30670117574f7ddf92c9440c1237c3ec437304ad329480aae15baf74f953fa10",
+      "lib/db/migrations/0002_lush_rattler.sql": "15c532b368a81d2c01103b8e611136b36f3de8515ee001275e801b82e7d3d981",
+      "lib/db/migrations/0003_remediation_integrity.sql": "d676bf2678bce61e04c58a78eb593ffdfeb8a77082daaa3e496446ac145315fc",
+      "lib/db/migrations/0004_menu_billing.sql": "b25951607de86c56ab1a28f7658b050a2d7079ab9e3372a3cdaf0518d1f58335",
+      "lib/db/migrations/0005_money_checks.sql": "00a02918b1226b3ad91114294c8efcaad83f6f8bbc788858e4b60745d92bd525",
+      "lib/db/migrations/0006_mcp_oauth.sql": "5487383b1c3df1c7fa9db3774fd1a830f5d8a944cb188c4d48e12f1e9fcb4e1f",
+      "lib/db/migrations/0007_menu_category_record.sql": "06f9c1b774bca8c1c180b22681ec894ab83b8aa75edb24e24220a9a67e49f885",
+      "lib/db/migrations/0008_payments_from_to_unique.sql": "d934cfe2fdf785fb08b28194e0311990920d1d6ee4f0887670de4caf43c3cee1",
+      "lib/db/migrations/0009_line.sql": "8c405a228599b6f0d1aa1cd69252f761579edf120b7850ce631a1662ad12d9d2",
+      "lib/db/migrations/0010_orders_shared_member_unique.sql": "6a3b0044faafddf3d6aa4020459712b04382d1f651b885265691ad704a03ca93",
+      "lib/db/migrations/meta/0000_snapshot.json": "c7206155acd40f8f00ae16dbd1d42338aa77dd9eb05d05a706971eacff88df71",
+      "lib/db/migrations/meta/0001_snapshot.json": "ea32763b5bd57ba2a90e076b2b33564ae8238b8537d7255c621f7f0979264bc5",
+      "lib/db/migrations/meta/0002_snapshot.json": "ed22bd1930433a68e4faff7604dbd4cae54b4f2e1991e13cb2dc24572563fd68",
+      "lib/db/migrations/meta/0003_snapshot.json": "cb58ceda11b0a1d4ae30fd10126945b08cbcb8fff13a131e6155074e8f2ae334",
+      "lib/db/migrations/meta/0004_snapshot.json": "e8afe694f9b8122d256e9e7d3dbacafab331b2b5b0b19b7d52a6f6afded3c5d5",
+      "lib/db/migrations/meta/0005_snapshot.json": "c1cf806a7e45116c48fd978c4b65388ece94df847215c3b94f24e80003e99ea1",
+      "lib/db/migrations/meta/0006_snapshot.json": "c863f2e6017ccaf5363bb210f270e88f7deaf01f1ebdd4486d59efd64d6e0cf2",
+      "lib/db/migrations/meta/0007_snapshot.json": "d02ecd6013fa600dec630b2c54462b2959434380d29779b6c6f272b32206d1f4",
+      "lib/db/migrations/meta/0008_snapshot.json": "13f730677b6bf577895381ed3faa9132fe2e9a8a82a0feb1c548d816da335ebf",
+      "lib/db/migrations/meta/0009_snapshot.json": "e20f94102ca84f0eb525a0d1cc86aee4137d3e9ad152971c2481a9bdfcd37c3e",
+      "lib/db/migrations/meta/0010_snapshot.json": "bac4c5e51e9f8cf0d3aa91958447b5dad032239d02a8158005bded9623f05b95",
+      "lib/db/migrations/meta/_journal.json": "861b02de526e1f28eb73c0935d0a5dacab7c804ef5d5b4878b4966b4287959fd",
+      "lib/db/schema.ts": "b1e74653dcd30f10a3338273eb79f5fbf81bcb33ec2164ed2873ae102cdd8f9f",
+      "lib/db/table-read.ts": "45a13de1b3354334ed7712b8879f7d7e3fa46fc3665a35d938fa8e59fffa80f1",
+      "lib/db/table-write.ts": "78c9ce9cb62e55e4ed8c43d4f8bf26fbf3f46b3651b6ea9d4ad5a67a06cbadcc",
+      "lib/events/table-events.ts": "11aff2fdbe288635fca297f4b80a4e0a3a221607a30df37b1eec14c5ae0528a0",
+      "lib/guest/guest-session.ts": "e6ef13d0923d0dd3eca9aa15c1c87c1c9909561828e6b8728d7790b125f5b3c4",
+      "lib/hooks/use-qr-scanner.ts": "ce9992311e0bdf89f3d06eb99a52ea955f0c5e9f6e23adb521b61b3fa3cd0ea4",
+      "lib/hooks/use-solo-session.ts": "ecd922b743f990f00538292ef71bec3be09c4308dd443746c3ac661930f1fb92",
+      "lib/hooks/use-table-events.ts": "22ed36a375ca866909435828e492d30e1cab69a80ef7a4dcb5f7c26692cc0c1b",
+      "lib/line/actions.ts": "f8cd9c892563c083651995cbed11670ad7514873689047db64f6fcaa3308cb8d",
+      "lib/line/audit.ts": "d6be7f26cccbb3340228d018c748a1e0a64a89a97a29f83c150a9ac1791ecf1b",
+      "lib/line/client.ts": "26d83a1fde4506bb7d34f6add3b5efdd6da7575be3a38772245eb2be801812fd",
+      "lib/line/config.ts": "04c8f93cd59038a1bf33e8adeb1a09f45c3534853f78150ebd188be4551a80af",
+      "lib/line/handlers.ts": "99385140f5d09b7bb1399c2bb017ab87b04de4f5c08617ef2c13e7ec12a1c7c3",
+      "lib/line/identity.ts": "78b6aec00cce9a8645c82ab92902f25ab206f47374e9bbc40f8c417643048ffc",
+      "lib/line/images.ts": "c613ce324412f921abba050798691165a514d93b6f87f2eff146ad4d97ddae32",
+      "lib/line/messages.ts": "2b50b4e5972d9d1645256d20a23fae241118952567452890ed3dce1e701d8ec1",
+      "lib/line/notify.ts": "fc8b5a4cfe7d40bf3cc315fa787d5c92d26c47386cfe256d48146ddb90b6f540",
+      "lib/line/safe-path.ts": "a8807dc029ed6cb2ca5a9923bdd0c80f855ed4c81104616d577c0e35f535cd3c",
+      "lib/line/signature.ts": "8ae98f75eec17eecadaedf080429ac6fd602f2caef36117aef2bb3bbb2647964",
+      "lib/line/state.ts": "cd4a0ee1e34a6cd2534bbc5be7b2212cac84ebe3b5d7478d15bf7253812b8446",
+      "lib/mcp/audit.ts": "2ccfc36112d03a68a91271591e8be9bc94a2b2142521ad9380d5e227616d1664",
+      "lib/mcp/catalog.ts": "1455db162d115534dd7f81871493c9b69f0384943c4ad53dc0a167f2d7b6839f",
+      "lib/mcp/compatibility.ts": "858110ea8cc86a85f1ed379021fb1a1827574ef71bf80c2570009f75b143afcc",
+      "lib/mcp/confirm.ts": "a4799dc375dea0c18342d145664c1c53f3aa8ef87d66d905f350474149b14f99",
+      "lib/mcp/tools.ts": "3fd70fec92441ee06a3d76380858ed4b868c8a5afbf10e096ad97eaac315a0d9",
+      "lib/mcp/widget/order-pad.generated.ts": "e3f2d6e74527f2e193d737325febae1b89125db16159e5ee60ac61ef6288d8ae",
+      "lib/menu/access.ts": "fa656408db144e3e565bb40a4179ee13582708b6a83d65440fd742a5288fc5c5",
+      "lib/menu/client.ts": "01ad867c21def427886989b9a22c63ea5190076a74771fdda1cc36e8e62cff0c",
+      "lib/menu/types.ts": "a7e5fd0f3dd783962656899f10d6717b24d4d4cc3f8e2b11be482ff20cc2af77",
+      "lib/oauth/clients.ts": "71163a48011f442bfb960b157691eb54fea0f960a6fe42f2d79fe2da70d53abf",
+      "lib/oauth/config.ts": "311a4c94b2aac1edcf2732d89894b14b7fed02038fc684ce00819ba4587f716b",
+      "lib/oauth/http.ts": "b57680be805a7e341b9c7b14e74ea551725f1ecbca1872211ef18dacaeecf20b",
+      "lib/oauth/scope-labels.ts": "48e02727637ecf2964ee371cd980cdbefbf0f398cf9f89cddc527d2d920cd6c8",
+      "lib/oauth/server.ts": "3e38cec38b0de597da321fb199479235955ec996d0c3730ea25ec6134bd90c63",
+      "lib/page-metadata.ts": "ec5911e108d87d5167da48e46ad6f1c4cc5f813da7aa6bf6fc378573814b3280",
+      "lib/security/origin-check.ts": "37eea4f9481bd1f08286b491206fd696c1207a2e45d41f7956beb0d264817ab7",
+      "lib/security/rate-limit.ts": "3a8d3b47bfbcc8aee1e05e0b4cb9c36b89c84f45bb9be9130973ad3ecc302f34",
+      "lib/security/read-json.ts": "ee5040e66f4b50637652787efb9260d6199d7b4f6d0ac8fcaefd650111b44ddb",
+      "lib/services/account-merge.ts": "250894496e6a8904ef18a6f5ec0a000812084550428e184370a3cece9559e313",
+      "lib/services/bill-inputs.ts": "31da87e2b1d34fc4868a2587256dfdedf68e16a570277c436e2a59a0040776ea",
+      "lib/services/invite-password.ts": "c7b70500c44bf452283a83bbabf404b9b1a28e239757b23a6b33573c10e2dd35",
+      "lib/services/members.ts": "0573827b50f0a6f82e7cf1a25e842ee432b0900c683cb2281dbba52fb5baffc1",
+      "lib/services/menu.ts": "ad5581d29c28840e61a5a228bc768fe295075114b0961cb193a51048d72c34a4",
+      "lib/services/orders.ts": "1e54dcee8557d1245d25378c683cd7349fa2e5f98945c6c6eab4a187fe881414",
+      "lib/services/record.ts": "ad50e4f0a22e5ad31d162511537f9f44f020e658da4dd418da8aa7235d33f73e",
+      "lib/services/settlement.ts": "a07df360ed6e0f274e0cfd9288e0e2011781264232796e951c87908b5f04e050",
+      "lib/services/table-index.ts": "c7387e7ec6fe7c623d27e0d3124e7d7f621f7b04be0ad8f57631c7f59a302fde",
+      "lib/services/table-view.ts": "aa0921f2fabc03d631c963d1ce948b91f3629e3ffa817f006fc344df1602274c",
+      "lib/services/tables.ts": "b4df8324b3b9006d786afa9a20b17e5cdbaa0e73d39c83fe232089f0eb3754d7",
+      "lib/services/taxi.ts": "a7e3646bfd6ed184164d23010475e10442736765dbf89462574e684496126bac",
+      "lib/site.ts": "ec0e473eae9ecc86840d151103670d92d48418f5d422c56767122d34a39eea53",
+      "lib/types/group.ts": "f9e516d7ed759905e713a85ab30db0b52ea839e04331df2cc4dad898612cfe03",
+      "lib/types/solo.ts": "cc83e059a858b7507d2c3e1a816a213b64e3491484d472e287f3f81a8943a932",
+      "lib/types/taxi.ts": "61c3aac25137f7052588e4d86239669a3de5fefa829191e6a2f92379d3887c28",
+      "lib/utils.ts": "e46429536f43f5910f5b2b0c50bb2769b510a4558bb4b5d20a3b0a9091dbf7c3",
+      "lib/utils/bill-adjustments.ts": "aceec4f62429ff76c793e5b096cc8afe1de3d5f5a530859b897e47fbebe94d91",
+      "lib/utils/billing.ts": "30c879d9f45fea444da6773f7df0cb76ef096e1417ba4419d832573afcc83f46",
+      "lib/utils/calc-input.ts": "8690a522d842449e18a3ccbba33e87869d991c461f387951c188f3d5ad57030e",
+      "lib/utils/event-label.ts": "1739735a36610685323e955a2903eae1c19f69d8528601dcac3ac99c98445895",
+      "lib/utils/export-bill.ts": "7a97a853f85aee4dfd332d758623abad38abcc79ee84b94738dd8595963d4288",
+      "lib/utils/format-settlement.ts": "9c00e8d7f53c9509923f457ea52121d8515379c89635c226e6d1c31565ce82c6",
+      "lib/utils/format.ts": "4e751e34e9e833289bb44c3dc59c105062e8fb07779a0f3447dd54d8d76e6211",
+      "lib/utils/invite-token.ts": "0c52dde8a29ea430e4022526897796b41d7aa7ec9f7bb37d2767aa7d4b356226",
+      "lib/utils/money.ts": "5b1b0122286608137b95085a4fd931dbd694b8fb4e80f31e7bcc0e6978e82d81",
+      "lib/utils/my-payment.ts": "96a1e77f8366c05a2e4508afedb45ed74121cbdee3c8a862a2e7f9b5c30e711f",
+      "lib/utils/order-ledger.ts": "cb1eddedeaefa14a032c831eff39ee613d9205a5bf6f70ffeb0ac55c41a8e6d7",
+      "lib/utils/payee-note.ts": "18111ba9b55b0c949326aab7d0402f481c965c265478eec6b95e74b701139aae",
+      "lib/utils/quick-split.ts": "455cb697cba95dedcc36e9c6c3372cede0b43433dce0a8ae968d15c5e8e5ac2c",
+      "lib/utils/search.ts": "c6b4ae81d8c9228af02f00c349a6ede9b9006559c811c5a5225535fc17025826",
+      "lib/utils/settlement-settings.ts": "8b13def9c511c0926c06841b56dc53a7fbf98a1aecdaee286e4b40f944e473d6",
+      "lib/utils/settlement-snapshot.ts": "563fea5cb6fac373caa08fbda5529cd8b16490b7f534ce53860a530c9c79aaf6",
+      "lib/utils/settlement-transfers.ts": "4a4060cdeb06b57f73c2b43888ca6fb0fd2241b982f0edfebe7d30fdb266c2ff",
+      "lib/utils/share-amounts.ts": "3e8de6aceaf897d352a6e36894ed9a86d42988318c4daf46d46810870ca92dc9",
+      "lib/utils/shared-order.ts": "59c22163f4469049d123ab731c510708719e7148d29898e9ae7e807b607de1e6",
+      "lib/utils/solo-order.ts": "ea8644121972da560877cdab4fad4668a3b7c578e5a4be883ac11927612e4a3f",
+      "lib/utils/taxi-calculation.ts": "3d5ac0c2290482e57d367a07a65d3a35870c0f81e9f7a8a51ef9ca3c53f15c13",
+      "lib/utils/taxi-shares.ts": "28c0a54be757ee663dc6af8289e132f4f731542799f1df89d698c44ddb338b87",
+      "next.config.mjs": "632231df54170fde8400a5360b7c77b1364d630d70f9469d4d98a8aefe02eaf7",
+      "package.json": "7a5bf2bb73890676560c74f9796a09a2e0da8b9dd59ce5e0a7f6a6f30b8d23bb",
+      "pnpm-lock.yaml": "8e60eb8d54aaf87af7198650441fc6f253efde1ce572ee3342326ec3b400a72f",
+      "proxy.ts": "ddcf352370ad770bc02e2d2d05c248388d4bff636a495e60c61c5e2cc40b1545",
+      "public/apple-icon.png": "014345b88bedfae591b40b2d78d2df385fabe911e328a832aa8a3f7bfc6558d1",
+      "public/apple-touch-icon.png": "014345b88bedfae591b40b2d78d2df385fabe911e328a832aa8a3f7bfc6558d1",
+      "public/brand/google-g.png": "d1ce9c2af0b10a7333abc99bc706f9a6a199e5b65bf3e3009624f076b8638e6a",
+      "public/brand/line-login.png": "b3d3c91217e979882e2e947c219d299bd471b5305c3714276636111ac70f0688",
+      "public/guide/ai-settings.png": "ef71ee95d3d6e671d0843395b99f4c677242b25cdb7399c2e26ebc4030e03a9f",
+      "public/guide/consent.png": "6abb578e98f6f84ed72c62bef720e5e33ecb15339f10d4950790a564e813e939",
+      "public/guide/orders.png": "5d988dbc558bc47fa7659d710b52b05d9921e60ad9c3f9afcbc2626554ebef00",
+      "public/guide/receipt-sample.png": "e4c1fd9e7bc87f9745b87615b28131674b1b7cbaf60441f52b559d0ab47de827",
+      "public/guide/settings.png": "18c21e65c435d272b2c3ea5a950765d70ea2b6d3ed078e568375fbe93b8527c8",
+      "public/guide/taxi-example.png": "79935c4cb4daefdc177c7a4818f51dcab55a7b6441ac1ffd9bdbeb294630601b",
+      "public/icon-192.png": "cbf849368ff2ab147611c4ad2db48964f75d779654a811ac3dbd9f99b81e2c5d",
+      "public/icon-512.png": "37e3eacdfbbaea1112ff650e71314dae5c5150c17f5793a2ca9a215da42d56dc",
+      "public/icon-dark-32x32.png": "1826e421112cb688984d895f7ca1130a32357b956bf76c4d2a7945b57ba3a861",
+      "public/icon-light-32x32.png": "1826e421112cb688984d895f7ca1130a32357b956bf76c4d2a7945b57ba3a861",
+      "public/icon.svg": "f5c57156d6b33dc02ed484a3178cc096d036f91d3c9133d09ce95cb7a0bbf49f",
+      "public/licenses/Inter-OFL.txt": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
+      "public/licenses/ZenKakuGothicNew-OFL.txt": "0fac78a235c98d640cb06332eb5362c211d86fa03c011df438c35005d22ad2c7",
+      "public/licenses/lucide.txt": "1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc",
+      "public/licenses/order-pad.txt": "f9ceee8ec3b65c14152617dcb17f84e03876e5926e6dc963c0091993bbee815e",
+      "public/licenses/shadcn-ui.txt": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f",
+      "public/manifest.json": "0dd187d3455063e7d4071f57c83971bb37ca704b1d6752daf82c39af8f7522af",
+      "public/offline.html": "48be49a9ea8e72232e6b69d968bb9899525cd5ba7ce967002a56e04bdc9d2479",
+      "public/sw.js": "d112f7c366782f2599cfc783fac09e4c7c5f3d85ec207e960d6f24d4c5b4fabe",
+      "scripts/check-build.mjs": "69827cf7a803c7b67ad59a76c6babbd449c949470877cd0597dfec2b4f4341bb",
+      "scripts/check-login.mjs": "74c30c3bf37c85908cac72db2479d7aa1574c1290fb54f75f429a9dbc64976f8",
+      "scripts/knowledge-check.mjs": "59444f164b5b64c72c87ff6c2c1185b32ee7ecfbc097f5dfae2313dfe4e9693e",
+      "scripts/mcp-smoke.mjs": "20fb2668f4b6e780a83d85502a8808e60c1b29b7c4ad019134416b440cce21bd",
+      "scripts/remediation-http.mjs": "56c3c8b138c3f0701a1f07a151ac85cf248eb00afcf696e72303607772bdacdc",
+      "scripts/remediation-pages.mjs": "788b29a8324a56284545d764065cd1ba140368713a538a67505d3ec6ed34e0d4",
+      "scripts/remediation-permissions.mjs": "a8eb063f31f4aa59724ed3fc4be7924377cd12231690f27e3214b3911a8f509a",
+      "scripts/remediation-readiness.mjs": "a4b6017ae1230cf0e7bb7851437076785c82ee9c57d02bc90c0ca305f6975ce4",
+      "test/ai-setup.test.ts": "866d5446a15e9317ef2e81c6dbad57f50aa9f04503af61dcad0dfe436749907f",
+      "test/billing.test.ts": "3c242aee10987c59d2764a3dc4e60916de398d4866d2d1f419c40751be378e88",
+      "test/health.test.ts": "74bcf41f313ea4e71ae29d3a69b4b3700ff71fffae5921f247e72002e8413803",
+      "test/integration/server.integration.ts": "b8df706f080aff3261481bb8b6d83235af2c7a0fb4c4b5750e89c77955028737",
+      "test/line-cards.test.ts": "4073777066917e5a8383dab2f235a439b0da46df6119fab68a02452be7827ff4",
+      "test/login-config.test.ts": "b8c412bef9df1f9047a1b54d487ffae0acca8f6a198b61cc8c4348dbe3612a45",
+      "test/mcp-oauth.test.ts": "dcff927ab9b332146ade8f2f6a27180ef8bda0600a4b45ee04230e431d0848c7",
+      "test/menu-api.test.ts": "c610ba83f81250ad87fcbabbbe8623c9ef3b9de3e83b08f2fb16881742ee7160",
+      "test/money.test.ts": "c1f97d3ae5b144e83b5dd49c5f77997463aee22ac93e8a0919ce2be1f96b3bad",
+      "test/multi-payer.test.ts": "c2681cea9779a36b3cfb4f30cd49d4b5f3b6cbaec376c29f57caee34e8acb3c8",
+      "test/my-payment.test.ts": "1e046086de17ab28d26ada88d96527e8c51454eb28338e9ea8e0c967d11065ed",
+      "test/oauth-reconnect.test.ts": "a5e77ce2b9546068f050a5476006463a6a68792cb64f75956e8ed41055eac99c",
+      "test/open-orders.test.ts": "6c9cd3b2b4a62cc3dd3be95c138ab526fab9efac20ba509a7e654b14072b082f",
+      "test/order-ledger.test.ts": "d33c9ff149ef1a5559db970ea442a78319a2d65921d4dfbca8b94effd02b6d08",
+      "test/quick-split.test.ts": "8c2598530e7d56437b276a4cd11cd12fd6c0d5e4862e8acdcd82ba2de3cb050c",
+      "test/service-worker.test.ts": "78e3136e2eb3cfff1b2ca34628053749d925fd1ff0b79e162150d8c269dcc46d",
+      "test/shared-order-merge.test.ts": "1e5d427f7ad71159e6e29ddd077ea34ff91867ad93cd23efbaed990d8a892a51",
+      "test/solo-order.test.ts": "9254072291be769d64d4c173cb123a3530b65686e1d92c775031d4d7460f880c",
+      "test/taxi-calculation.test.ts": "b9bef9e3f71656b845ad32c917338bc7dfbd7c81bafae785a58eac946cc7d52d",
+      "test/taxi-draft.test.ts": "f4b837f4fc7c4babd4248726ff17656318fde74c3aa1866291a7c62c969900d0",
+      "widgets/order-pad/index.html": "0e33c0b885ca7ca0117caf9752406aac3ea76f5c9beec5d50b374ae1e00ae449"
+    },
+    "knowledge": {
+      "docs/05-ui-ux-information-architecture.md": "33403d0103ef4edc610f3d61d9de4747f8aa79126bb1e8bbb72ff6e8eba080a6",
+      "docs/UI-UX設計チートシート 2026年版.md": "f87916be956120a3a4deb6eb654f1fc0f6567f45b55d10713d809f595bf6c635",
+      "docs/site-production-contract.md": "bd455cd610cf26e46d31707a515f618bc5795eef3cc846a65579ebc524c58799",
+      "tech-stack/11-testing-tooling-ci.md": "31ac0761d54e9fb530dc23c909c912627d5edb77eeefd6d6d2c41dcd4f75c02b",
+      "tech-stack/17-coding-guidelines.md": "4d413f23460e6e6955f9816453816b3f2a4853f4ab75d1e6a7abc0550cd523f7",
+      "web-gimmicks/08-responsive-performance-accessibility.md": "975ea173fa6662816f211f3842ac2cdf792c4b10eb9359aa108afc77e7938422",
+      "web-writing-typography/00-method-and-core-decision.md": "38eba92511d7e6099e515e6e1b918ddcdc75c91065dbdff4628a392dd9fe3f57",
+      "web-writing-typography/12-copy-typography-system.md": "56307241aab2e0b3942c3bd4e803ffbe36bc74c44ca5bf2e194ce0b8ee4312bd",
+      "web-writing-typography/17-ai-smell-checklist.md": "469c333834a5369ec84cec995b6d5f76526949bceba136ca1d13e04bb3eb749c"
+    }
+  },
+  "auditRoot": "docs/verification"
+}

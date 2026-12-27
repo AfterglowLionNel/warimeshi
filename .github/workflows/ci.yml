@@ -74,5 +74,5 @@ jobs:
           ssh-key: ${{ secrets.DESIGN_MOTION_KNOWLEDGE_SSH_KEY }}
           persist-credentials: false
 
-      - name: Knowledge and audit integrity
+      - name: Knowledge compliance
         run: pnpm knowledge:check

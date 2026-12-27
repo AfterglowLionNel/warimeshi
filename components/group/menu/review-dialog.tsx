@@ -55,9 +55,7 @@ export function ReviewDialog({
       >
         <DialogHeader className="border-b px-5 py-4 pr-12 text-left">
           <DialogTitle>注文の確認</DialogTitle>
-          <DialogDescription>
-            だれの・何を・いくつかを確かめて登録します。金額は{priceLabel}です。
-          </DialogDescription>
+          <DialogDescription>金額は{priceLabel}です。</DialogDescription>
         </DialogHeader>
         {/* 登録の途中や、結果が分からない間に変えた数量は送られないので、変えられないようにする。 */}
         <OrderFields disabled={busy || uncertain} className="py-4">

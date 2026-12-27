@@ -53,7 +53,7 @@ export function AdjustmentDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>免除・割引・ルーレット</DialogTitle>
-          <DialogDescription>結果は確定前の負担額に反映されます。</DialogDescription>
+          <DialogDescription>選んだ内容で、各自の負担額を計算し直します。</DialogDescription>
         </DialogHeader>
         <fieldset className="min-w-0" disabled={locked}>
           <div className="flex gap-2 flex-wrap justify-between items-center">

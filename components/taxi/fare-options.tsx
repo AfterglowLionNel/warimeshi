@@ -143,7 +143,7 @@ function FareForm({
     <>
       <div className="fare-options-body">
         <DialogDescription className="mb-3">
-          概算用の料金例です。利用する会社の料金に合わせて変更できます。
+          最初に入っている金額は一例です。利用する会社の料金に合わせて変えられます。
         </DialogDescription>
         <select
           aria-label="料金例を選んで反映"

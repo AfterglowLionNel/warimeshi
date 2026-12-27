@@ -65,7 +65,10 @@ export async function createMenuItems(
 ) {
   const parsed = menuCreateSchema.safeParse(raw)
   if (!parsed.success)
-    return NextResponse.json({ error: "商品名と整数円の単価を確認してください。" }, { status: 400 })
+    return NextResponse.json(
+      { error: "商品名を入力し、単価は0〜10,000,000円の整数で入力してください。" },
+      { status: 400 },
+    )
   const data = parsed.data
   return tableWrite(
     tableId,
@@ -84,7 +87,7 @@ export async function createMenuItems(
       if (previous) {
         if (previous.userId !== userId || previous.payloadHash !== hash)
           return NextResponse.json(
-            { error: "同じ保存操作の内容が変わっています。メニューを確認してください。" },
+            { error: "保存したあとに内容が変わっています。メニューを確認してください。" },
             { status: 409 },
           )
         return NextResponse.json({ success: true, replayed: true, added: 0, skipped: 0 })

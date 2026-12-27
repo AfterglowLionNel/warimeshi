@@ -162,7 +162,7 @@ export function TaxiResults({ draft, calculation, table, record, hint, onPayee }
               </p>
               <p className="line-note">
                 ほかの{people - 1}人が、自分の分をそれぞれ返します。
-                {table && "立替者は共有文だけに入ります。"}
+                {table && "立て替えた人は、テーブルの記録には残りません。"}
               </p>
             </>
           )}

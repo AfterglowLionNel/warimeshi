@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   const parsed = createTableSchema.safeParse(rawBody)
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "リクエストの内容が不正です", details: parsed.error.issues.map(i => i.message) },
+      { error: "入力を確認してください", details: parsed.error.issues.map(i => i.message) },
       { status: 400 },
     )
   }

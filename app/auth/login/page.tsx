@@ -50,7 +50,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               </p>
             )}
             <LoginButtons callbackUrl={to} available={webLoginAvailable} />
-            <p className="note">初めて使うときは、選んだサービスでアカウントを作ります。</p>
+            <p className="note">初めての方は、選んだアカウントでwarimeshiに登録されます。</p>
           </>
         ) : (
           <>

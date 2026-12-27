@@ -111,7 +111,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
         .limit(1)
 
       if (!member) {
-        return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
+        return NextResponse.json({ error: "このテーブルに参加していません" }, { status: 403 })
       }
       if (options.ownerOnly && lockedTable.ownerUserId && lockedTable.ownerUserId !== userId) {
         return NextResponse.json(
@@ -141,10 +141,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
         .orderBy(tableMembers.joinedAt, tableMembers.id)
 
       if (members.length < 2) {
-        return NextResponse.json(
-          { error: "割り勘には2人以上のメンバーが必要です" },
-          { status: 400 },
-        )
+        return NextResponse.json({ error: "割り勘には2人以上の参加者が必要です" }, { status: 400 })
       }
 
       // Get all active orders
@@ -189,7 +186,7 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
         new Set(paidBy.map(p => p.memberId)).size !== paidBy.length ||
         paidBy.some(p => !members.some(m => m.id === p.memberId))
       ) {
-        return NextResponse.json({ error: "会計者がメンバーに存在しません" }, { status: 400 })
+        return NextResponse.json({ error: "立て替えた人を選び直してください" }, { status: 400 })
       }
       if (paidBy.reduce((sum, p) => sum + p.amount, 0) !== totalAmount) {
         return NextResponse.json(
@@ -306,7 +303,10 @@ export async function settleTable(userId: string, body: SettleBody, options: Set
         .for("update")
       if (new Set(existing.map(pairKey)).size !== existing.length)
         return NextResponse.json(
-          { error: "重複した支払い履歴があります。管理者による照合が必要です。" },
+          {
+            error:
+              "支払いの記録が重複しているため、会計を確定できません。お問い合わせからご連絡ください。",
+          },
           { status: 409 },
         )
       const byPair = new Map(existing.map(p => [pairKey(p), p]))
@@ -400,7 +400,7 @@ async function readSettlement(db: TableReader, userId: string, tableId: string) 
     .limit(1)
 
   if (!member) {
-    return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
+    return NextResponse.json({ error: "このテーブルに参加していません" }, { status: 403 })
   }
 
   // Get table settings
@@ -613,7 +613,7 @@ export async function setPaymentPaid(
         ) {
           return NextResponse.json(
             {
-              error: "注文やメンバーが変わっています。会計を更新してから支払いを記録してください",
+              error: "注文や参加者が変わっています。会計を更新してから支払いを記録してください",
               code: "stale_settlement",
             },
             { status: 409 },

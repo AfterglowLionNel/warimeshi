@@ -66,7 +66,7 @@ export default function AiGuide() {
           permission={
             <Screen
               name="consent"
-              caption="架空のアプリでの例です。戻り先や操作は接続先によって変わります。"
+              caption="「サンプルAI」のところに、接続するアプリの名前が表示されます。戻り先と許可する操作も、アプリによって変わります。"
             />
           }
           disconnect={

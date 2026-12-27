@@ -99,7 +99,7 @@ export async function joinOrAddMember(
       // オーナーはロックをバイパスできる
       const isAutoLocked = table.autoLockAt && new Date(table.autoLockAt) < new Date()
       if ((table.isLocked || isAutoLocked) && !isOwner) {
-        return NextResponse.json({ error: "このセッションは参加を締め切りました" }, { status: 403 })
+        return NextResponse.json({ error: "このテーブルは参加を締め切りました" }, { status: 403 })
       }
 
       // Check invite password (only for non-owner regular joins)
@@ -189,7 +189,7 @@ export async function joinOrAddMember(
         // Regular member join - check if already a member
         const alreadyMember = await isUserTableMemberWithGuest(userId, tableId, isGuestUser, db)
         if (alreadyMember) {
-          return NextResponse.json({ error: "既にこのテーブルのメンバーです" }, { status: 400 })
+          return NextResponse.json({ error: "すでにこのテーブルに参加しています" }, { status: 400 })
         }
 
         try {
@@ -288,7 +288,7 @@ export async function renameMember(userId: string, memberId: string, displayName
     .select({ tableId: tableMembers.tableId })
     .from(tableMembers)
     .where(eq(tableMembers.id, memberId))
-  if (!initial) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 })
+  if (!initial) return NextResponse.json({ error: "参加者が見つかりません" }, { status: 404 })
   return tableWrite(
     initial.tableId,
     "member:joined",
@@ -299,7 +299,7 @@ export async function renameMember(userId: string, memberId: string, displayName
         .select()
         .from(tableMembers)
         .where(and(eq(tableMembers.tableId, initial.tableId), eq(tableMembers.userId, userId)))
-      if (!member) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 })
+      if (!member) return NextResponse.json({ error: "参加者が見つかりません" }, { status: 404 })
       if (
         (!caller && table.ownerUserId !== userId) ||
         !canManageMember(userId, table.ownerUserId, member)
@@ -334,7 +334,7 @@ export async function removeMember(userId: string, memberId: string) {
     .select({ tableId: tableMembers.tableId })
     .from(tableMembers)
     .where(eq(tableMembers.id, memberId))
-  if (!initial) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 })
+  if (!initial) return NextResponse.json({ error: "参加者が見つかりません" }, { status: 404 })
   return tableWrite(
     initial.tableId,
     "member:left",
@@ -345,17 +345,14 @@ export async function removeMember(userId: string, memberId: string) {
         .select()
         .from(tableMembers)
         .where(and(eq(tableMembers.tableId, initial.tableId), eq(tableMembers.userId, userId)))
-      if (!member) return NextResponse.json({ error: "メンバーが見つかりません" }, { status: 404 })
+      if (!member) return NextResponse.json({ error: "参加者が見つかりません" }, { status: 404 })
       if (
         (!caller && table.ownerUserId !== userId) ||
         member.isMaster ||
         member.userId === table.ownerUserId ||
         !canManageMember(userId, table.ownerUserId, member)
       ) {
-        return NextResponse.json(
-          { error: "このメンバーを削除する権限がありません" },
-          { status: 403 },
-        )
+        return NextResponse.json({ error: "この参加者を外す権限がありません" }, { status: 403 })
       }
       // 参加者を消すと注文と支払いも一緒に消える（外部キーの cascade）。有効な注文と、
       // 支払い済み・受け取り役の記録は消さない。削除済みの注文と未払いの行だけなら外せる。

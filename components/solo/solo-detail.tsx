@@ -363,7 +363,7 @@ export function SoloDetail({ sessionId }: { sessionId: string }) {
                     {memo.status === "saved"
                       ? "保存しました"
                       : memo.status === "failed"
-                        ? "入力を保持しています"
+                        ? "まだ保存できていません"
                         : "このブラウザーに自動保存"}
                   </span>
                   <span>{memo.draft.length}文字</span>

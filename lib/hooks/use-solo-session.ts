@@ -77,7 +77,7 @@ export function useSoloSession(sessionId: string) {
       error instanceof Error &&
         (error instanceof RangeError || error.message.startsWith("保存データ"))
         ? error.message
-        : "端末に保存できません。ブラウザーの保存設定・空き容量を確認して再試行してください。入力はこの画面に保持しています。",
+        : "この端末に保存できませんでした。ブラウザーの保存の設定と空き容量を確認して、もう一度お試しください。入力した内容はこの画面に残っています。",
     )
   }, [])
 

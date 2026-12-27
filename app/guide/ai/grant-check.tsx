@@ -24,7 +24,7 @@ export function GrantCheck({
             すると、許可したアプリを確認できます。
           </p>
         )}
-        {result.status === "off" && <p>この環境ではAI連携を利用できません。</p>}
+        {result.status === "off" && <p>現在、AI連携を利用できません。</p>}
         {result.status === "error" && (
           <p>連携状況を読み込めませんでした。通信を確認してからもう一度お試しください。</p>
         )}

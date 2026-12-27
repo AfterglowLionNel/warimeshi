@@ -28,7 +28,7 @@ export const orderInsertSchema = z
       .nullable()
       .optional()
       .transform(v => v ?? null),
-    unit_price: z.number().int("単価は整数円で入力してください").min(0).max(10_000_000),
+    unit_price: z.number().int("単価は整数で入力してください").min(0).max(10_000_000),
     quantity: z.number().int().min(1).max(10_000),
     line_total: z.number().int().min(0).max(MAX_ORDER_TOTAL).optional(),
     shared_group_id: z.string().uuid().optional(),
@@ -50,7 +50,7 @@ export const orderInsertSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["member_ids"],
-        message: "共有する参加者が重複しています",
+        message: "シェアする人が重複しています",
       })
     }
   })
@@ -127,7 +127,7 @@ export async function createOrders(
       // Check if user is member
       const isMember = await isUserTableMemberDirect(userId, tableId, db)
       if (!isMember) {
-        return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
+        return NextResponse.json({ error: "このテーブルに参加していません" }, { status: 403 })
       }
 
       const [previous] = await db
@@ -194,7 +194,7 @@ export async function createOrders(
           )
         if (membersInTable.length !== referencedMemberIds.length) {
           return NextResponse.json(
-            { error: "指定されたメンバーの一部はこのテーブルに存在しません" },
+            { error: "参加者が変わりました。注文する人を選び直してください。" },
             { status: 400 },
           )
         }
@@ -367,7 +367,7 @@ export async function updateSharedOrder(
         )
         .orderBy(orders.id)
       if (!group.length)
-        return NextResponse.json({ error: "共有注文が見つかりません" }, { status: 404 })
+        return NextResponse.json({ error: "シェアした注文が見つかりません" }, { status: 404 })
       if (
         data.expected.length !== group.length ||
         new Set(data.expected.map(o => o.id)).size !== group.length ||
@@ -378,8 +378,7 @@ export async function updateSharedOrder(
       )
         return NextResponse.json(
           {
-            error:
-              "注文が更新されています。一覧を最新にして、共有注文全体を選び直してください。入力は保持しています。",
+            error: "注文が更新されています。一覧を確認してからやり直してください。",
           },
           { status: 409 },
         )
@@ -478,7 +477,9 @@ async function loadSharedGroup(
     )
     .orderBy(orders.createdAt, orders.id)
   if (!group.length)
-    return { error: NextResponse.json({ error: "共有注文が見つかりません" }, { status: 404 }) }
+    return {
+      error: NextResponse.json({ error: "シェアした注文が見つかりません" }, { status: 404 }),
+    }
   if (
     data.expected.length !== group.length ||
     new Set(data.expected.map(o => o.id)).size !== group.length ||
@@ -490,8 +491,7 @@ async function loadSharedGroup(
     return {
       error: NextResponse.json(
         {
-          error:
-            "注文が更新されています。一覧を最新にして、共有注文全体を選び直してください。入力は保持しています。",
+          error: "注文が更新されています。一覧を確認してからやり直してください。",
           code: "stale_order",
         },
         { status: 409 },
@@ -506,7 +506,7 @@ export async function reassignSharedOrder(
   data: z.infer<typeof sharedOrderMembersSchema>,
 ) {
   if (new Set(data.memberIds).size !== data.memberIds.length)
-    return NextResponse.json({ error: "共有する参加者が重複しています" }, { status: 400 })
+    return NextResponse.json({ error: "シェアする人が重複しています" }, { status: 400 })
   return tableWrite(
     data.tableId,
     "order:updated",
@@ -522,7 +522,7 @@ export async function reassignSharedOrder(
         )
       if (members.length !== data.memberIds.length)
         return NextResponse.json(
-          { error: "指定されたメンバーの一部はこのテーブルに存在しません" },
+          { error: "参加者が変わりました。注文する人を選び直してください。" },
           { status: 400 },
         )
       const total = group.reduce((sum, row) => sum + row.lineTotal, 0)
@@ -834,7 +834,7 @@ export async function mutateOrder(
       }
       if (order.sharedGroupId)
         return NextResponse.json(
-          { error: "共有注文は全体を選んで編集してください" },
+          { error: "シェアした注文は、全員分をまとめて変更してください" },
           { status: 409 },
         )
       const data = updates

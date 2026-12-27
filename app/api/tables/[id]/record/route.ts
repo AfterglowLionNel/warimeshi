@@ -12,7 +12,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const originFail = requireSameOrigin(request)
   if (originFail) return originFail
   const userId = await requestUserId(request)
-  if (!userId) return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
+  if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   const { id } = await params
   const parsed = z
     .object({ enabled: z.boolean() })

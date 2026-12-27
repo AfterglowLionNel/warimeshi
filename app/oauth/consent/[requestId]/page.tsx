@@ -108,13 +108,17 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                 {account}
               </dl>
               {loaded.client.kind === "dcr" && (
-                <p className="note">アプリ名は自己申告です。戻り先も確認を。</p>
+                <p className="note">
+                  アプリ名は、接続を求めたアプリが名乗っている名前です。戻り先も確認してください。
+                </p>
               )}
               <section className="consent-access" aria-labelledby="consent-access-title">
                 <h2 className="title-2" id="consent-access-title">
                   許可する操作
                 </h2>
-                <p>参加中の全テーブルをあなたの権限で操作し、情報をアプリ提供元に渡します。</p>
+                <p>
+                  参加中のすべてのテーブルを、あなたと同じ権限で操作できるようになります。テーブルの情報はアプリの提供元に渡ります。
+                </p>
                 <ul className="consent-summary">
                   {scopes.map(scope => (
                     <li key={scope}>
@@ -164,7 +168,7 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
               <div className="consent-footer">
                 <p className="note">
                   {loaded.request.scope.split(/\s+/).includes("offline_access") &&
-                    "接続の自動更新を許可します。"}
+                    "許可したあとは、ログインし直さなくても連携が続きます。"}
                   連携は設定から解除できます。
                 </p>
                 {help}

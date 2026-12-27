@@ -341,7 +341,7 @@ export default function CreateTablePage() {
                   )}
                   {source && (
                     <p className="line-note">
-                      自分以外の人の名前だけを追加します。注文やログイン情報は引き継ぎません。
+                      自分以外の人の名前だけを追加します。注文は引き継ぎません。
                     </p>
                   )}
                 </div>

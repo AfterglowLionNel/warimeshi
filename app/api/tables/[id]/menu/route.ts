@@ -12,7 +12,7 @@ async function identify(request: Request, { params }: Context) {
   if (!userId) return { fail: NextResponse.json({ error: "ログインが必要です" }, { status: 401 }) }
   const { id } = await params
   if (!z.string().uuid().safeParse(id).success)
-    return { fail: NextResponse.json({ error: "テーブルが不正です" }, { status: 400 }) }
+    return { fail: NextResponse.json({ error: "テーブルが見つかりません" }, { status: 400 }) }
   return { userId, id }
 }
 

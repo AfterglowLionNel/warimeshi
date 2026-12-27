@@ -256,14 +256,16 @@ export async function createOrders(
           }
           if (order.member_ids && order.member_ids.length > 1) {
             const groupId = randomUUID()
-            const perPerson = Math.floor(order.line_total / order.member_ids.length)
-            const remainder = order.line_total - perPerson * order.member_ids.length
+            const amounts = allocateYen(
+              order.line_total,
+              order.member_ids.map(() => 1),
+            )
             for (let i = 0; i < order.member_ids.length; i++) {
               expandedOrders.push({
                 ...order,
                 member_id: order.member_ids[i],
-                line_total: perPerson + (i < remainder ? 1 : 0),
-                unit_price: perPerson + (i < remainder ? 1 : 0),
+                line_total: amounts[i],
+                unit_price: amounts[i],
                 quantity: 1,
                 shared_group_id: groupId,
               })

@@ -1,3 +1,5 @@
+import { allocateYen } from "./money"
+
 // 少なめ 0.5 : 普通 1 : 多め 1.5。小数の誤差が出ないように、2倍した整数で持つ。
 export const WEIGHT_MULTIPLIERS = {
   less: 1,
@@ -28,13 +30,13 @@ function distributeAmount(
 ) {
   if (amount <= 0 || memberIds.length === 0) return
 
-  const base = Math.floor(amount / memberIds.length)
-  let remainder = amount - base * memberIds.length
-
-  for (const id of memberIds) {
-    memberAmounts[id] = (memberAmounts[id] || 0) + base + (remainder > 0 ? 1 : 0)
-    if (remainder > 0) remainder -= 1
-  }
+  const shares = allocateYen(
+    amount,
+    memberIds.map(() => 1),
+  )
+  memberIds.forEach((id, i) => {
+    memberAmounts[id] = (memberAmounts[id] || 0) + shares[i]
+  })
 }
 
 function applyMemberDiscount(

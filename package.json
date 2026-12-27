@@ -23,7 +23,7 @@
     "db:studio": "drizzle-kit studio",
     "knowledge:check": "node scripts/knowledge-check.mjs",
     "knowledge:release": "node scripts/knowledge-check.mjs --release",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm knowledge:check",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm knowledge:check",
     "release:check": "pnpm verify && pnpm build && pnpm audit && pnpm knowledge:release",
     "assets:brand": "node scripts/export-brand.mjs",
     "test:http": "node scripts/remediation-http.mjs",

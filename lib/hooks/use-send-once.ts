@@ -4,9 +4,10 @@ import { requestBody, sendOnce, type SendResult, type SendTarget } from "@/lib/u
 /**
  * 1回だけ登録したい内容を送る。登録されたか分からないときは、送った内容を控えておき、次も同じものを送る。
  * uncertain の間は、入力を変えられないようにする。変えても、送られるのは前の内容のため。
+ * unfinished は、前に開いたときの控え。
  */
-export function useSendOnce(target: SendTarget) {
-  const [sent, setSent] = useState<string>()
+export function useSendOnce(target: SendTarget, unfinished?: string) {
+  const [sent, setSent] = useState(unfinished)
   const [sending, setSending] = useState<"new" | "again" | null>(null)
   const running = useRef(false)
 

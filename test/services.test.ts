@@ -30,6 +30,7 @@ import {
   PATCH as patchShared,
   DELETE as deleteShared,
 } from "@/app/api/orders/route"
+import { joinOrAddMember } from "@/lib/services/members"
 import { createMenuItems } from "@/lib/services/menu"
 import { createTable, getTable, setRecordSharing, updateTable } from "@/lib/services/tables"
 import { getRecordByToken } from "@/lib/services/record"
@@ -369,6 +370,75 @@ describe("bills", () => {
     expect(
       await database.select().from(schema.tables).where(eq(schema.tables.ownerUserId, outsider)),
     ).toHaveLength(0)
+  })
+  it("answers a repeated creation even after the copied bill is out of reach", async () => {
+    const data = {
+      tableName: "二次会",
+      eventDate: "2026-11-27",
+      displayName: "参加者",
+      usePassword: false,
+      billingSettings: DEFAULT_BILLING,
+      requestId: randomUUID(),
+      copyMembersFromTableId: tableId,
+    }
+    const first = await (await createTable(participant, false, data)).json()
+    await database.delete(schema.tableMembers).where(eq(schema.tableMembers.id, otherMember))
+    const again = await createTable(participant, false, data)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ replayed: true, tableId: first.tableId })
+    const refused = await createTable(participant, false, { ...data, requestId: randomUUID() })
+    expect(refused.status).toBe(403)
+    expect(
+      await database.select().from(schema.tables).where(eq(schema.tables.ownerUserId, participant)),
+    ).toHaveLength(1)
+  })
+  it("does not call a creation refused when the database fails", async () => {
+    const working = state.db
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.db = {
+      transaction: async () => {
+        throw new Error("connection lost")
+      },
+    }
+    try {
+      const response = await createTable(owner, false, {
+        tableName: "二次会",
+        eventDate: "2026-11-27",
+        displayName: "幹事",
+        usePassword: false,
+        billingSettings: DEFAULT_BILLING,
+        requestId: randomUUID(),
+      })
+      expect(response.status).toBe(503)
+    } finally {
+      state.db = working
+      log.mockRestore()
+    }
+  })
+  it("adds a named participant once however often the same request arrives", async () => {
+    const data = { tableId, displayName: "ひなた", isGuest: true, requestId: randomUUID() }
+    const add = (userId: string, change: object = {}) =>
+      joinOrAddMember(userId, false, { ...data, ...change })
+    const named = async () =>
+      (
+        await database
+          .select()
+          .from(schema.tableMembers)
+          .where(eq(schema.tableMembers.tableId, tableId))
+      ).filter(member => member.displayName === "ひなた").length
+    const first = await (await add(participant)).json()
+    expect(await (await add(participant)).json()).toEqual({
+      success: true,
+      replayed: true,
+      memberId: first.memberId,
+    })
+    expect(await named()).toBe(1)
+    expect((await add(participant, { displayName: "別の名前" })).status).toBe(409)
+    expect((await add(owner)).status).toBe(409)
+    expect((await add(outsider)).status).toBe(403)
+    expect(await named()).toBe(1)
+    expect((await add(participant, { requestId: randomUUID() })).status).toBe(200)
+    expect(await named()).toBe(2)
   })
   it("lets only the organizer set the payee note", async () => {
     expect((await updateTable(participant, tableId, { payeeNote: "PayPay: someone" })).status).toBe(

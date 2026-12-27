@@ -7,47 +7,47 @@ import { CopyAction, ConfirmAction } from "@/components/layout/controls"
 import { InviteQRCode } from "../invite-qr-code"
 import { InviteShareButton } from "../invite-share-button"
 import { useInviteStatus, type InvitationTable } from "./use-invite-status"
+import { useSendOnce } from "@/lib/hooks/use-send-once"
 import { menuHeaders } from "@/lib/menu/client"
+import type { SendTarget } from "@/lib/utils/send-once"
+import { UnknownResult } from "../unknown-result"
 
 type Props = { table: InvitationTable; owner: boolean; onAdded: () => void }
 
+const MEMBERS: SendTarget = {
+  url: "/api/table-members",
+  refused: "参加者を追加できませんでした。",
+  unknown: "参加者を追加できたか確認できませんでした。同じ内容で再送できます。",
+}
+
 export function InviteMembers({ table, owner, onAdded }: Props) {
   const router = useRouter()
-  const [busy, setBusy] = useState(false)
+  const [renewing, setRenewing] = useState(false)
   const [failure, setFailure] = useState("")
   const [byName, setByName] = useState(false)
   const [name, setName] = useState("")
   const url = `${window.location.origin}/group/join/${table.invite_token}`
   const { locked, expired } = useInviteStatus(table)
+  const { send, setSent, busy: saving, uncertain } = useSendOnce(MEMBERS)
+  const busy = saving || renewing
 
   async function addByName(event: FormEvent) {
     event.preventDefault()
     if (busy || !name.trim()) return
-    setBusy(true)
     setFailure("")
-    try {
-      const response = await fetch("/api/table-members", {
-        method: "POST",
-        headers: menuHeaders(),
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({ tableId: table.id, displayName: name.trim(), isGuest: true }),
-      })
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}))
-        setFailure(result.error || "参加者を追加できませんでした。")
-        return
-      }
-      toast.success(name.trim() + "さんを追加しました")
-      onAdded()
-    } catch {
-      setFailure("追加できたか確認できません。もう一度追加する前に、参加者一覧を確認してください。")
-    } finally {
-      setBusy(false)
+    const displayName = name.trim()
+    const result = await send(() => ({ tableId: table.id, displayName, isGuest: true }))
+    if (!result) return
+    if (!result.saved) {
+      setFailure(result.error)
+      return
     }
+    toast.success(displayName + "さんを追加しました")
+    onAdded()
   }
 
   async function renew() {
-    setBusy(true)
+    setRenewing(true)
     try {
       const response = await fetch(`/api/tables/${table.id}`, {
         method: "PATCH",
@@ -66,7 +66,7 @@ export function InviteMembers({ table, owner, onAdded }: Props) {
     } catch {
       setFailure("リンクを更新できたか確認できません。テーブル一覧から開き直してください。")
     } finally {
-      setBusy(false)
+      setRenewing(false)
     }
   }
 
@@ -115,7 +115,7 @@ export function InviteMembers({ table, owner, onAdded }: Props) {
             required
             className="straight-input"
             value={name}
-            disabled={busy}
+            disabled={busy || uncertain}
             onChange={e => setName(e.target.value)}
           />
           <p className="line-note">
@@ -126,8 +126,22 @@ export function InviteMembers({ table, owner, onAdded }: Props) {
               {failure}
             </p>
           )}
+          {uncertain && (
+            <UnknownResult
+              explained={!!failure}
+              label="入力を消して参加者を確認"
+              title="入力した名前を消しますか？"
+              detail="追加済みの参加者は消えません。参加者の一覧にいないときは、もう一度追加してください。"
+              action="入力を消す"
+              disabled={busy}
+              onDiscard={() => {
+                setSent(undefined)
+                onAdded()
+              }}
+            />
+          )}
           <button type="submit" className="main-action" disabled={busy || !name.trim()}>
-            {busy ? "追加中…" : "追加する"}
+            {busy ? "追加中…" : uncertain ? "同じ内容で再送" : "追加する"}
           </button>
         </form>
       ) : (

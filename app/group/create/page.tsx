@@ -9,17 +9,25 @@ import { CheersArt } from "@/components/layout/illustrations"
 import { SiteHeader } from "@/components/layout/site-header"
 import { toast } from "sonner"
 import { getGuestToken, getOrCreateGuestSession } from "@/lib/guest/guest-session"
+import { useSendOnce } from "@/lib/hooks/use-send-once"
+import type { SendTarget } from "@/lib/utils/send-once"
 
 import { BillingFields } from "@/components/group/billing-fields"
+import { UnknownResult } from "@/components/group/unknown-result"
 import {
   billingSettings,
   billingSettingsSchema,
   DEFAULT_BILLING,
   type BillingSettings,
 } from "@/lib/utils/billing"
-import { operationId, finishOperation } from "@/lib/menu/client"
-
 import { fetchClientUser } from "@/lib/auth/client-user"
+
+const DRAFT_KEY = "wm-table-draft"
+const TABLES: SendTarget = {
+  url: "/api/tables",
+  refused: "作成できませんでした。入力を確認して、もう一度お試しください。",
+  unknown: "テーブルを作成できたか確認できませんでした。同じ内容で再送できます。",
+}
 
 export default function CreateTablePage() {
   const [tableName, setTableName] = useState("")
@@ -41,9 +49,12 @@ export default function CreateTablePage() {
   const submitting = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const [draftLoaded, setDraftLoaded] = useState(false)
+  const { send, sent, setSent, uncertain } = useSendOnce(TABLES)
+  // 作成したか、入力を消したあと。次の画面へ移るまで、下書きを書き戻さず、ボタンも押せないようにする。
+  const [finished, setFinished] = useState(false)
   useEffect(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem("wm-table-draft") || "null")
+      const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null")
       if (
         saved &&
         typeof saved.tableName === "string" &&
@@ -56,6 +67,7 @@ export default function CreateTablePage() {
         setUsePassword(!!saved.usePassword)
         if (typeof saved.copyFrom === "string") setCopyFrom(saved.copyFrom)
         setBilling(billingSettings(saved.billing))
+        if (typeof saved.sent === "string") setSent(saved.sent)
       }
     } catch {
       /* optional draft recovery */
@@ -72,18 +84,27 @@ export default function CreateTablePage() {
       window.removeEventListener("hashchange", sync)
       window.removeEventListener("popstate", sync)
     }
-  }, [])
+  }, [setSent])
   useEffect(() => {
-    if (draftLoaded)
-      try {
-        sessionStorage.setItem(
-          "wm-table-draft",
-          JSON.stringify({ tableName, eventDate, displayName, usePassword, billing, copyFrom }),
-        )
-      } catch {
-        /* optional persistence */
-      }
-  }, [draftLoaded, tableName, eventDate, displayName, usePassword, billing, copyFrom])
+    if (!draftLoaded) return
+    const draft = { tableName, eventDate, displayName, usePassword, billing, copyFrom, sent }
+    try {
+      if (finished) sessionStorage.removeItem(DRAFT_KEY)
+      else sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    } catch {
+      /* optional persistence */
+    }
+  }, [
+    draftLoaded,
+    finished,
+    tableName,
+    eventDate,
+    displayName,
+    usePassword,
+    billing,
+    copyFrom,
+    sent,
+  ])
   // 自分が参加している会計のうち、ほかに参加者がいるものを新しい順に出す。取れなくても作成はできる。
   useEffect(() => {
     let active = true
@@ -133,94 +154,82 @@ export default function CreateTablePage() {
   }, [])
 
   const source = pastBills.find(bill => bill.id === copyFrom)
+  const busy = isLoading || finished
+  const locked = busy || uncertain
+
+  function inputProblem() {
+    if (!tableName.trim() || !eventDate || !displayName.trim())
+      return "テーブル名、開催日、あなたの名前を入力してください。"
+    if (copyFrom && !source)
+      return "前の会計を確認できません。一覧を読み直すか「入れない」を選んでください。"
+    return ""
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!tableName.trim() || !eventDate || !displayName.trim()) {
-      if (step !== 1) goToStep(1)
-      setSaveError("テーブル名、開催日、あなたの名前を入力してください。")
-      return
-    }
-
-    if (copyFrom && !source) {
-      if (step !== 1) goToStep(1)
-      setSaveError("前の会計を確認できません。一覧を読み直すか「入れない」を選んでください。")
-      return
-    }
-    if (step === 1) {
-      goToStep(2)
-      return
+    // 送り直すのは前に送った内容なので、今の入力は確かめない。
+    if (!sent) {
+      const problem = inputProblem()
+      if (problem) {
+        if (step !== 1) goToStep(1)
+        setSaveError(problem)
+        return
+      }
+      if (step === 1) {
+        goToStep(2)
+        return
+      }
     }
     if (submitting.current || !draftLoaded) return
     const settings = billingSettingsSchema.safeParse(billing)
-    if (!settings.success) {
+    if (!sent && !settings.success) {
       setSaveError("税率と1人あたりの金額を確認してください。")
       return
     }
     submitting.current = true
     setIsLoading(true)
     setSaveError(null)
+    await create(settings.data)
+    submitting.current = false
+    setIsLoading(false)
+  }
 
+  async function create(settings?: BillingSettings) {
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" }
-      let guestToken = getGuestToken()
-
-      const identity = await fetchClientUser()
-      if (!identity) {
-        const guest = await getOrCreateGuestSession(displayName.trim())
-        guestToken = guest.token
-      }
-
-      if (guestToken) {
-        headers["X-Guest-Token"] = guestToken
-      }
-
-      const payload = {
-        tableName: tableName.trim(),
-        eventDate,
-        displayName: displayName.trim(),
-        usePassword,
-        billingSettings: settings.data,
-        ...(source ? { copyMembersFromTableId: source.id } : {}),
-      }
-      const requestId = await operationId("wm-create-table", payload)
-      const res = await fetch("/api/tables", {
-        signal: AbortSignal.timeout(15000),
-        method: "POST",
-        headers,
-        body: JSON.stringify({ ...payload, requestId }),
-      })
-
-      if (res.status === 401) {
-        router.push("/auth/login?redirect=/group/create")
-        return
-      }
-
-      if (!res.ok) {
-        const result = await res.json().catch(() => null)
-        setSaveError(
-          result?.error || "作成できませんでした。入力を確認して、もう一度お試しください。",
-        )
-        return
-      }
-
-      const { inviteToken } = (await res.json()) as { inviteToken: string }
-
-      finishOperation("wm-create-table")
-      try {
-        sessionStorage.removeItem("wm-table-draft")
-      } catch {
-        /* optional persistence */
-      }
-      toast.success("テーブルを作成しました")
-      router.replace(`/group/table/${inviteToken}`)
+      if (!(await fetchClientUser())) await getOrCreateGuestSession(displayName.trim())
     } catch {
       setSaveError(
-        "会計を作成できませんでした。入力は保持しています。通信を確認して再試行してください。",
+        sent
+          ? TABLES.unknown
+          : "テーブルを作成できませんでした。通信を確認して、もう一度お試しください。",
       )
-    } finally {
-      submitting.current = false
-      setIsLoading(false)
+      return
     }
+    const result = await send<{ inviteToken: string }>(() => ({
+      tableName: tableName.trim(),
+      eventDate,
+      displayName: displayName.trim(),
+      usePassword,
+      billingSettings: settings,
+      ...(source ? { copyMembersFromTableId: source.id } : {}),
+    }))
+    if (!result) return
+    if (result.saved) {
+      leave(`/group/table/${result.data.inviteToken}`)
+      toast.success("テーブルを作成しました")
+    } else if (result.status === 401) router.push("/auth/login?redirect=/group/create")
+    else setSaveError(result.error)
+  }
+
+  /** 下書きを消して、次の画面へ移る。 */
+  function leave(path: string) {
+    setFinished(true)
+    try {
+      sessionStorage.removeItem(DRAFT_KEY)
+    } catch {
+      /* optional persistence */
+    }
+    router.replace(path)
   }
 
   return (
@@ -244,7 +253,7 @@ export default function CreateTablePage() {
         </div>
         <form className="space-y-5" onSubmit={handleSubmit}>
           {step === 1 ? (
-            <fieldset className="create-info space-y-4" disabled={!draftLoaded || isLoading}>
+            <fieldset className="create-info space-y-4" disabled={!draftLoaded || locked}>
               <div>
                 <label className="block font-semibold mb-1.5" htmlFor="tableName">
                   テーブル名
@@ -369,14 +378,14 @@ export default function CreateTablePage() {
                 <button
                   type="button"
                   className="action-link shrink-0"
-                  disabled={isLoading}
+                  disabled={busy}
                   onClick={() => goToStep(1)}
                 >
                   <ArrowLeft size={16} aria-hidden />
                   戻る
                 </button>
               </div>
-              <BillingFields value={billing} onChange={setBilling} disabled={isLoading} />
+              <BillingFields value={billing} onChange={setBilling} disabled={locked} />
             </>
           )}
           {saveError && (
@@ -384,13 +393,26 @@ export default function CreateTablePage() {
               {saveError}
             </p>
           )}
+          {uncertain && (
+            <UnknownResult
+              explained={!!saveError}
+              label="入力を消して一覧を確認"
+              title="入力した内容を消しますか？"
+              detail="作成済みのテーブルは消えません。一覧にないときは、もう一度作成してください。"
+              action="入力を消す"
+              disabled={busy}
+              onDiscard={() => leave("/group")}
+            />
+          )}
           <button
             type="submit"
             className="main-action w-full"
-            disabled={isLoading || !draftLoaded || (!!copyFrom && !billsLoaded)}
+            disabled={busy || !draftLoaded || (!uncertain && !!copyFrom && !billsLoaded)}
           >
-            {isLoading ? (
+            {busy ? (
               "作成中…"
+            ) : uncertain ? (
+              "同じ内容で再送"
             ) : step === 1 ? (
               <>
                 税・お通し・チャージの設定へ

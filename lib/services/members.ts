@@ -20,6 +20,8 @@ export const joinMemberSchema = z
     displayName: z.string().trim().min(1).max(50),
     invitePassword: z.string().trim().min(1).max(64).optional(),
     isGuest: z.boolean().optional().default(false),
+    // 名前だけの参加者を足すときの番号。同じ番号で送り直されても、1人だけ足す。
+    requestId: z.string().uuid().optional(),
   })
   .strict()
 
@@ -45,7 +47,7 @@ export async function joinOrAddMember(
   data: z.infer<typeof joinMemberSchema>,
   options: { viaLinkedGroup?: boolean } = {},
 ) {
-  const { tableId, displayName, invitePassword, isGuest, inviteToken } = data
+  const { tableId, displayName, invitePassword, isGuest, inviteToken, requestId } = data
   return tableWrite(
     tableId,
     "member:joined",
@@ -126,6 +128,22 @@ export async function joinOrAddMember(
         return NextResponse.json({ error: "アクセス権限がありません" }, { status: 403 })
       }
 
+      if (isGuest && requestId) {
+        const [added] = await db.select().from(tableMembers).where(eq(tableMembers.id, requestId))
+        if (added) {
+          const same =
+            added.tableId === tableId &&
+            added.addedByUserId === userId &&
+            added.displayName === displayName
+          return same
+            ? NextResponse.json({ success: true, replayed: true, memberId: added.id })
+            : NextResponse.json(
+                { error: "追加したあとに内容が変わっています。参加者一覧を確認してください。" },
+                { status: 409 },
+              )
+        }
+      }
+
       if (
         table.billingSettings &&
         (table.billingSettings.coverUnitPrice ||
@@ -147,6 +165,7 @@ export async function joinOrAddMember(
           const [newMember] = await db
             .insert(tableMembers)
             .values({
+              id: requestId,
               tableId,
               userId: null, // Guest members don't have a user account
               displayName,

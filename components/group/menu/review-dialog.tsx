@@ -10,6 +10,7 @@ import {
 import type { TableMember } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
 import { allocateYen } from "@/lib/utils/money"
+import { focusOpener } from "../focus-opener"
 import { QuantityStepper } from "./quantity-stepper"
 import type { MenuCart } from "./use-menu-cart"
 
@@ -44,12 +45,7 @@ export function ReviewDialog({
     >
       <DialogContent
         className="flex max-h-[calc(100dvh-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0"
-        onCloseAutoFocus={event => {
-          if (returnFocusRef.current?.isConnected) {
-            event.preventDefault()
-            returnFocusRef.current.focus()
-          }
-        }}
+        onCloseAutoFocus={event => focusOpener(event, returnFocusRef)}
       >
         <DialogHeader className="border-b px-5 py-4 pr-12 text-left">
           <DialogTitle>注文の確認</DialogTitle>

@@ -3,6 +3,7 @@ import { getGuestToken } from "@/lib/guest/guest-session"
 import type { Bill } from "@/lib/utils/billing"
 import type { PaymentLine } from "@/lib/utils/my-payment"
 import type { SettleBody, SettlementPayer } from "@/lib/services/settlement"
+import { isSameSplit } from "./checkout/draft-rules"
 
 export type SavedPayment = PaymentLine & { id: string; paidAt: string | null }
 export type Settlement = {
@@ -44,7 +45,8 @@ export function useSettlement(
   tableId: string,
   active: boolean,
   refresh: number,
-  dirty: boolean,
+  /** 入力していて、まだ確定していない割り方。なければ null */
+  unsaved: Partial<SettleBody> | null,
   apply: (value: Settlement) => void,
 ) {
   const [saved, setSaved] = useState<Settlement | null>(null)
@@ -53,7 +55,8 @@ export function useSettlement(
   const [loading, setLoading] = useState(true)
   const receive = useEffectEvent((next: Settlement) => {
     if (saved?.revision !== next.revision) {
-      if (dirty) setChanged(true)
+      // 自分が確定した会計は、確定の応答より先に届くことも、応答が失われて初めて届くこともある。
+      if (unsaved && !isSameSplit(next.settings, unsaved)) setChanged(true)
       else {
         apply(next)
         setChanged(false)

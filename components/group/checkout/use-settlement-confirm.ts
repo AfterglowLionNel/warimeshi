@@ -7,17 +7,8 @@ import type { CheckoutDraft } from "./use-checkout-draft"
 
 export type SettlementConfirm = ReturnType<typeof useSettlementConfirm>
 
-export function settlementRequest(tableId: string, draft: CheckoutDraft) {
-  return JSON.stringify({
-    tableId,
-    payerId: draft.mainPayer,
-    splitMode: draft.splitMode,
-    memberWeights: draft.splitMode === "weighted" ? draft.memberWeights : {},
-    exemptMemberId: draft.exemptMemberId,
-    funAdjustment: draft.funAdjustment,
-    ...(draft.multiPayer ? { payers: draft.paid.entries } : {}),
-  })
-}
+export const settlementRequest = (tableId: string, { split }: CheckoutDraft) =>
+  JSON.stringify({ tableId, ...split })
 
 /** 負担額を計算して見せ、同じ内容を確定する。計算のあとに注文や参加者が変わったら確定させない。 */
 export function useSettlementConfirm({

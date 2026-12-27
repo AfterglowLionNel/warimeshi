@@ -1,3 +1,4 @@
+import type { SettleBody } from "@/lib/services/settlement"
 import type { TableMember } from "@/lib/types/group"
 import type { FunAdjustment } from "@/lib/utils/bill-adjustments"
 
@@ -21,6 +22,28 @@ export function readPaidAmounts(
   const remaining = totalAmount - total
   const complete = entries.length > 0 && !invalid && remaining === 0
   return { entries, total, remaining, invalid, complete }
+}
+
+/** 同じ割り方か。保存した会計では項目や人の順番が変わるので、順番の違いは無視する。 */
+export const isSameSplit = (a: Partial<SettleBody>, b: Partial<SettleBody>) =>
+  splitKey(a) === splitKey(b)
+
+function splitKey({
+  payerId,
+  payers = [],
+  splitMode = "equal",
+  memberWeights = {},
+  exemptMemberId,
+  funAdjustment = { type: "none" },
+}: Partial<SettleBody>) {
+  // 立て替えた人が1人なら、額は会計の合計と決まっているので比べない。
+  const paid =
+    payers.length > 1
+      ? payers.map(p => `${p.memberId}:${p.amount}`).sort()
+      : [payers[0]?.memberId ?? payerId]
+  const weights = splitMode === "weighted" ? Object.entries(memberWeights).sort() : []
+  const { type, targetMemberId, amount } = funAdjustment
+  return JSON.stringify([paid, splitMode, weights, exemptMemberId, type, targetMemberId, amount])
 }
 
 /** 参加者・立替者・免除の人が変わったあとに、成り立たなくなった割引や抽選の結果を外す。 */

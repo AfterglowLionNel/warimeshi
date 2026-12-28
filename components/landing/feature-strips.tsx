@@ -16,7 +16,8 @@ export function FeatureStrips() {
     <ul className="feature-strips" aria-label="warimeshiでできること">
       {features.map(({ href, lead, text }) => (
         <li key={text}>
-          <Link href={href}>
+          {/* Safariは、縦書きの中で横に並べた文字を、読み上げ用の名前に入れない。 */}
+          <Link href={href} aria-label={lead && lead + text}>
             <span>
               {lead && <span>{lead}</span>}
               {text}

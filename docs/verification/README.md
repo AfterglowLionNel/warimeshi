@@ -20,7 +20,7 @@
 | 検査 | コマンド | 結果 |
 | --- | --- | --- |
 | コードの書き方と型 | `pnpm lint`、`pnpm format:check`、`pnpm typecheck` | エラーなし |
-| 単体テスト | `pnpm test` | 446件成功 |
+| 単体テスト | `pnpm test` | 447件成功 |
 | 結合テスト | `pnpm test:integration` | 16件成功 |
 | 本番用のビルド | `pnpm build` | 成功 |
 | HTTPの操作 | `pnpm test:http` | 110件成功 |

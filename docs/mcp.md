@@ -78,6 +78,7 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 - 画面の元は `widgets/order-pad/index.html`（外部の読み込みなしの HTML）。`node scripts/build-widget.mjs` が `@modelcontextprotocol/ext-apps` のブラウザー用のまとまりと一緒に1つの文字列へまとめ、`lib/mcp/widget/order-pad.generated.ts` に書き出す。元を直したら必ず実行する（古いままだと `test/mcp-pad.test.ts` が失敗する）。
 - 資源は `ui://warimeshi/order-pad.html`、形式は `text/html;profile=mcp-app`。外部への通信先は宣言していない。
 - 登録は画面から `submit_pad_orders` を呼ぶ。受け取るのは商品の ID・数量・参加者だけで、品名と単価は保存済みのメニューから取る。このときに使うトークン（2時間有効、連携と会計に結び付く）は結果の `_meta` だけに入れ、AI が読む本文には入れない。同じ送信は何度届いても1回分だけ保存する。
+- 登録できたか分からないときは、画面が `updateModelContext` で、送った注文と、先に `list_orders` で登録済みかを確かめてほしいことを AI に伝える。画面を出し直すと送った内容は残らず、同じ商品を選び直すと二重になるため。
 - 画面から直接登録できない AI アプリでは、画面が注文の内容をチャットに送り、AI が `prepare_orders` → `commit_orders` で登録する。
 - 手元での確認: `node scripts/build-widget.mjs --preview <出力.html>` で、AI アプリの代わりになるページに注文の画面を埋め込んだ HTML を作れる。
 

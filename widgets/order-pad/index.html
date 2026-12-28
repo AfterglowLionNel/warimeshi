@@ -272,8 +272,16 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
       else await finish(order, body);
     } catch (error) {
       if (error && error.fallback && !resending) await askInChat(order);
-      else state.error = "登録の結果を確認できませんでした。同じ内容で再送できます。";
+      else {
+        state.error = "登録の結果を確認できませんでした。同じ内容で再送できます。";
+        // 画面を出し直すと、送った内容は残らない。選び直して二重にならないように、AI に確かめてもらう。
+        tellAi("次の注文を送りましたが、登録できたか確認できていません。注文を登録し直したり、注文の画面を出し直したりする前に、list_orders で登録済みかを確かめて、利用者に伝えてください。", order);
+      }
     } finally { state.busy = false; render(); }
+  }
+
+  async function tellAi(result, order) {
+    try { await app.updateModelContext({ content: [{ type: "text", text: "利用者が注文の画面から「" + state.data.billName + "」に" + result + "\n" + order.summary }] }); } catch { /* 伝えられなくても、画面の操作は続けられる */ }
   }
 
   // サーバーは、登録していないと言い切れる失敗に saved: 0 を付ける。それ以外と、送り直しへの失敗では、前の分が登録済みのこともある。
@@ -291,7 +299,7 @@ const { App, applyHostStyleVariables } = globalThis.ExtApps;
   async function finish(order, body) {
     state.cart = []; state.sent = null; state.view = "menu";
     state.done = order.count + "品を注文に登録しました。会計の合計は " + yen(body.billAfter ? body.billAfter.totalAmount : 0) + " です。";
-    try { await app.updateModelContext({ content: [{ type: "text", text: "利用者が注文の画面から「" + state.data.billName + "」に次の注文を登録しました（登録済み。もう一度登録しないでください）。\n" + order.summary }] }); } catch { /* 伝えられなくても登録は済んでいる */ }
+    await tellAi("次の注文を登録しました（登録済み。もう一度登録しないでください）。", order);
   }
 
   async function askInChat(order) {

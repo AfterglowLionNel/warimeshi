@@ -88,7 +88,7 @@ export function AddOrderDialog({
   const [unitPrice, setUnitPrice] = useState("")
   const [quantity, setQuantity] = useState("1")
   const [restored, setRestored] = useState(false)
-  const { send, sent, setSent, busy, uncertain } = useSendOnce(ORDERS)
+  const { send, sent, setSent, busy, uncertain } = useSendOnce(ORDERS, draftKey)
 
   useEffect(() => {
     const draft = readDraft(draftKey)
@@ -209,12 +209,6 @@ export function AddOrderDialog({
     setItemName("")
     setUnitPrice("")
     setQuantity("1")
-    try {
-      // 登録の途中で別の画面へ移ると、上の保存の処理はもう動かない。残すと、登録済みの注文をまた送れてしまう。
-      sessionStorage.removeItem(draftKey)
-    } catch {
-      /* 上と同じ */
-    }
     onOpenChange(false)
     toast.success("注文を追加しました")
     await onSaved()

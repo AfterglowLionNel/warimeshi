@@ -9,6 +9,7 @@ import { MENU_CATEGORY_MAX, menuItemInputSchema, type MenuItem } from "@/lib/men
 import { useSendOnce } from "@/lib/hooks/use-send-once"
 import { menuHeaders } from "@/lib/menu/client"
 import { formatCurrency } from "@/lib/utils/format"
+import { keepUnfinished, readUnfinished } from "@/lib/utils/send-once"
 import { UnknownResult } from "./unknown-result"
 
 type Draft = { id: string; name: string; price: string; category: string }
@@ -19,16 +20,6 @@ const emptyDraft = (category = ""): Draft => ({
   price: "",
   category,
 })
-
-/** 登録されたか分からないまま閉じた商品。送った内容と、画面に出す入力。 */
-function readUnfinished(key: string): { sent: string; drafts: Draft[] } | null {
-  try {
-    const raw = JSON.parse(sessionStorage.getItem(key) || "null")
-    return typeof raw?.sent === "string" && Array.isArray(raw.drafts) ? raw : null
-  } catch {
-    return null
-  }
-}
 
 /** 商品の入力を読み取る。登録できない値なら、直し方を例外で伝える。 */
 function parseItem(name: string, price: string, category: string) {
@@ -63,8 +54,8 @@ export function MenuEditor({
   const listId = useId()
   const priceLabel = taxMode === "excluded" ? "税抜" : "税込"
   const saveKey = `wm-menu-save:${tableId}:${userId}`
-  const [unfinished] = useState(() => readUnfinished(saveKey))
-  const [drafts, setDrafts] = useState<Draft[]>(() => unfinished?.drafts ?? [emptyDraft()])
+  const [unfinished] = useState(() => readUnfinished<Draft[]>(saveKey))
+  const [drafts, setDrafts] = useState(() => unfinished?.input ?? [emptyDraft()])
   const [draftBillingVersion, setDraftBillingVersion] = useState(billingVersion)
   const [editing, setEditing] = useState<
     (MenuItem & { price: string; categoryText: string }) | null
@@ -86,6 +77,7 @@ export function MenuEditor({
       refused: "メニューを保存できませんでした。",
       unknown: "メニューを保存できたか確認できませんでした。同じ内容で再送できます。",
     },
+    saveKey,
     unfinished?.sent,
   )
   const busy = adding || changing
@@ -101,14 +93,7 @@ export function MenuEditor({
     return () => window.removeEventListener("beforeunload", warn)
   }, [dirty, busy])
 
-  useEffect(() => {
-    try {
-      if (sent) sessionStorage.setItem(saveKey, JSON.stringify({ sent, drafts }))
-      else sessionStorage.removeItem(saveKey)
-    } catch {
-      /* 保存できない環境では、画面を開いている間だけ控える */
-    }
-  }, [saveKey, sent, drafts])
+  useEffect(() => keepUnfinished(saveKey, sent, drafts), [saveKey, sent, drafts])
 
   const patchDraft = (id: string, patch: Partial<Draft>) =>
     setDrafts(rows => rows.map(row => (row.id === id ? { ...row, ...patch } : row)))
@@ -141,12 +126,6 @@ export function MenuEditor({
     if (!result.saved) {
       setError(result.error)
       return
-    }
-    try {
-      // 保存の途中で閉じると、上の控えの処理はもう動かない。
-      sessionStorage.removeItem(saveKey)
-    } catch {
-      /* 上と同じ */
     }
     const filled = drafts.filter(row => row.name.trim() || row.price.trim())
     // 続けて同じ区分の商品を足しやすいよう、最後の区分を残す。

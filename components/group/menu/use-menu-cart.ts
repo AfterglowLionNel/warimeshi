@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import type { MenuItem } from "@/lib/menu/types"
 import type { TableMember } from "@/lib/types/group"
+import { forgetSent } from "@/lib/utils/send-once"
 import {
   changeQuantity,
   dropMissingLines,
@@ -112,11 +113,11 @@ export function useMenuCart({
     /** 送ったあと、登録されたかどうかがまだ分からない注文。 */
     sent,
     setSent,
-    clear() {
+    /** order は、登録できた注文か、送り直すのをやめた注文。 */
+    clear(order = sent) {
       setCart([])
       setSent(undefined)
-      // 登録の途中で別の画面へ移ると、上の保存の処理はもう動かない。残すと、登録済みの商品をまた登録できてしまう。
-      saveCart(storageKey, { cart: [], who, share })
+      if (order) forgetSent(storageKey, order.body)
     },
   }
 }

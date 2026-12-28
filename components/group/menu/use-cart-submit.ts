@@ -59,7 +59,7 @@ export function useCartSubmit({
     try {
       const result = await sendOnce(ORDERS, order.body, !!sent)
       if (result.saved) {
-        cart.clear()
+        cart.clear(order)
         setMessage(`${order.count}品を注文に登録しました。`)
         await onSaved()
         return

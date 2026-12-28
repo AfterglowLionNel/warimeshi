@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import { CopyAction, ConfirmAction } from "@/components/layout/controls"
@@ -9,10 +9,10 @@ import { InviteShareButton } from "../invite-share-button"
 import { useInviteStatus, type InvitationTable } from "./use-invite-status"
 import { useSendOnce } from "@/lib/hooks/use-send-once"
 import { menuHeaders } from "@/lib/menu/client"
-import type { SendTarget } from "@/lib/utils/send-once"
+import { forgetSent, keepUnfinished, readUnfinished, type SendTarget } from "@/lib/utils/send-once"
 import { UnknownResult } from "../unknown-result"
 
-type Props = { table: InvitationTable; owner: boolean; onAdded: () => void }
+type Props = { table: InvitationTable; userId: string; onAdded: () => void }
 
 const MEMBERS: SendTarget = {
   url: "/api/table-members",
@@ -20,16 +20,20 @@ const MEMBERS: SendTarget = {
   unknown: "参加者を追加できたか確認できませんでした。同じ内容で再送できます。",
 }
 
-export function InviteMembers({ table, owner, onAdded }: Props) {
+export function InviteMembers({ table, userId, onAdded }: Props) {
   const router = useRouter()
+  const owner = table.owner_user_id === userId
+  const addKey = `wm-member-add:${table.id}:${userId}`
+  const [unfinished] = useState(() => readUnfinished<string>(addKey))
   const [renewing, setRenewing] = useState(false)
   const [failure, setFailure] = useState("")
-  const [byName, setByName] = useState(false)
-  const [name, setName] = useState("")
+  const [byName, setByName] = useState(!!unfinished)
+  const [name, setName] = useState(unfinished?.input ?? "")
   const url = `${window.location.origin}/group/join/${table.invite_token}`
   const { locked, expired } = useInviteStatus(table)
-  const { send, setSent, busy: saving, uncertain } = useSendOnce(MEMBERS)
+  const { send, sent, busy: saving, uncertain } = useSendOnce(MEMBERS, addKey, unfinished?.sent)
   const busy = saving || renewing
+  useEffect(() => keepUnfinished(addKey, sent, name), [addKey, sent, name])
 
   async function addByName(event: FormEvent) {
     event.preventDefault()
@@ -135,7 +139,7 @@ export function InviteMembers({ table, owner, onAdded }: Props) {
               action="入力を消す"
               disabled={busy}
               onDiscard={() => {
-                setSent(undefined)
+                if (sent) forgetSent(addKey, sent)
                 onAdded()
               }}
             />

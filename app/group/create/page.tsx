@@ -50,7 +50,7 @@ export default function CreateTablePage() {
   const submitting = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const [draftLoaded, setDraftLoaded] = useState(false)
-  const { send, sent, setSent, uncertain } = useSendOnce(TABLES)
+  const { send, sent, setSent, uncertain } = useSendOnce(TABLES, DRAFT_KEY)
   // 作成したか、入力を消したあと。次の画面へ移るまで、下書きを書き戻さず、ボタンも押せないようにする。
   const [finished, setFinished] = useState(false)
   useEffect(() => {
@@ -225,11 +225,6 @@ export default function CreateTablePage() {
   /** 下書きを消して、次の画面へ移る。 */
   function leave(path: string) {
     setFinished(true)
-    try {
-      sessionStorage.removeItem(DRAFT_KEY)
-    } catch {
-      /* optional persistence */
-    }
     router.replace(path)
   }
 

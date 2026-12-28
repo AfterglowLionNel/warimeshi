@@ -52,3 +52,36 @@ export async function sendOnce<T = unknown>(
     return { saved: false, refused: false, error: target.unknown }
   }
 }
+
+/** 登録されたか分からないまま画面を閉じた内容。sent は送った内容、input は画面に出す入力。 */
+export function readUnfinished<Input>(storageKey: string): { sent: string; input: Input } | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(storageKey) || "null")
+    return typeof kept?.sent === "string" && kept.input !== undefined ? kept : null
+  } catch {
+    return null
+  }
+}
+
+/** 登録されたか分からない間、開き直しても同じ内容を送り直せるよう、タブの中に控える。 */
+export function keepUnfinished(storageKey: string, sent: string | undefined, input: unknown) {
+  try {
+    if (sent) sessionStorage.setItem(storageKey, JSON.stringify({ sent, input }))
+    else sessionStorage.removeItem(storageKey)
+  } catch {
+    /* 保存できない環境では、画面を開いている間だけ控える */
+  }
+}
+
+/**
+ * 送った内容（body）の控えを消す。画面を閉じたあとに応答が届いたときも、登録済みの内容をまた送れないようにする。
+ * 控えがもう次の内容に替わっていたら、そのまま残す。
+ */
+export function forgetSent(storageKey: string, body: string) {
+  try {
+    const { sent } = JSON.parse(sessionStorage.getItem(storageKey) || "{}")
+    if ((sent?.body ?? sent) === body) sessionStorage.removeItem(storageKey)
+  } catch {
+    /* 保存できない環境には、控えもない */
+  }
+}

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { requestBody, sendOnce } from "@/lib/utils/send-once"
+import {
+  forgetSent,
+  keepUnfinished,
+  readUnfinished,
+  requestBody,
+  sendOnce,
+} from "@/lib/utils/send-once"
 
 const body = requestBody({ orders: [{ item_name: "枝豆", unit_price: 380, quantity: 1 }] })
 const target = {
@@ -94,5 +100,63 @@ describe("sending something that must be registered only once", () => {
       refused: true,
       error: target.refused,
     })
+  })
+})
+
+describe("what the browser keeps until the result is known", () => {
+  const key = "wm-member-add:table:user"
+  const next = requestBody({ displayName: "葵" })
+  let storage: Map<string, string>
+  beforeEach(() => {
+    storage = new Map()
+    vi.stubGlobal("sessionStorage", {
+      getItem: (name: string) => storage.get(name) ?? null,
+      setItem: (name: string, value: string) => storage.set(name, value),
+      removeItem: (name: string) => storage.delete(name),
+    })
+  })
+
+  it("comes back with the input when the screen is opened again", () => {
+    keepUnfinished(key, body, "ひなた")
+    expect(readUnfinished(key)).toEqual({ sent: body, input: "ひなた" })
+    keepUnfinished(key, undefined, "ひなた")
+    expect(readUnfinished(key)).toBeNull()
+  })
+
+  it.each(["", "{", "null", "[]", '{"input":"ひなた"}', '{"sent":"{}"}', '{"sent":1,"input":""}'])(
+    "ignores %j",
+    value => {
+      storage.set(key, value)
+      expect(readUnfinished(key)).toBeNull()
+    },
+  )
+
+  // 画面を閉じたあとに前の応答が届いても、そのあとに送った内容の控えは残す。
+  it.each([{ sent: next }, { sent: { body: next, count: 1 } }])(
+    "is dropped only by the answer to the same request: %#",
+    kept => {
+      storage.set(key, JSON.stringify(kept))
+      forgetSent(key, body)
+      expect(storage.has(key)).toBe(true)
+      forgetSent(key, next)
+      expect(storage.has(key)).toBe(false)
+    },
+  )
+
+  it.each(["", "{", "null", '{"sent":null}'])("leaves %j alone", value => {
+    storage.set(key, value)
+    forgetSent(key, body)
+    expect(storage.get(key)).toBe(value)
+  })
+
+  it("does not stop the screen where nothing can be kept", () => {
+    const refuse = () => {
+      throw new DOMException("denied", "SecurityError")
+    }
+    vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse, removeItem: refuse })
+    expect(readUnfinished(key)).toBeNull()
+    keepUnfinished(key, body, "ひなた")
+    keepUnfinished(key, undefined, "")
+    forgetSent(key, body)
   })
 })

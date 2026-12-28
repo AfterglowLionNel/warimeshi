@@ -104,6 +104,21 @@ describe("the cart kept in the browser", () => {
     expect(readCart(key)).toEqual(saved)
   })
 
+  it("returns the order whose result is still unknown, exactly as it was sent", () => {
+    const sent = { body: '{"requestId":"1","orders":[{"quantity":3}]}', count: 3 }
+    saveCart(key, { cart: [line("beer", ["a"], 3)], who: ["a"], share: false, sent })
+    expect(readCart(key)?.sent).toEqual(sent)
+  })
+
+  it.each([null, "x", {}, { count: 1 }, { body: 1, count: 1 }, { body: "{}", count: "1" }])(
+    "drops a sent order it cannot send again: %j",
+    sent => {
+      const cart = [line("beer", ["a"])]
+      storage.set(key, JSON.stringify({ cart, who: ["a"], share: false, sent }))
+      expect(readCart(key)).toEqual({ cart, who: ["a"], share: false })
+    },
+  )
+
   it("forgets the choice of people together with an empty cart", () => {
     saveCart(key, { cart: [line("beer", ["a"])], who: ["a"], share: false })
     saveCart(key, { cart: [], who: ["a"], share: false })

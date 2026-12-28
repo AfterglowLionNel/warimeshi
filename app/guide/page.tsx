@@ -4,6 +4,9 @@ import { SiteHeader } from "@/components/layout/site-header"
 import { GroupInstructions } from "@/components/guide/group-instructions"
 import { TaxiInstructions } from "@/components/guide/taxi-instructions"
 import { CalcInstructions } from "@/components/guide/calc-instructions"
+import { SoloInstructions } from "@/components/guide/solo-instructions"
+import { LineFriend } from "@/components/line/line-friend"
+import { lineAccountId } from "@/lib/line-friend"
 import { publicPage } from "@/lib/page-metadata"
 import { HelpReader } from "./help-reader"
 import "./guide.css"
@@ -17,12 +20,11 @@ export const metadata = publicPage(
 
 const lineMenu = [
   ["注文する", "保存したメニューを選ぶか、品名・単価・数量を入力します。"],
-  ["画像から追加", "写真を選ぶか撮影して、AIアプリに渡します。"],
   ["注文履歴", "注文した人と品名、1人ずつの注文額、合計を確認します。"],
   ["精算", "誰にいくら送るかを確認します。お金を渡したら「支払い済みにする」を押します。"],
   ["招待する", "「友だちを選ぶ」で招待リンクを友だちやグループに送れます。"],
   ["テーブル変更", "テーブルを選び直したり、新しく作ったりできます。幹事は編集や削除もできます。"],
-  ["その他", "AI連携の設定や、この使い方を開けます。"],
+  ["その他", "AI連携の使い方や、このヘルプを開けます。"],
 ]
 
 export default function GuidePage() {
@@ -62,7 +64,7 @@ export default function GuidePage() {
               </p>
               <h3>いくら返せばいいか確認する</h3>
               <p>
-                「立て替えた人」を選ぶと、その人が受け取る合計額が出ます。たとえば上の例であかりさんが全額払った場合、たかしさんがあかりさんに600円を返します。
+                「立て替えた人」を選ぶと、その人が受け取る合計額が出ます。たとえば、たかしさんの負担が600円で、あかりさんが全額を払った場合は、たかしさんがあかりさんに600円を返します。
               </p>
               <p>
                 1円単位で割り切れないときは、同じ場所で降りる人のうち何人が1円多く払うかを表示します。
@@ -94,27 +96,7 @@ export default function GuidePage() {
               <h2 id="title-solo" tabIndex={-1}>
                 ソロ注文メモの使い方
               </h2>
-              <ol className="how-steps">
-                <li>
-                  <strong>自分の記録を作る</strong>
-                  <p>
-                    「新しい記録を始める」を押します。続きから始めるときは「前回の続き」から記録を開きます。
-                  </p>
-                </li>
-                <li>
-                  <strong>注文したものを加える</strong>
-                  <p>
-                    「注文を追加」で品名・単価・数量を入力します。追加した注文の合計が画面に表示されます。
-                  </p>
-                </li>
-                <li>
-                  <strong>後から見返す</strong>
-                  <p>ソロの「履歴」で記録名、品名、日付から検索し、記録を開きます。</p>
-                </li>
-              </ol>
-              <p className="help-tip">
-                ソロの記録はこの端末のブラウザーに保存されます。ブラウザーのデータを消すと記録も消えます。ほかの端末で使いたいときは、ログインしてグループのテーブルを作ります。1人でも利用できます。
-              </p>
+              <SoloInstructions />
               <Link href="/solo" className="action-link">
                 ソロ注文メモを開く
                 <ArrowRight size={16} aria-hidden />
@@ -155,7 +137,7 @@ export default function GuidePage() {
               </Link>
               <h3>名前を変える・ログアウトする</h3>
               <p>
-                ログイン後、画面右上の「設定」でニックネームを入力して「保存」を押すと、次にテーブルに参加するときの名前が変わります。「ログアウト」も同じ設定画面にあります。
+                ログイン後、画面右上の「設定」でニックネームを変えられます。変更は、これから参加するテーブルに反映されます。「ログアウト」も同じ画面にあります。
               </p>
             </>
           ),
@@ -167,18 +149,11 @@ export default function GuidePage() {
               <div className="line-help">
                 <div>
                   <h3>友だちに追加する</h3>
-                  <p>
-                    warimeshi（@724rxwqu）を友だちに追加し、トークのカードで「はじめて使う」を押します。
+                  <p className="mb-3">
+                    warimeshi（{lineAccountId}
+                    ）を友だちに追加し、トークのカードで「はじめて使う」を押します。
                   </p>
-                  <a
-                    className="action-link"
-                    href="https://line.me/R/ti/p/%40724rxwqu"
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    友だちに追加する
-                    <ArrowRight size={16} />
-                  </a>
+                  <LineFriend />
                   <h3 className="mt-4">いつものテーブルを表示する</h3>
                   <ol className="guide-steps">
                     <li>「テーブル変更」から「テーブルを表示」を選び、サイトでログインします。</li>
@@ -207,32 +182,6 @@ export default function GuidePage() {
                   </dl>
                 </div>
               </div>
-            </>
-          ),
-          photo: (
-            <>
-              <h2 id="title-photo" tabIndex={-1}>
-                LINEの写真をAIで注文にする
-              </h2>
-              <p>初回は、LINEで使うテーブルと同じアカウントでChatGPTかClaudeをつないでください。</p>
-              <ol className="guide-steps max-w-2xl mt-4">
-                <li>
-                  「画像から追加」を押し、メニューやレシートを撮影するか、端末の写真を選んで送ります。グループでは先に「レシートを登録」を押します。
-                </li>
-                <li>
-                  届いたカードで「ChatGPTで登録」か「Claudeで登録」を選び、AIアプリで依頼文を送ります。
-                </li>
-                <li>
-                  品名、金額、注文した人とテーブルを確認し、合っていれば登録を頼みます。登録後はLINEやテーブルの注文履歴で確認できます。
-                </li>
-              </ol>
-              <p className="note">
-                warimeshiがLINEから預かる写真は1人20枚までです。登録完了後に削除されます。未登録でも24時間を過ぎると読み出せなくなり、順次削除されます。AIアプリの履歴は各サービスで管理してください。
-              </p>
-              <Link href="/guide/ai#connect" className="action-link">
-                画像付きの接続手順を見る
-                <ArrowRight size={16} />
-              </Link>
             </>
           ),
           trouble: (
@@ -264,10 +213,6 @@ export default function GuidePage() {
                     アカウントをつなぐ手順
                   </a>
                   を確認できます。
-                </dd>
-                <dt>写真を送っても登録されない</dt>
-                <dd>
-                  AIアプリで確認を求められていないか、写真を送ってから24時間が過ぎていないかを確認してください。
                 </dd>
                 <dt>AIが注文を追加できない</dt>
                 <dd>

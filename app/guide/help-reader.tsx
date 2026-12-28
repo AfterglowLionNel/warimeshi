@@ -7,7 +7,6 @@ import {
   ArrowRight,
   BookOpen,
   Calculator,
-  Camera,
   CarTaxiFront,
   ChevronRight,
   CircleHelp,
@@ -25,7 +24,6 @@ const topics = [
   ["solo", "ソロ注文メモ", "この端末で記録を残す・開く", NotebookPen],
   ["account", "アカウント", "ログイン・ゲストの記録の引き継ぎ", UserRound],
   ["line", "LINEで使う", "テーブルの選択・グループでの注文", MessageCircle],
-  ["photo", "LINEで写真を送る", "メニューやレシートをAIで読み取る", Camera],
   ["trouble", "困ったとき", "参加できない・記録が見つからない", CircleHelp],
 ] as const
 type Topic = (typeof topics)[number][0]

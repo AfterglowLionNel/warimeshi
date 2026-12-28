@@ -98,8 +98,8 @@ async function createOrReuseGuest(displayName?: string): Promise<GuestSession> {
     throw new Error(
       data?.error ||
         (response.status === 429 && retryAfter
-          ? `${retryAfter}秒後にゲスト開始を再試行してください。`
-          : "ゲストを開始できません。通信が戻ってから再試行してください。"),
+          ? `${retryAfter}秒たってから、もう一度お試しください。`
+          : "ゲストで始められませんでした。通信を確認して、もう一度お試しください。"),
     )
   }
 

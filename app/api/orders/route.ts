@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   const parsed = ordersBodySchema.safeParse(rawBody)
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "リクエストの内容が不正です", details: parsed.error.issues.map(i => i.message) },
+      { error: "入力を確認してください", details: parsed.error.issues.map(i => i.message) },
       { status: 400 },
     )
   }
@@ -62,10 +62,7 @@ export async function PATCH(request: Request) {
   }
   const parsed = sharedOrderEditSchema.safeParse(raw)
   if (!parsed.success)
-    return NextResponse.json(
-      { error: "品名・金額・共有する注文を確認してください" },
-      { status: 400 },
-    )
+    return NextResponse.json({ error: "品名と金額を確認してください" }, { status: 400 })
   return updateSharedOrder(userId, parsed.data)
 }
 

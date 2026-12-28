@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const parsed = settleBodySchema.safeParse(await readJson(request))
   if (!parsed.success)
     return NextResponse.json(
-      { error: "分け方の入力が不正です。参加者と金額を確認してください。" },
+      { error: "分け方を確認できませんでした。参加者と金額を確認してください。" },
       { status: 400 },
     )
   // 誰が払うか・誰を0円にするかを決め直せるのは幹事だけ。
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       value => value !== undefined && !/^[0-9a-f]{64}$/.test(value),
     )
   ) {
-    return NextResponse.json({ error: "会計のプレビューをやり直してください。" }, { status: 400 })
+    return NextResponse.json({ error: "最新の会計を読み込んでください。" }, { status: 400 })
   }
   return settleTable(userId, parsed.data, { ownerOnly: true, expectedSnapshot, expectedRevision })
 }

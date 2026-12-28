@@ -11,10 +11,10 @@ async function mutate(request: Request, context: Context, remove: boolean) {
   const originFail = requireSameOrigin(request)
   if (originFail) return originFail
   const userId = await requestUserId(request)
-  if (!userId) return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
+  if (!userId) return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   const { id } = await context.params
   if (!z.string().uuid().safeParse(id).success)
-    return NextResponse.json({ error: "注文IDが不正です" }, { status: 400 })
+    return NextResponse.json({ error: "注文が見つかりません" }, { status: 400 })
   const body = remove ? {} : await readJson(request)
   const parsed = orderUpdatesSchema.safeParse(
     body && typeof body === "object" && "updates" in body ? body.updates : body,
@@ -28,7 +28,7 @@ async function mutate(request: Request, context: Context, remove: boolean) {
     !z.string().datetime({ offset: true }).safeParse(expected).success
   ) {
     return NextResponse.json(
-      { error: "更新時刻を確認できません。注文を開き直してください。" },
+      { error: "注文を確認できませんでした。注文を開き直してください。" },
       { status: 400 },
     )
   }

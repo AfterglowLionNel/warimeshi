@@ -34,7 +34,7 @@ export async function tableWrite(
           (user.isGuestUser && user.guestTokenExpiresAt && user.guestTokenExpiresAt <= new Date())
         ) {
           return NextResponse.json(
-            { error: "認証情報が変更されました。再読み込みしてください" },
+            { error: "ログイン状態が変わりました。再読み込みしてください" },
             { status: 401 },
           )
         }

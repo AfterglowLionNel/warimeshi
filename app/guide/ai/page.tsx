@@ -8,6 +8,10 @@ import { publicPage } from "@/lib/page-metadata"
 import { AiSetup } from "./setup"
 import "../guide.css"
 import "./guide-reader.css"
+import "./demo/player.css"
+import "./demo/parts.css"
+import "./demo/connection.css"
+import "./demo/chat.css"
 import "./examples.css"
 
 export const metadata = publicPage(
@@ -19,7 +23,7 @@ export const metadata = publicPage(
 const screens = {
   consent: {
     width: 780,
-    height: 1216,
+    height: 1264,
     alt: "サンプルAIの接続確認画面。戻り先、ログイン中のアカウント、許可する操作が並び、最後に許可する・許可しないのボタンがある。",
   },
   settings: {
@@ -31,7 +35,7 @@ const screens = {
 
 function Screen({ name, caption }: { name: keyof typeof screens; caption: string }) {
   const screen = screens[name]
-  const path = name === "settings" ? "/guide/ai-settings.png?v=2" : "/guide/consent.png"
+  const path = name === "settings" ? "/guide/ai-settings.png?v=2" : "/guide/consent.png?v=2"
   return (
     <figure className={"guide-screen shot-" + name}>
       <ImageViewer
@@ -66,7 +70,7 @@ export default function AiGuide() {
           permission={
             <Screen
               name="consent"
-              caption="架空のアプリでの例です。戻り先や操作は接続先によって変わります。"
+              caption="「サンプルAI」のところに、接続するアプリの名前が表示されます。戻り先と許可する操作も、アプリによって変わります。"
             />
           }
           disconnect={

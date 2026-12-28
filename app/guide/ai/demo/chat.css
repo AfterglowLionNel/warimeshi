@@ -1,0 +1,237 @@
+/* チャットの画面 */
+.demo-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* あふれたら、古いやり取りから上に隠れる。 */
+.demo-log {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.demo-log > div {
+  margin-bottom: auto;
+}
+.demo-bubble {
+  display: flow-root;
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 0 14px auto;
+  border-radius: 14px 14px 3px 14px;
+  background: #e7e7e6;
+  padding: 9px 12px;
+  animation: demo-in 0.24s ease-out;
+}
+.demo-reply {
+  margin-bottom: 14px;
+}
+.demo-reply > * {
+  animation: demo-in 0.3s ease-out both;
+}
+.demo-reply > :nth-child(2) {
+  animation-delay: 0.16s;
+}
+.demo-reply > :nth-child(3) {
+  animation-delay: 0.32s;
+}
+.demo-reply > :nth-child(4) {
+  animation-delay: 0.48s;
+}
+.demo-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 2px;
+  padding: 9px 4px;
+  border-bottom: 1px solid #dedede;
+}
+.demo-item span {
+  color: #605e5b;
+}
+.demo-item b {
+  margin-left: auto;
+}
+/* 枠の外側は、やり取りの表示範囲で切れる。 */
+.guide-demo[data-looking="true"] .demo-item[data-hover="true"] {
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+/* 返事を待つ間 */
+.demo-thinking {
+  display: block;
+  width: 11px;
+  height: 11px;
+  margin: 5px 0 14px 2px;
+  border-radius: 50%;
+  background: #55534f;
+  animation: demo-think 0.9s ease-in-out infinite alternate;
+}
+
+/* 文を書く所 */
+.demo-compose {
+  position: relative;
+  border-radius: 19px;
+  border: 1px solid #ddd;
+  background: white;
+  box-shadow: 0 2px 8px #0001;
+  padding: 14px;
+}
+.demo-compose[data-focus="true"] {
+  border-color: #a9a7a3;
+}
+.demo-compose > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.demo-photo {
+  border-radius: 6px;
+  border: 1px solid #dcdcdc;
+}
+.demo-compose > .demo-photo {
+  display: block;
+  margin-bottom: 10px;
+  animation: demo-open 0.18s ease-out;
+}
+.demo-bubble > .demo-photo {
+  display: block;
+  margin-bottom: 6px;
+}
+.demo-add {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -5px -2px -5px -6px;
+  border-radius: 50%;
+}
+.demo-send {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #272727;
+  color: white;
+}
+
+/* 入力欄の上に開くメニュー */
+.demo-picker {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: min(100%, 240px);
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 3px 12px #0001;
+  transform-origin: bottom left;
+  animation: demo-open 0.14s ease-out;
+}
+.demo-picker > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.demo-picker > small {
+  display: block;
+  padding: 0 8px 5px;
+}
+.demo-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: min(100%, 268px);
+}
+.demo-files > small {
+  width: 100%;
+  padding: 0;
+}
+.demo-files > :is(img, i) {
+  width: 72px;
+  height: 74px;
+  border-radius: 6px;
+  background: #ececea;
+}
+.demo-files > img[data-hover="true"] {
+  outline: 2px solid #9a9894;
+}
+:is(.demo-add, .demo-picker > div)[data-hover="true"] {
+  background: #ecebe8;
+}
+.demo-switch {
+  width: 30px;
+  height: 18px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 9px;
+  background: #cfcecb;
+  transition: background-color 0.15s;
+}
+.demo-switch::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+.demo-switch[data-on="true"] {
+  background: #272727;
+}
+.demo-switch[data-on="true"]::before {
+  transform: translateX(12px);
+}
+
+/* 注文一覧の画面。カーソルが着いてから、マウスのホイールで3回に分けて下へ送る。 */
+.demo-orders {
+  height: 100%;
+  padding: 0 12px;
+  overflow: hidden;
+  container-type: size;
+}
+.demo-orders img {
+  --bottom: min(0px, 100cqh - 100% - 8px);
+  width: min(100%, 340px);
+  height: auto;
+  margin: auto;
+  transform: translateY(var(--bottom));
+  animation: demo-scroll 1.5s 1.15s both;
+}
+@keyframes demo-scroll {
+  0% {
+    transform: none;
+  }
+  24%,
+  38% {
+    transform: translateY(calc(var(--bottom) / 3));
+  }
+  62%,
+  76% {
+    transform: translateY(calc(var(--bottom) / 1.5));
+  }
+}
+
+@keyframes demo-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes demo-think {
+  to {
+    opacity: 0.45;
+    transform: scale(0.72);
+  }
+}

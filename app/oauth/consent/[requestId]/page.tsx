@@ -47,7 +47,6 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
   const scopes = loaded ? (parseScopes(loaded.request.scope) ?? []) : []
   const redirectHost = loaded ? new URL(loaded.request.redirectUri).host : ""
 
-  const photos = process.env.LINE_IMAGES_ENABLED === "1"
   const available = !!loaded && !!scopes.length && !!user && userAllowed(user)
   const help = (
     <Link
@@ -108,23 +107,24 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                 {account}
               </dl>
               {loaded.client.kind === "dcr" && (
-                <p className="note">アプリ名は自己申告です。戻り先も確認を。</p>
+                <p className="note">
+                  アプリ名は、接続を求めたアプリが名乗っている名前です。戻り先も確認してください。
+                </p>
               )}
               <section className="consent-access" aria-labelledby="consent-access-title">
                 <h2 className="title-2" id="consent-access-title">
                   許可する操作
                 </h2>
-                <p>参加中の全テーブルをあなたの権限で操作し、情報をアプリ提供元に渡します。</p>
+                <p>
+                  参加中のすべてのテーブルを、あなたと同じ権限で操作できるようになります。テーブルの情報はアプリの提供元に渡ります。
+                </p>
                 <ul className="consent-summary">
                   {scopes.map(scope => (
                     <li key={scope}>
                       {scope === "bills.read" && (
                         <>
                           <strong>閲覧</strong>
-                          <span>
-                            注文や精算、招待リンク、受け取り先の確認と明細の書き出し
-                            {photos && "、LINEで預けた自分の写真の取得"}
-                          </span>
+                          <span>注文や精算、招待リンク、受け取り先の確認と明細の書き出し</span>
                         </>
                       )}
                       {scope === "bills.write" && (
@@ -132,7 +132,6 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                           <strong>編集</strong>
                           <span>
                             会計・参加者・全員の注文の追加、変更、削除。幹事交代、記録の共有
-                            {photos && "、LINEの写真の削除"}
                           </span>
                         </>
                       )}
@@ -150,12 +149,6 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                     <div key={scope} className="mb-3">
                       <h3 className="font-semibold">{scopeTitle(scope)}</h3>
                       <p>{SCOPE_LABELS[scope]}</p>
-                      {photos && scope === "bills.read" && (
-                        <p>LINEで預けた自分の写真も取得できます。</p>
-                      )}
-                      {photos && scope === "bills.write" && (
-                        <p>LINEで預けた写真の削除も含みます。</p>
-                      )}
                     </div>
                   ))}
                 </DetailDialog>
@@ -164,7 +157,7 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
               <div className="consent-footer">
                 <p className="note">
                   {loaded.request.scope.split(/\s+/).includes("offline_access") &&
-                    "接続の自動更新を許可します。"}
+                    "許可したあとは、ログインし直さなくても連携が続きます。"}
                   連携は設定から解除できます。
                 </p>
                 {help}

@@ -80,9 +80,8 @@ export function MenuOrderPad({
     members,
     currentMemberId,
   })
-  const { busy, error, setError, message, setMessage, submit } = useCartSubmit({
+  const { busy, uncertain, error, setError, message, setMessage, submit } = useCartSubmit({
     tableId,
-    userId,
     billingVersion,
     cart,
     reloadMenu: reload,
@@ -95,7 +94,13 @@ export function MenuOrderPad({
     onCartCountChange(cart.count)
   }, [cart.count, onCartCountChange])
 
+  const openReview = () => {
+    setError("")
+    setReviewOpen(true)
+  }
   const handleQuantityChange = (itemId: string, memberIds: readonly string[], delta: number) => {
+    // 前に送った分が登録されたか分からない間は変えず、送り直すか選び直すかを確認の画面で選んでもらう。
+    if (uncertain) return openReview()
     setMessage("")
     const changed = cart.change(itemId, memberIds, delta)
     setError(
@@ -209,15 +214,7 @@ export function MenuOrderPad({
         {!!items.length && <Basket groups={cart.groups} colors={colors} />}
         {cart.count > 0 && active && (
           <div className="menu-review">
-            <button
-              ref={reviewButton}
-              className="main-action"
-              type="button"
-              onClick={() => {
-                setError("")
-                setReviewOpen(true)
-              }}
-            >
+            <button ref={reviewButton} className="main-action" type="button" onClick={openReview}>
               <span>
                 {cart.count}品 {formatYen(cart.subtotal)}
                 <small>（{priceLabel}）</small>
@@ -234,9 +231,18 @@ export function MenuOrderPad({
         cart={cart}
         priceLabel={priceLabel}
         busy={busy}
+        uncertain={uncertain}
         error={error}
         onChange={handleQuantityChange}
         onSubmit={submit}
+        onDiscard={() => {
+          cart.clear()
+          setError("")
+          setReviewOpen(false)
+          // 前の分が登録されたかを一覧で確かめられるように、最新の注文を読み直す。
+          void onOrderSaved()
+          onGoToOrders()
+        }}
         returnFocusRef={reviewButton}
       />
     </section>

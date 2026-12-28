@@ -587,16 +587,22 @@ try {
         ),
     )
     if (path === "/menu") {
-      const dismissed = await fetch(origin + path, { headers: { Cookie: "wm_hide_ai_guest=1" } })
-      const after = await dismissed.text()
-      const closeLabel = "写真や会話から記録の案内を閉じる"
-      check(
-        "NAV: menu honors the shared AI notice preference and retains a guide link",
-        visible.includes(closeLabel) &&
-          dismissed.ok &&
-          !after.includes(closeLabel) &&
-          after.includes("AI連携の使い方"),
-      )
+      for (const [kind, closeLabel, guideLink] of [
+        ["ai", "写真や会話から記録の案内を閉じる", "AI連携の使い方"],
+        ["line", "LINEの案内を閉じる", "LINEで使う"],
+      ]) {
+        const dismissed = await fetch(origin + path, {
+          headers: { Cookie: `wm_hide_${kind}_guest=1` },
+        })
+        const after = await dismissed.text()
+        check(
+          `NAV: menu honors the shared ${kind} notice preference and retains a guide link`,
+          visible.includes(closeLabel) &&
+            dismissed.ok &&
+            !after.includes(closeLabel) &&
+            after.includes(guideLink),
+        )
+      }
     }
     if (path === "/guide/ai") {
       check(

@@ -43,15 +43,21 @@ install.searchParams.set("connectorName", "warimeshi")
 install.searchParams.set("connectorUrl", endpoint)
 export const claudeInstallUrl = install.href
 
+// The chat opens with the request already typed; the person still presses send.
+// It carries the date and name of the table, so pass only the text shown on the
+// screen and never an invitation.
+export function chatUrl(app: Provider, request: string) {
+  return providers[app].chat + "?q=" + encodeURIComponent(request)
+}
+
 // Only called on an explicit "copy and open" click. A denied clipboard must
 // not send someone to a paste field with unrelated text still on the device.
-export async function copyAndOpen(text: string, target: Provider | "plugins") {
+export async function copyAndOpen(text: string, url: string) {
   try {
     await navigator.clipboard.writeText(text)
   } catch {
     return "manual" as const
   }
-  const url = target === "plugins" ? providers.ChatGPT.url : providers[target].chat
   // A regular link remains available if the browser blocks the new tab.
   window.open(url, "_blank", "noopener,noreferrer")
   return "copied" as const

@@ -10,6 +10,10 @@
   gap: 12px;
   margin-bottom: 16px;
 }
+/* 章を開いたときに読み上げの位置として選ぶだけで、操作はできないので、枠を出さない。 */
+.help-hub :is(h1, h2):focus-visible {
+  outline: none;
+}
 .help-directory h1 svg {
   color: var(--primary);
 }
@@ -61,13 +65,6 @@
 }
 .help-hub .help-reading > section > .action-link {
   margin-top: 14px;
-}
-.help-hub .help-tip {
-  border-top: 1px solid var(--wm-line);
-  color: var(--muted-ink);
-  font-size: 0.92rem;
-  margin-top: 24px;
-  padding-top: 14px;
 }
 .help-hub .how-steps {
   max-width: 43rem;

@@ -7,7 +7,7 @@
 | [会計の金額に関わる3つの不具合](amounts.md) | 原因、直し方、採らなかった方法、端数の配り方の比較 |
 | [金額、権限、同時の操作](code.md) | 計算の決まり、1,488通りの権限、HTTPの操作、ログイン、AIアプリとの連携 |
 | [データベースの接続と、通信が切れたとき](reliability.md) | 接続が増え続けた原因、応答時間、データベースが止まったときの動作 |
-| [ブラウザーでの動作](browser.md) | 画面の大きさ、主な操作、コードを分ける前と後の比較、直した5つの問題、ブラウザーの種類、入力方法 |
+| [ブラウザーでの動作](browser.md) | 画面の大きさ、主な操作、使い方とAIの操作例とトップページ、コードを分ける前と後の比較、直した5つの問題、応答が遅れたときと届かないとき、ブラウザーの種類、入力方法 |
 | [見直し前と見直し後の画面](screens.md) | 24の画面の比較 |
 | [使いにくかった点と直し方](design-review.md) | 課題ごとの直し方と、採らなかった案 |
 | [言葉の決め方](wording.md) | ボタンや説明の言葉、金額の例の検算 |
@@ -20,13 +20,13 @@
 | 検査 | コマンド | 結果 |
 | --- | --- | --- |
 | コードの書き方と型 | `pnpm lint`、`pnpm format:check`、`pnpm typecheck` | エラーなし |
-| 単体テスト | `pnpm test` | 348件成功 |
-| 結合テスト | `pnpm test:integration` | 14件成功 |
+| 単体テスト | `pnpm test` | 446件成功 |
+| 結合テスト | `pnpm test:integration` | 16件成功 |
 | 本番用のビルド | `pnpm build` | 成功 |
-| HTTPの操作 | `pnpm test:http` | 109件成功 |
+| HTTPの操作 | `pnpm test:http` | 110件成功 |
 | 権限 | `pnpm test:permissions` | 1,488通りと、精算の復旧2件が成功 |
-| AIアプリとの連携 | `node scripts/mcp-smoke.mjs` | 84件成功 |
-| 公開ページと検索向けの情報 | `node scripts/remediation-pages.mjs` | 115件成功 |
+| AIアプリとの連携 | `node scripts/mcp-smoke.mjs` | 81件成功 |
+| 公開ページと検索向けの情報 | `node scripts/remediation-pages.mjs` | 117件成功 |
 | ログインの設定 | `pnpm test:login` | GoogleとLINEの認証の画面へ移る直前まで成功 |
 | データベースの停止と復旧 | `node scripts/remediation-readiness.mjs` | 成功 |
 | 画面の表示 | [ブラウザーでの動作](browser.md#画面の表示) | 28の画面を5つの大きさで開いた140回とも、はみ出しとエラーなし |
@@ -41,7 +41,7 @@ Windows上のローカル環境で、テスト専用のPostgreSQL 16と、架空
 ## 確かめていないこと
 
 - iPhoneとAndroidの実機、実機のキーボード、OSの設定で文字を大きくした表示、画面読み上げソフトでの操作
-- GoogleとLINEの本人認証、ChatGPTとClaudeの実際のアカウントでの接続
+- GoogleとLINEの本人認証、ChatGPTとClaudeの実際のアカウントでの接続。「AIで記録」から開いたときに、依頼文が入力欄に入るかどうかも含む
 - LINEの中で開いた画面（LIFF）で、接続に成功したあとの表示
 - 実際のLINEアカウントを使った、会員の統合
 - 公開環境での会計の作成と精算の保存。利用者のデータがある環境に、検査用の会計を作らないためである

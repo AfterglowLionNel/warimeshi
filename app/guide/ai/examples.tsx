@@ -20,7 +20,7 @@ import {
 } from "lucide-react"
 import { ImageViewer } from "./image-viewer"
 import { PracticePad, sampleMenu } from "./practice-pad"
-import { OrderDemo } from "./walkthrough"
+import { OrderDemo } from "./demo/chat"
 
 const examples = [
   ["receipt", "レシートを読む", ReceiptText],
@@ -333,10 +333,6 @@ function Outcome({ kind }: { kind: ExampleId }) {
           <p>
             写真を送る前にカード番号などを隠します。金額と重複を確かめてから「登録して」と伝えます。
           </p>
-          <Link href="/guide#photo" className="action-link">
-            LINEから写真を渡す方法
-            <ArrowRight size={16} aria-hidden />
-          </Link>
         </div>
       ) : (
         <div className="example-note">

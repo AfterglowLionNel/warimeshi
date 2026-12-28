@@ -5,7 +5,7 @@ import { TextDecoder } from "node:util"
 import { setTimeout as delay } from "node:timers/promises"
 import assert from "node:assert/strict"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import postgres from "postgres"
 import { encode } from "next-auth/jwt"
@@ -228,7 +228,7 @@ try {
   async function notice(user, path = "/") {
     const res = await fetch(origin + path, { headers: { Cookie: user.cookie } })
     assert.equal(res.status, 200)
-    return (await res.text()).includes('class="ai-notice"')
+    return (await res.text()).includes("写真や会話から記録の案内を閉じる")
   }
 
   const prm = await fetch(origin + "/.well-known/oauth-protected-resource/api/mcp")
@@ -360,7 +360,6 @@ try {
   const list = await rpc(access, "tools/list", {})
   const names = (list.data.result?.tools ?? []).map(t => t.name)
   const recordReady = names.includes("share_record")
-  const photosEnabled = process.env.LINE_IMAGES_ENABLED === "1"
   const expected = [
     "list_bills",
     "get_bill",
@@ -402,7 +401,6 @@ try {
     "update_bill_settings",
     "confirm_settlement",
     "mark_paid",
-    ...(photosEnabled ? ["list_line_images", "get_line_image", "finish_line_image"] : []),
   ]
   check(
     `mcp: tools/list has ${expected.length} named tools with annotations`,
@@ -937,6 +935,7 @@ try {
     "submit_pad_orders: needs the pad token, saves once per batch",
     noToken.isError &&
       noToken.data?.code === "expired_pad" &&
+      noToken.data.saved === 0 &&
       padSaved.data?.saved === 3 &&
       padAgain.data?.replayed === true &&
       (await countOrders()) === beforePad + 3,
@@ -1463,41 +1462,6 @@ try {
     "read-only scope exposes only read tools",
     (roList.data.result?.tools ?? []).every(x => x.annotations.readOnlyHint === true),
   )
-
-  if (photosEnabled) {
-    // A local fixture and two synthetic members without LINE accounts. No LINE request is made.
-    const icon = (await readFile("public/icon-192.png")).toString("base64")
-    const [image] =
-      await sql`insert into line_images (user_id, mime_type, data, width, height, expires_at)
-      values (${owner.id}, 'image/png', ${icon}, 192, 192, now() + interval '10 minutes') returning id`
-    const imageId = image.id
-    const readTools = roList.data.result.tools.map(t => t.name)
-    const pending = await tool(ro.tokens.access_token, "list_line_images", {})
-    const picture = await rpc(ro.tokens.access_token, "tools/call", {
-      name: "get_line_image",
-      arguments: { imageId },
-    })
-    check(
-      "photos: read scope lists and retrieves own image, does not expose deletion",
-      readTools.includes("list_line_images") &&
-        readTools.includes("get_line_image") &&
-        !readTools.includes("finish_line_image") &&
-        pending.data?.images?.some(i => i.imageId === imageId) &&
-        picture.data.result?.content?.some(i => i.type === "image" && i.data === icon),
-    )
-    const hiddenImage = await tool(otherToken, "get_line_image", { imageId })
-    const untouched = await tool(otherToken, "finish_line_image", { imageId })
-    check(
-      "photos: another member cannot read or remove the image",
-      hiddenImage.isError && untouched.data?.deleted === false,
-    )
-    const finished = await tool(access, "finish_line_image", { imageId })
-    const after = await tool(access, "get_line_image", { imageId })
-    check(
-      "photos: finish removes only the owner's image without sending a notification",
-      finished.data?.deleted === true && finished.data.notifiedOnLine === false && after.isError,
-    )
-  }
 
   // refresh token のローテーションと再利用の検知
   const r1 = await fetch(origin + "/api/oauth/token", {

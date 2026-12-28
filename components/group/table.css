@@ -374,6 +374,10 @@
   max-width: min(30rem, calc(100% - 24px));
   padding: 22px;
 }
+/* The fields reach the edges of the dialog, which would clip an outer focus ring. */
+.order-fields:focus-visible {
+  outline-offset: -4px;
+}
 .order-editor label {
   display: block;
   font-weight: 600;

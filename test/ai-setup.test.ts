@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { GET as openGuide } from "@/app/gpt/route"
 import { ConnectChoices } from "@/components/guide/ai-connect"
 import {
+  chatUrl,
   claudeInstallUrl,
   copyAndOpen,
   endpoint,
@@ -62,6 +63,19 @@ describe("AI setup shortcuts", () => {
   })
 })
 
+describe("open a chat with the request", () => {
+  it.each([
+    ["ChatGPT", "https://chatgpt.com/"],
+    ["Claude", "https://claude.ai/new"],
+  ] as const)("puts the text into the %s message field and nothing else", (app, page) => {
+    const request = 'warimeshiで2026-12-18のテーブル"打ち上げ & 二次会 #1 + 50%"を探して。'
+    const url = new URL(chatUrl(app, request))
+    expect(url.origin + url.pathname).toBe(page)
+    expect([...url.searchParams]).toEqual([["q", request]])
+    expect(url.hash).toBe("")
+  })
+})
+
 describe("copy then open a provider", () => {
   afterEach(() => vi.unstubAllGlobals())
 
@@ -70,17 +84,13 @@ describe("copy then open a provider", () => {
       open = vi.fn()
     vi.stubGlobal("navigator", { clipboard: { writeText } })
     vi.stubGlobal("window", { open })
-    for (const [app, url] of [
-      ["plugins", "https://chatgpt.com/plugins"],
-      ["ChatGPT", "https://chatgpt.com/"],
-      ["Claude", "https://claude.ai/new"],
-    ] as const) {
-      const text = app === "plugins" ? endpoint : "架空のテーブル & 団体名 # 1"
-      expect(await copyAndOpen(text, app)).toBe("copied")
-      expect(writeText).toHaveBeenLastCalledWith(text)
-      expect(open).toHaveBeenLastCalledWith(url, "_blank", "noopener,noreferrer")
-    }
-    expect(open).toHaveBeenCalledTimes(3)
+    expect(await copyAndOpen(endpoint, providers.ChatGPT.url)).toBe("copied")
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(endpoint)
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      "https://chatgpt.com/plugins",
+      "_blank",
+      "noopener,noreferrer",
+    )
   })
 
   it("leaves the current screen in place when clipboard access is denied or unavailable", async () => {
@@ -95,8 +105,7 @@ describe("copy then open a provider", () => {
       },
     ]) {
       vi.stubGlobal("navigator", { clipboard })
-      expect(await copyAndOpen(endpoint, "plugins")).toBe("manual")
-      expect(await copyAndOpen("例", "Claude")).toBe("manual")
+      expect(await copyAndOpen(endpoint, providers.ChatGPT.url)).toBe("manual")
     }
     expect(open).not.toHaveBeenCalled()
   })

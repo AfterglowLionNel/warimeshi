@@ -56,9 +56,9 @@ export function BillingFields({
         )}
       </div>
       <div className="fine-rule pt-4">
-        <h3 className="font-semibold">
+        <h2 className="font-semibold">
           1人あたりの追加料金<span className="note ml-2 font-normal">任意</span>
-        </h3>
+        </h2>
         <p className="line-note mt-1 mb-3">途中参加の人にも自動で加算されます。</p>
         <div className="grid gap-3">
           {(

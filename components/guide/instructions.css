@@ -24,26 +24,13 @@
 }
 @media (max-width: 520px) {
   .tool-heading {
-    gap: 0;
+    gap: 0 8px;
   }
-  .tool-heading .compact-help span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-  .tool-heading .compact-help svg {
-    width: 19px;
-    height: 19px;
-  }
-}
-@media (max-width: 355px) {
-  .taxi-tool .page-heading > svg {
-    width: 60px;
-  }
-  .taxi-tool .page-heading {
+  .page-heading:has(.tool-heading) {
     gap: 4px;
+  }
+  .page-heading:has(.tool-heading) > svg {
+    width: clamp(60px, 19vw, 90px);
   }
 }
 [data-slot="dialog-content"].help-dialog {
@@ -165,7 +152,8 @@
 }
 .example-fares {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   margin-top: 16px;
   padding: 12px 0;
   background: var(--paper);
@@ -188,8 +176,54 @@
   font-size: 0.91rem;
   line-height: 1.7;
 }
+.help-tip {
+  border-top: 1px solid var(--wm-line);
+  color: var(--muted-ink);
+  font-size: 0.92rem;
+  margin-top: 24px;
+  padding-top: 14px;
+}
+.help-more {
+  margin-top: 14px;
+}
 .taxi-example {
   container-type: inline-size;
+  line-break: strict;
+}
+.example-fare-entry {
+  display: flex;
+  margin-block: 12px 16px;
+}
+.example-fare-entry button {
+  flex: 1;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 1px solid var(--control);
+  font-size: 0.94rem;
+  line-height: 1.4;
+}
+.example-fare-entry button:first-child {
+  border-radius: 9px 0 0 9px;
+}
+.example-fare-entry button:last-child {
+  border-radius: 0 9px 9px 0;
+  margin-left: -1px;
+}
+.example-fare-entry button[aria-pressed="true"] {
+  position: relative;
+  background: var(--paper);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+}
+.example-fare-entry button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+@media (scripting: none) {
+  .taxi-example :is(.text-tabs, .example-fare-entry) {
+    display: none;
+  }
 }
 @container (min-width: 630px) {
   .taxi-example-pair {

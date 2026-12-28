@@ -11,19 +11,23 @@ import type { TableMember } from "@/lib/types/group"
 import { formatYen } from "@/lib/utils/format"
 import { allocateYen } from "@/lib/utils/money"
 import { focusOpener } from "../focus-opener"
+import { OrderFields } from "../order-fields"
+import { UnknownResult } from "../unknown-result"
 import { QuantityStepper } from "./quantity-stepper"
 import type { MenuCart } from "./use-menu-cart"
 
-/** 登録する前の確認。だれの・何を・いくつかを見て、ここでも数量を直せる。 */
+/** 登録する前の確認。だれの・何を・いくつかを見て、ここでも数量を直せる。前の送信の結果が分からなければ、再送か選び直しを選ぶ。 */
 export function ReviewDialog({
   open,
   setOpen,
   cart,
   priceLabel,
   busy,
+  uncertain,
   error,
   onChange,
   onSubmit,
+  onDiscard,
   returnFocusRef,
 }: {
   open: boolean
@@ -31,9 +35,11 @@ export function ReviewDialog({
   cart: MenuCart
   priceLabel: string
   busy: boolean
+  uncertain: boolean
   error: string
   onChange: (itemId: string, memberIds: readonly string[], delta: number) => void
   onSubmit: () => void
+  onDiscard: () => void
   returnFocusRef: RefObject<HTMLButtonElement | null>
 }) {
   return (
@@ -49,57 +55,64 @@ export function ReviewDialog({
       >
         <DialogHeader className="border-b px-5 py-4 pr-12 text-left">
           <DialogTitle>注文の確認</DialogTitle>
-          <DialogDescription>
-            だれの・何を・いくつかを確かめて登録します。金額は{priceLabel}です。
-          </DialogDescription>
+          <DialogDescription>金額は{priceLabel}です。</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {/* 登録の途中で変えた数量は送られないので、終わるまで変えられないようにする。 */}
-          <fieldset disabled={busy} className="space-y-4">
-            {cart.groups.map(({ key, people, lines }) => (
-              <section key={key} className="space-y-1.5">
-                <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">
-                  {peopleLabel(people)}
-                </h3>
-                <ul className="overflow-hidden rounded-[12px] border border-[var(--wm-line)]">
-                  {lines.map(({ item, memberIds, qty }, i) => (
-                    <li
-                      key={item.id}
-                      className={`flex items-center gap-3 px-3 py-2 ${i ? "border-t border-[var(--wm-line)]" : ""}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="break-words text-[14px] font-medium leading-snug">
-                          {item.name}
-                        </div>
-                        <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">
-                          {formatYen(item.unitPrice * qty)}
-                          {people.length > 1 && (
-                            <>（1人 {shareRange(item.unitPrice * qty, people.length)}）</>
-                          )}
-                        </div>
+        {/* 登録の途中や、結果が分からない間に変えた数量は送られないので、変えられないようにする。 */}
+        <OrderFields disabled={busy || uncertain} className="py-4">
+          {cart.groups.map(({ key, people, lines }) => (
+            <section key={key} className="space-y-1.5">
+              <h3 className="text-[13px] font-semibold text-[var(--wm-ink-2)]">
+                {peopleLabel(people)}
+              </h3>
+              <ul className="overflow-hidden rounded-[12px] border border-[var(--wm-line)]">
+                {lines.map(({ item, memberIds, qty }, i) => (
+                  <li
+                    key={item.id}
+                    className={`flex items-center gap-3 px-3 py-2 ${i ? "border-t border-[var(--wm-line)]" : ""}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words text-[14px] font-medium leading-snug">
+                        {item.name}
                       </div>
-                      <QuantityStepper
-                        name={item.name}
-                        qty={qty}
-                        onChange={delta => onChange(item.id, memberIds, delta)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-            {cart.groups.length === 0 && (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                選んだ商品はありません。
-              </p>
-            )}
-          </fieldset>
-        </div>
+                      <div className="wm-num mt-0.5 text-[12.5px] text-[var(--wm-ink-3)]">
+                        {formatYen(item.unitPrice * qty)}
+                        {people.length > 1 && (
+                          <>（1人 {shareRange(item.unitPrice * qty, people.length)}）</>
+                        )}
+                      </div>
+                    </div>
+                    <QuantityStepper
+                      name={item.name}
+                      qty={qty}
+                      onChange={delta => onChange(item.id, memberIds, delta)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {cart.groups.length === 0 && (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              選んだ商品はありません。
+            </p>
+          )}
+        </OrderFields>
         <div className="space-y-2 border-t px-5 py-3">
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
+          )}
+          {uncertain && (
+            <UnknownResult
+              explained={!!error}
+              label="選んだ商品を消して一覧を確認"
+              title="選んだ商品を消しますか？"
+              detail="登録済みの注文は消えません。一覧を確認してから、足りない商品を選び直してください。"
+              action="選んだ商品を消す"
+              disabled={busy}
+              onDiscard={onDiscard}
+            />
           )}
           <div className="flex items-baseline justify-between text-[14px]">
             <span>
@@ -110,15 +123,20 @@ export function ReviewDialog({
           <Button
             type="button"
             className="min-h-12 w-full text-[15px]"
-            disabled={busy || cart.count === 0}
+            disabled={busy || (cart.count === 0 && !uncertain)}
             onClick={onSubmit}
           >
-            {busy ? "登録中…" : "注文を登録"}
+            {submitLabel(busy, uncertain)}
           </Button>
         </div>
       </DialogContent>
     </Dialog>
   )
+}
+
+function submitLabel(busy: boolean, uncertain: boolean) {
+  if (busy) return "登録中…"
+  return uncertain ? "同じ内容で再送" : "注文を登録"
 }
 
 function peopleLabel(people: TableMember[]) {

@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, ChevronRight, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmAction, Yen } from "@/components/layout/controls"
 import { SiteHeader } from "@/components/layout/site-header"
+import { SoloInstructions } from "@/components/guide/solo-instructions"
 import { TicketArt } from "@/components/layout/illustrations"
 import {
   createSoloSession,
@@ -101,7 +102,10 @@ export function SoloIndex({ history = false }: { history?: boolean }) {
 
   return (
     <>
-      <SiteHeader active="/solo" />
+      <SiteHeader
+        active="/solo"
+        help={{ title: "ソロ注文メモの使い方", children: <SoloInstructions /> }}
+      />
       <main className="work-width solo-index" data-history={history}>
         <div className="page-heading">
           <div>

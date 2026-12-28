@@ -11,6 +11,7 @@ import {
 import { SiteHeader } from "@/components/layout/site-header"
 import { TicketArt } from "@/components/layout/illustrations"
 import { AiEntrance } from "@/components/landing/table-entrance"
+import { LineEntrance } from "@/components/landing/line-entrance"
 import { publicPage } from "@/lib/page-metadata"
 import { indexIdentity } from "@/lib/services/table-index"
 import { EndGuest } from "@/components/group/group-page-client"
@@ -56,6 +57,7 @@ export default async function MenuPage() {
           </ul>
         </nav>
         <AiEntrance />
+        <LineEntrance />
         <nav aria-label="設定と使い方">
           <ul>
             <Row href="/settings" label="アカウント設定" icon={Settings} />

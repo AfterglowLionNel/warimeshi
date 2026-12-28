@@ -51,7 +51,10 @@ export async function POST(request: Request) {
   const parsed = postSchema.safeParse(body)
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "リクエストの内容が不正です" }, { status: 400 })
+    return NextResponse.json(
+      { error: "操作を受け付けられませんでした。ページを開き直してください。" },
+      { status: 400 },
+    )
   }
 
   const guestToken = parsed.data.guestToken

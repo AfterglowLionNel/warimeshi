@@ -39,7 +39,7 @@
 
 | 画面 | 見直し前の課題 | 変えたこと | 見直し前 | 見直し後 |
 | --- | --- | --- | --- | --- |
-| トップページ `/` | 紹介文だけで、AIを使う場面が伝わらなかった | 「健太に450円のハイボールを2杯」と900円の例を置いた | [スマホ](screens/before/home-mobile.png)・[PC](screens/before/home-desktop.png) | [スマホ](screens/after/home-mobile.png)・[PC](screens/after/home-desktop.png) |
+| トップページ `/` | 紹介文だけで、何ができるのか、AIをどう使うのかが伝わらなかった | できることを6枚の短冊に書き、「健太に450円のハイボールを2杯」と900円の例、LINEの友だち追加のボタンを置いた | [スマホ](screens/before/home-mobile.png)・[PC](screens/before/home-desktop.png) | [スマホ](screens/after/home-mobile.png)・[PC](screens/after/home-desktop.png) |
 | トップページ（参加中のテーブルがあるとき） | AIで記録する入口が、ほかの機能の案内と並んでいた | 「注文を続ける」のすぐ下に「AIで記録」を置いた | [スマホ](screens/before/returning-mobile.png)・[PC](screens/before/returning-desktop.png) | [スマホ](screens/after/returning-mobile.png)・[PC](screens/after/returning-desktop.png) |
 | グループ `/group` | 参加する前から、一覧の読み込みを待たされた | 作成と参加のボタン、支払いまでの手順をすぐに表示する | [スマホ](screens/before/group-mobile.png)・[PC](screens/before/group-desktop.png) | [スマホ](screens/after/group-mobile.png)・[PC](screens/after/group-desktop.png) |
 | テーブルの一覧 `/group` | 一覧の下に、ゲストの記録を引き継ぐ案内が続いていた | 一覧とAIの案内だけにし、引き継ぎは設定にまとめた | [スマホ](screens/before/list-mobile.png)・[PC](screens/before/list-desktop.png) | [スマホ](screens/after/list-mobile.png)・[PC](screens/after/list-desktop.png) |

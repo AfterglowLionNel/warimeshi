@@ -40,8 +40,6 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 | `share_record` | 会計の記録ページの共有を始める・止める（幹事だけ）。`lib/services/record.ts` の `RECORD_PAGE_READY` を false にすると、記録ページごと止められる | あり |
 | `confirm_settlement` | 精算の確定（幹事だけ） | あり |
 | `mark_paid` | 支払い済み／未払いの切り替え（幹事・払う本人・受け取る人・代理で追加した人） | あり |
-| `list_line_images` / `get_line_image` | LINE の公式アカウントに本人が送った写真の一覧と、1枚の画像（`LINE_IMAGES_ENABLED=1` のときだけ。[LINE 対応](line.md)） | なし |
-| `finish_line_image` | 登録が済んだ LINE の写真を消す | あり |
 
 お通しとテーブルチャージは `coverUnitPrice` と `chargeUnitPrice` で指定します。人数は参加者から求めます。古いクライアントの `coverCount` は受け取っても人数の決定には使いません。設定の更新時に省略した単価は維持し、解除するときは 0 を指定します。
 
@@ -80,6 +78,7 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 - 画面の元は `widgets/order-pad/index.html`（外部の読み込みなしの HTML）。`node scripts/build-widget.mjs` が `@modelcontextprotocol/ext-apps` のブラウザー用のまとまりと一緒に1つの文字列へまとめ、`lib/mcp/widget/order-pad.generated.ts` に書き出す。元を直したら必ず実行する（古いままだと `test/mcp-pad.test.ts` が失敗する）。
 - 資源は `ui://warimeshi/order-pad.html`、形式は `text/html;profile=mcp-app`。外部への通信先は宣言していない。
 - 登録は画面から `submit_pad_orders` を呼ぶ。受け取るのは商品の ID・数量・参加者だけで、品名と単価は保存済みのメニューから取る。このときに使うトークン（2時間有効、連携と会計に結び付く）は結果の `_meta` だけに入れ、AI が読む本文には入れない。同じ送信は何度届いても1回分だけ保存する。
+- 登録できたか分からないときは、画面が `updateModelContext` で、送った注文と、先に `list_orders` で登録済みかを確かめてほしいことを AI に伝える。画面を出し直すと送った内容は残らず、同じ商品を選び直すと二重になるため。
 - 画面から直接登録できない AI アプリでは、画面が注文の内容をチャットに送り、AI が `prepare_orders` → `commit_orders` で登録する。
 - 手元での確認: `node scripts/build-widget.mjs --preview <出力.html>` で、AI アプリの代わりになるページに注文の画面を埋め込んだ HTML を作れる。
 
@@ -117,7 +116,9 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 
 連携状況は本人の許可に対して、現在の接続先で有効なアクセストークンか更新トークンが残っているかで判断する。許可だけで止まった場合や期限が切れた場合も、設定から許可を取り消せる。サービス別のボタンは登録された戻り先がすべて同じサービスの既知の形式に合うときだけ切り替える。[Claudeの戻り先](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)と[ChatGPTの戻り先](https://developers.openai.com/plugins/build/auth)を参照。これは表示上の判定で、認可の可否や操作権限は変更しない。
 
-「コピーして開く」はクリップボードへの書き込み後、固定URLを別タブで開く。テーブルの依頼文はユーザーが貼り付けて送信する。名前、テーブル、招待情報、依頼文はアプリの起動URLに含めない。コピーに失敗したら元の画面に残り、文字列を選んでコピーできる。
+接続先のURLは、クリップボードへの書き込みが済んでから、固定のURLを別タブで開く。コピーに失敗したら元の画面に残り、文字列を選んでコピーできる。
+
+テーブルの「AIで記録」は、依頼文を `q` に入れたURLでチャットを開く（`https://chatgpt.com/?q=…`、`https://claude.ai/new?q=…`）。入力欄に文が入った状態になり、送信は本人が行う。URLに入るのは画面に見せている依頼文だけで、日付とテーブル名を含み、招待URLは含まない。この開き方は、ChatGPTのWeb版にもClaudeのWeb版にも公式の説明がなく、受け取り方が変わることがある。文が入らなかったときに貼り付けられるように、押したときに同じ文をコピーする。Claudeのデスクトップ版には、同じ `q` を使う[公式の開き方](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link)がある。
 
 ## Claude から使う
 
@@ -130,7 +131,7 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 
 ## ChatGPT から使う
 
-1. スマホでもPCでも、ホームの「ChatGPT」を押す。接続先のURLがコピーされ、Web版の[プラグイン](https://chatgpt.com/plugins)が開く。「＋」から「カスタム MCP サーバーを追加」を選ぶ。アプリ内で追加の項目が見つからないときは、ブラウザーで[接続手順](https://warimeshi.com/gpt)を開く。
+1. スマホでもPCでも、ホームの「ChatGPT」を押す。接続先のURLがコピーされ、Web版の[プラグイン](https://chatgpt.com/plugins)が開く。元の画面には、入力する名前とURLがコピーのボタン付きで残る。「＋」から「カスタム MCP サーバーを追加」を選ぶ。アプリ内で追加の項目が見つからないときは、ブラウザーで[接続手順](https://warimeshi.com/gpt)を開く。
 2. 名前を `warimeshi` とし、接続先に `https://warimeshi.com/api/mcp` を貼り付ける。認証はOAuthを選び、注意事項を確認してプラグインを作成する。
 3. warimeshi のログインと同意画面で許可する。
 

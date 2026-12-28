@@ -142,7 +142,7 @@ jobs:
           # リクエスト数の上限を検査どうしで取り合わないように、サーバーを分ける
           for port in 3100 3112 3114; do
             HOSTNAME=127.0.0.1 PORT=$port AUTH_URL=http://127.0.0.1:$port NEXT_PUBLIC_SITE_URL=http://127.0.0.1:$port \
-              MCP_ENABLED=1 MCP_DCR_ENABLED=1 LINE_IMAGES_ENABLED=1 \
+              MCP_ENABLED=1 MCP_DCR_ENABLED=1 \
               node --env-file=.env.local .next/standalone/server.js > "server-$port.log" 2>&1 &
           done
           for port in 3100 3112 3114; do
@@ -163,7 +163,6 @@ jobs:
       - name: AI app connection
         env:
           MCP_SMOKE_URL: http://127.0.0.1:3114
-          LINE_IMAGES_ENABLED: 1
         run: node scripts/mcp-smoke.mjs
 
       - name: Permissions

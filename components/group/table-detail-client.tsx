@@ -281,7 +281,7 @@ export function TableDetailClient({
             {inviteOpen && (
               <InviteMembers
                 table={table}
-                owner={table.owner_user_id === userId}
+                userId={userId}
                 onAdded={() => {
                   setInviteOpen(false)
                   void refresh()

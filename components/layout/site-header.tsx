@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
+import type { Help } from "@/components/guide/help-dialog"
 import { BrandMark } from "./brand-mark"
 import { HeaderTools, NavigationLink } from "./header-tools"
 import { mainLinks } from "./main-links"
@@ -9,11 +10,14 @@ export function SiteHeader({
   children,
   minimal = false,
   taxiHref,
+  help,
 }: {
   active?: string
   children?: ReactNode
   minimal?: boolean
   taxiHref?: string
+  /** この画面の使い方。渡すと、「ヘルプ」が別のページへ移らずに、この画面の上に開く。 */
+  help?: Help
 }) {
   return (
     <header className="masthead">
@@ -35,7 +39,7 @@ export function SiteHeader({
             ))}
           </nav>
         )}
-        {!minimal && <HeaderTools active={active} />}
+        {!minimal && <HeaderTools active={active} help={help} />}
         {minimal && children && <div className="mast-action">{children}</div>}
       </div>
     </header>

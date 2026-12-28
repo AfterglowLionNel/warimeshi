@@ -53,7 +53,7 @@ export function ConnectedApps() {
           連携状況を確認中…
         </p>
       )}
-      {result.status === "off" && <p className="note">この環境ではAI連携を利用できません。</p>}
+      {result.status === "off" && <p className="note">現在、AI連携を利用できません。</p>}
       {result.status === "signed-out" && (
         <Link href="/auth/login?redirect=%2Fsettings%23apps" className="action-link">
           ログインして確認

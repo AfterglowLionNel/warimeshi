@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     const limit = await rateLimit(clientKey(request, "guest-create"), { windowSec: 3600, max: 60 })
     if (!limit.allowed)
       return NextResponse.json(
-        { error: `${limit.retryAfterSec}秒後にゲスト開始を再試行してください` },
+        { error: `${limit.retryAfterSec}秒たってから、もう一度お試しください` },
         { status: 429, headers: rateLimitHeaders(limit) },
       )
     const [user] = await db
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
   // Never accept credentials in a URL. A header token is also used to restore the cookie.
   const token = request.headers.get("X-Guest-Token") || (await cookies()).get(COOKIE)?.value
   if (!token || !z.string().uuid().safeParse(token).success)
-    return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
+    return NextResponse.json({ error: "ログインが必要です" }, { status: 401 })
   try {
     const user = await getUserByGuestToken(token)
     if (!user)
@@ -88,7 +88,10 @@ export async function GET(request: Request) {
     return responseFor(user)
   } catch {
     console.error("Guest validation failed")
-    return NextResponse.json({ error: "認証確認を再試行してください" }, { status: 503 })
+    return NextResponse.json(
+      { error: "ゲスト情報を確認できません。通信が戻ってから再試行してください" },
+      { status: 503 },
+    )
   }
 }
 export async function DELETE(request: Request) {

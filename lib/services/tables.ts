@@ -90,6 +90,35 @@ export function parseEventDate(value: string): Date | null {
   return date
 }
 
+/** 同じ番号で作成済みなら、その会計を返す。番号が同じで内容が違えば断る。まだ作成していなければ null。 */
+async function replayCreation(
+  queryDb: Pick<typeof db, "select">,
+  creation: { userId: string; ownerId: string; requestId?: string; payloadHash: string },
+) {
+  const { userId, ownerId, requestId, payloadHash } = creation
+  if (!requestId) return null
+  const [previous] = await queryDb
+    .select()
+    .from(tables)
+    .where(and(eq(tables.ownerUserId, ownerId), eq(tables.creationRequestId, requestId)))
+  if (!previous) return null
+  if (previous.creationPayloadHash !== payloadHash)
+    return NextResponse.json(
+      { error: "作成したあとに内容が変わっています。テーブル一覧を確認してください。" },
+      { status: 409 },
+    )
+  return NextResponse.json({
+    success: true,
+    replayed: true,
+    tableId: previous.id,
+    inviteToken: previous.inviteToken,
+    invitePassword:
+      userId === ownerId && previous.invitePassword
+        ? decryptInvitePassword(previous.invitePassword)
+        : null,
+  })
+}
+
 export async function createTable(userId: string, isGuest: boolean, data: CreateTableBody) {
   const { tableName, eventDate, displayName, usePassword } = data
   const payloadHash = createHash("sha256")
@@ -111,7 +140,7 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
   // eventDate を Date に変換 (Invalid Date と存在しない日付を弾く)
   const eventDateObj = parseEventDate(eventDate)
   if (!eventDateObj) {
-    return NextResponse.json({ error: "eventDate が不正な日付です" }, { status: 400 })
+    return NextResponse.json({ error: "開催日を確認してください" }, { status: 400 })
   }
 
   const inviteToken = generateInviteToken()
@@ -133,7 +162,7 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
           identity.guestTokenExpiresAt <= new Date())
       )
         return NextResponse.json(
-          { error: "認証情報が変更されました。再読み込みしてください" },
+          { error: "ログイン状態が変わりました。再読み込みしてください" },
           { status: 401 },
         )
       // 幹事にする別の人。知らない人を勝手に幹事にできないよう、自分も参加している会計の、アカウントのある参加者に限る。
@@ -193,6 +222,10 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
         }
       }
       const ownerId = owner?.userId ?? userId
+      // 応答が届かずに送り直されたときは、写す元の会計などが変わっていても、作成済みと答える。
+      const creation = { userId, ownerId, requestId: data.requestId, payloadHash }
+      const replayed = await replayCreation(db, creation)
+      if (replayed) return replayed
       // 写す元は、自分が参加している会計に限る。自分と幹事の行は別に作るので写さない。
       let copiedNames: string[] = []
       if (data.copyMembersFromTableId) {
@@ -239,35 +272,14 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
         .onConflictDoNothing()
         .returning()
 
-      if (!newTable) {
-        if (data.requestId) {
-          const [previous] = await db
-            .select()
-            .from(tables)
-            .where(
-              and(eq(tables.ownerUserId, ownerId), eq(tables.creationRequestId, data.requestId)),
-            )
-          if (previous?.creationPayloadHash === payloadHash)
-            return NextResponse.json({
-              success: true,
-              replayed: true,
-              tableId: previous.id,
-              inviteToken: previous.inviteToken,
-              invitePassword:
-                userId === ownerId && previous.invitePassword
-                  ? decryptInvitePassword(previous.invitePassword)
-                  : null,
-            })
-          return NextResponse.json(
-            { error: "同じ作成操作の内容が変わっています。テーブル一覧を確認してください。" },
-            { status: 409 },
+      if (!newTable)
+        return (
+          (await replayCreation(db, creation)) ??
+          NextResponse.json(
+            { error: "テーブルを作成できませんでした。入力を確認して、もう一度お試しください。" },
+            { status: 400 },
           )
-        }
-        return NextResponse.json(
-          { error: "テーブルを作成できませんでした。入力を確認して、もう一度お試しください。" },
-          { status: 400 },
         )
-      }
 
       // 参加の時刻を1ミリ秒ずつずらして入れる（同じ時刻だと並びが決まらない）。幹事、作った人、写した人の順。
       const joined = Date.now()
@@ -313,8 +325,11 @@ export async function createTable(userId: string, isGuest: boolean, data: Create
       type: error instanceof Error ? error.name : "UnknownError",
     })
     return NextResponse.json(
-      { error: "テーブルを作成できませんでした。入力を確認して、もう一度お試しください。" },
-      { status: 400 },
+      {
+        error:
+          "テーブルを作成できたか確認できませんでした。少し待ってから、もう一度お試しください。",
+      },
+      { status: 503 },
     )
   }
 }
@@ -712,7 +727,10 @@ export async function deleteTable(userId: string, tableId: string) {
       .where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId)))
       .returning({ id: tables.id })
     if (!deleted.length)
-      return NextResponse.json({ error: "会計の状態が変更されました" }, { status: 409 })
+      return NextResponse.json(
+        { error: "テーブルが変更されました。一覧を確認してください" },
+        { status: 409 },
+      )
     tableEvents.emitTableEvent(tableId, "member:left", {})
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -821,7 +839,10 @@ export async function setArchived(userId: string, tableId: string, archive: bool
       .where(and(eq(tables.id, tableId), eq(tables.ownerUserId, userId)))
       .returning({ id: tables.id })
     if (!changed.length)
-      return NextResponse.json({ error: "会計の状態が変更されました" }, { status: 409 })
+      return NextResponse.json(
+        { error: "テーブルが変更されました。一覧を確認してください" },
+        { status: 409 },
+      )
     tableEvents.emitTableEvent(tableId, "member:left", {})
     return NextResponse.json({ success: true, is_archived: archive })
   } catch (error) {

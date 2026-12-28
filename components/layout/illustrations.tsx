@@ -220,6 +220,23 @@ export function TicketArt({ stack = false }: { stack?: boolean }) {
   )
 }
 
+export function TalkArt() {
+  return (
+    <Drawing viewBox="0 0 136 80">
+      <path d="M14 72h107" strokeWidth="1.8" />
+      <g transform="translate(24 5) rotate(-7 20 33)">
+        <rect width="40" height="66" rx="7" fill={blue} />
+        <rect x="4" y="5" width="32" height="53" rx="4" fill={light} strokeWidth="1.5" />
+        <path d="M17 62h6" stroke={light} strokeWidth="1.3" />
+        <path d="M10 14h11m-11 34h9m-9-6h15" strokeWidth="1.65" />
+      </g>
+      <path d="M57 11h52q7 0 7 7v26q0 7-7 7H76L64 62V51h-7q-7 0-7-7V18q0-7 7-7Z" fill={amber} />
+      <path d="M60 23h22m18 0h7M60 32h15m25 0h7" />
+      <path d="M60 41h47" stroke={red} strokeWidth="3" />
+    </Drawing>
+  )
+}
+
 export function PhotoArt() {
   return (
     <Drawing viewBox="0 0 136 80">

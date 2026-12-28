@@ -35,7 +35,7 @@ export async function saveTaxiRecord(userId: string, data: z.infer<typeof taxiSa
         .where(and(eq(tableMembers.tableId, data.tableId), eq(tableMembers.userId, userId)))
         .limit(1)
       if (!isMember) {
-        return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
+        return NextResponse.json({ error: "このテーブルに参加していません" }, { status: 403 })
       }
 
       const [table] = await db
@@ -99,7 +99,7 @@ export async function getTaxiRecord(userId: string, tableId: string) {
     .where(and(eq(tableMembers.tableId, tableId), eq(tableMembers.userId, userId)))
     .limit(1)
   if (!member) {
-    return NextResponse.json({ error: "このテーブルのメンバーではありません" }, { status: 403 })
+    return NextResponse.json({ error: "このテーブルに参加していません" }, { status: 403 })
   }
 
   const [table] = await db

@@ -43,7 +43,7 @@ export function GuestHandoff({ source, account }: { source: GuestSummary; accoun
       setDone(true)
       toast.success(
         data.recalculationRequired?.length
-          ? "記録を引き継ぎました。同じテーブルで参加した会計は再精算してください。"
+          ? "記録を引き継ぎました。両方で参加していたテーブルは、もう一度精算してください。"
           : "ゲストの記録を引き継ぎました",
       )
       router.refresh()
@@ -67,10 +67,10 @@ export function GuestHandoff({ source, account }: { source: GuestSummary; accoun
         <>
           <p>
             この端末で「{source.name}」として参加した{source.count}
-            件のテーブルを、ログイン中のアカウントで使えます。
+            件のテーブルを、ログイン中のアカウントに引き継げます。
           </p>
           <p className="line-note">
-            同じテーブルに両方で参加している場合、注文を1人分にまとめるため再精算が必要です。支払い済みかアーカイブ済みの記録がある場合は統合を中止します。
+            ゲストとログイン中のアカウントの両方で参加しているテーブルは、注文が1人分にまとまるので、もう一度精算してください。そのテーブルに支払い済みの記録があるときや、アーカイブ済みのときは引き継げません。
           </p>
           <ConfirmAction
             title="すべての記録を引き継ぎますか？"

@@ -69,7 +69,7 @@ export function SettingsForm({ user, guest }: { user: User; guest: GuestSummary 
                   className="straight-input"
                   autoComplete="nickname"
                   maxLength={50}
-                  placeholder="表示名"
+                  placeholder="例 ゆう"
                   value={nickname}
                   onChange={e => setNickname(e.target.value)}
                   disabled={saving}
@@ -82,7 +82,9 @@ export function SettingsForm({ user, guest }: { user: User; guest: GuestSummary 
                   {saving ? "保存中…" : "保存"}
                 </button>
               </div>
-              <p className="note">次にテーブルに参加するときの名前です。</p>
+              <p className="note">
+                参加者に表示される名前です。変更は、これから参加するテーブルに反映されます。
+              </p>
               {error && (
                 <p className="form-error" role="alert">
                   {error}

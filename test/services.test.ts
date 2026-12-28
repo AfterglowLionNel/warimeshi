@@ -30,7 +30,9 @@ import {
   PATCH as patchShared,
   DELETE as deleteShared,
 } from "@/app/api/orders/route"
+import { joinOrAddMember, renameMember } from "@/lib/services/members"
 import { createMenuItems } from "@/lib/services/menu"
+import { createOrders, mutateOrder } from "@/lib/services/orders"
 import { createTable, getTable, setRecordSharing, updateTable } from "@/lib/services/tables"
 import { getRecordByToken } from "@/lib/services/record"
 import { setPaymentPaid } from "@/lib/services/settlement"
@@ -331,6 +333,62 @@ describe("shared dishes", () => {
   })
 })
 
+// 応答が届かなかった注文を送り直すまでの間に、ほかの人が一覧を変えることがある。
+describe("repeating an order after the list has changed", () => {
+  const order = (item_name: string, ...people: string[]) => ({
+    table_id: tableId,
+    member_id: people[0],
+    ...(people.length > 1 ? { member_ids: people } : {}),
+    item_name,
+    unit_price: 600,
+    quantity: 1,
+  })
+  const active = () =>
+    database
+      .select()
+      .from(schema.orders)
+      .where(and(eq(schema.orders.tableId, tableId), isNull(schema.orders.deletedAt)))
+
+  it("reports it as registered until nothing of it remains", async () => {
+    const orders = [order("枝豆", ownerMember), order("唐揚げ", ownerMember)]
+    const send = () => createOrders(owner, { requestId, orders })
+    const requestId = randomUUID()
+    expect((await send()).status).toBe(200)
+    const [first, second] = await active()
+    expect((await mutateOrder(participant, first.id, null)).status).toBe(200)
+    expect(await (await send()).json()).toMatchObject({ replayed: true, data: [{ id: second.id }] })
+    expect(await active()).toHaveLength(1)
+    expect((await mutateOrder(participant, second.id, null)).status).toBe(200)
+    expect((await send()).status).toBe(409)
+    expect(await active()).toHaveLength(0)
+  })
+  it("reports a dish as registered even when other people share it now", async () => {
+    const newcomer = await joinOrAddMember(owner, false, {
+      tableId,
+      displayName: "途中参加",
+      isGuest: true,
+    })
+    const body = { requestId: randomUUID(), orders: [order("鍋", ownerMember, otherMember)] }
+    const { data } = await (await createOrders(owner, body)).json()
+    const reassigned = await patchShared(
+      apiRequest("PATCH", {
+        tableId,
+        sharedGroupId: data[0].sharedGroupId,
+        expected: data.map((row: { id: string; updatedAt: string }) => ({
+          id: row.id,
+          updatedAt: row.updatedAt,
+        })),
+        memberIds: [thirdMember, (await newcomer.json()).memberId],
+      }),
+    )
+    expect(reassigned.status).toBe(200)
+    expect(await (await createOrders(owner, body)).json()).toMatchObject({ replayed: true })
+    const rows = await active()
+    expect(rows).toHaveLength(2)
+    expect(rows.reduce((sum, row) => sum + row.lineTotal, 0)).toBe(600)
+  })
+})
+
 describe("bills", () => {
   it("copies the other members of an earlier bill by name only", async () => {
     const created = await createTable(owner, false, {
@@ -369,6 +427,81 @@ describe("bills", () => {
     expect(
       await database.select().from(schema.tables).where(eq(schema.tables.ownerUserId, outsider)),
     ).toHaveLength(0)
+  })
+  it("answers a repeated creation even after the copied bill is out of reach", async () => {
+    const data = {
+      tableName: "二次会",
+      eventDate: "2026-11-27",
+      displayName: "参加者",
+      usePassword: false,
+      billingSettings: DEFAULT_BILLING,
+      requestId: randomUUID(),
+      copyMembersFromTableId: tableId,
+    }
+    const first = await (await createTable(participant, false, data)).json()
+    await database.delete(schema.tableMembers).where(eq(schema.tableMembers.id, otherMember))
+    const again = await createTable(participant, false, data)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ replayed: true, tableId: first.tableId })
+    const refused = await createTable(participant, false, { ...data, requestId: randomUUID() })
+    expect(refused.status).toBe(403)
+    expect(
+      await database.select().from(schema.tables).where(eq(schema.tables.ownerUserId, participant)),
+    ).toHaveLength(1)
+  })
+  it("does not call a creation refused when the database fails", async () => {
+    const working = state.db
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.db = {
+      transaction: async () => {
+        throw new Error("connection lost")
+      },
+    }
+    try {
+      const response = await createTable(owner, false, {
+        tableName: "二次会",
+        eventDate: "2026-11-27",
+        displayName: "幹事",
+        usePassword: false,
+        billingSettings: DEFAULT_BILLING,
+        requestId: randomUUID(),
+      })
+      expect(response.status).toBe(503)
+    } finally {
+      state.db = working
+      log.mockRestore()
+    }
+  })
+  it("adds a named participant once however often the same request arrives", async () => {
+    const data = { tableId, displayName: "ひなた", isGuest: true, requestId: randomUUID() }
+    const add = (userId: string, change: object = {}) =>
+      joinOrAddMember(userId, false, { ...data, ...change })
+    const named = async () =>
+      (
+        await database
+          .select()
+          .from(schema.tableMembers)
+          .where(eq(schema.tableMembers.tableId, tableId))
+      ).filter(member => member.displayName === "ひなた").length
+    const first = await (await add(participant)).json()
+    expect(await (await add(participant)).json()).toEqual({
+      success: true,
+      replayed: true,
+      memberId: first.memberId,
+    })
+    expect(await named()).toBe(1)
+    expect((await add(owner)).status).toBe(409)
+    expect((await add(outsider)).status).toBe(403)
+    expect(await named()).toBe(1)
+    expect((await add(participant, { requestId: randomUUID() })).status).toBe(200)
+    expect(await named()).toBe(2)
+    // 追加したあとに名前が直されても、送り直しでもう1人は増えない。
+    expect((await renameMember(owner, first.memberId, "日向")).status).toBe(200)
+    expect(await (await add(participant)).json()).toMatchObject({
+      replayed: true,
+      memberId: first.memberId,
+    })
+    expect(await named()).toBe(1)
   })
   it("lets only the organizer set the payee note", async () => {
     expect((await updateTable(participant, tableId, { payeeNote: "PayPay: someone" })).status).toBe(

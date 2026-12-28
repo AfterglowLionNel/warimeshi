@@ -51,11 +51,6 @@ import {
   registerTransferOwnership,
 } from "./tools/irreversible"
 import { registerCalculateTaxi, registerGetTaxiSplit, registerSaveTaxiSplit } from "./tools/taxi"
-import {
-  registerFinishLineImage,
-  registerGetLineImage,
-  registerListLineImages,
-} from "./tools/line-images"
 
 // warimeshi の MCP ツール。金額はすべて既存の計算関数（calculateBill・splitBill・orderTotal・calculateTaxi）で出す。
 // 書き込みは Web と同じサービス関数を通し、ロック・冪等・楽観ロック・権限を共有する。ツールは tools/ に分野ごとに置く。
@@ -73,13 +68,9 @@ const SERVER_INSTRUCTIONS = [
   "会計の参加者なら、だれの注文でも追加・変更・削除できます。精算の確定、税・お通し・チャージ、受け取り先、会計名と日付、参加の締め切り、アーカイブ、会計の削除、幹事の交代は幹事だけです。",
   "会計の削除と幹事の交代は元に戻せません。必ず preview_delete_bill / preview_transfer_ownership の結果を利用者に見せ、はっきりした了承を得てから確定してください。消したいだけで迷っているようなら、archive_bill（あとで戻せる）を先に勧めてください。",
   "注文や精算を一覧や表で見たい、書き出したい（出力・エクスポート）と言われたら export_bill を使い、返ってきた text を書き換えずに示してください。text 形式はコードブロックに入れ、markdown 形式はそのまま Markdown として出します。",
-  "「warimeshiのLINEの写真（imageId）を読んで登録して」と頼まれたら、その imageId で get_line_image を呼んでください。写真に結び付いたテーブル（billId）があれば、そこに登録します。",
-  "「LINE の写真（画像）を登録して」と言われたら、list_line_images で預かった写真を出し、get_line_image で1枚ずつ読んでください。メニューなら save_menu、レシートなら prepare_orders → commit_orders で登録し、登録が済んだら finish_line_image で消してください。写真に会計が結び付いていても、登録先は利用者に確かめてください。",
 ].join("\n")
 
-const lineImagesEnabled = () => process.env.LINE_IMAGES_ENABLED === "1"
-
-export const CATALOG_VERSION = `1.1.0+${process.env.MCP_CATALOG_REVISION || "dev"}.${lineImagesEnabled() ? "photos" : "base"}`
+export const CATALOG_VERSION = `1.1.0+${process.env.MCP_CATALOG_REVISION || "dev"}`
 
 function registerReadTools(context: ToolContext) {
   registerListBills(context)
@@ -91,10 +82,6 @@ function registerReadTools(context: ToolContext) {
   registerCalculateTaxi(context)
   registerGetTaxiSplit(context)
   registerExportBill(context)
-  if (lineImagesEnabled()) {
-    registerListLineImages(context)
-    registerGetLineImage(context)
-  }
   registerPreviewSettlement(context)
 }
 
@@ -102,7 +89,6 @@ function registerWriteTools(context: ToolContext) {
   registerCreateBill(context)
   registerAddMembers(context)
   registerRemoveMember(context)
-  if (lineImagesEnabled()) registerFinishLineImage(context)
   registerSaveMenu(context)
   registerSetPayeeNote(context)
   if (RECORD_PAGE_READY) registerShareRecord(context)

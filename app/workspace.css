@@ -49,8 +49,12 @@ textarea {
   .site-body [role="status"],
   .site-body .copy-action,
   .ai-guide .text-tabs,
-  .ai-guide .grant-check {
+  .ai-guide .grant-check,
+  .site-tools > .header-help {
     display: none;
+  }
+  .site-tools noscript {
+    display: contents;
   }
 }
 .site-body {
@@ -81,7 +85,7 @@ textarea {
 .masthead nav,
 .mast-action,
 .masthead nav a,
-.mast-action > a,
+.mast-action a,
 .mast-action > button {
   display: flex;
   align-items: center;
@@ -101,7 +105,7 @@ textarea {
   gap: 0.5rem;
 }
 .mast-action > button,
-.mast-action > a {
+.mast-action a {
   gap: 0.4rem;
   font-weight: 500;
   color: var(--muted-ink);
@@ -113,7 +117,7 @@ textarea {
   gap: 10px;
   white-space: nowrap;
 }
-.site-tools > a {
+.site-tools :is(a, button) {
   justify-content: center;
   min-width: 44px;
 }
@@ -134,7 +138,7 @@ textarea {
     gap: 4px;
     font-size: 0.875rem;
   }
-  .site-tools > a > svg {
+  .site-tools :is(a, button) > svg {
     display: none;
   }
   .site-tools > a:last-child {
@@ -475,7 +479,7 @@ textarea {
   .site-tools > a[href="/guide/ai"] {
     display: flex;
   }
-  .site-tools > a[href="/guide"] {
+  .site-tools :is(a[href="/guide"], button) {
     width: 4.5rem;
   }
   .masthead nav a {
@@ -505,11 +509,11 @@ textarea {
   padding-inline: 5px;
   gap: 6px;
 }
-.ai-notice {
+.entry-notice {
   position: relative;
   min-width: 0;
 }
-.ai-notice > button {
+.notice-close {
   position: absolute;
   top: 0;
   right: 0;
@@ -520,70 +524,95 @@ textarea {
   color: var(--muted-ink);
   border-radius: 9px;
 }
-.ai-notice > button:hover {
+.notice-close:hover {
   background: #392b1610;
   color: var(--foreground);
 }
-.ai-notice .ai-example strong {
+.entry-notice .entry-about strong {
   padding-right: 26px;
 }
-.ai-example strong svg {
+.entry-about strong svg {
   display: inline;
   vertical-align: -1px;
   color: var(--muted-ink);
 }
-.ai-example:hover strong {
+.entry-about:hover strong {
   color: var(--primary);
 }
-.ai-entrance {
+.entry-card {
   display: block;
   padding: 15px 16px 12px;
   border-radius: 12px;
   background: #f7f1e3;
 }
-.ai-example {
+.entry-about {
   display: grid;
   grid-template-columns: clamp(62px, 20vw, 98px) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
 }
-.ai-example > svg {
+.entry-about > svg {
   display: block;
   min-width: 0;
   width: 100%;
   height: auto;
 }
-.other-page > .ai-notice {
+.other-page > .entry-notice {
   margin-block: 20px;
 }
-.ai-example strong {
+.entry-about strong {
   display: block;
   font-size: 1.125rem;
   margin-bottom: 4px;
 }
-.ai-example span {
+.entry-about span {
   display: block;
   font-size: 0.8125rem;
   color: var(--muted-ink);
+  text-wrap: balance;
 }
-.ai-example span:last-child {
+.entry-about span:last-child {
   color: var(--foreground);
 }
-.ai-entrance .ai-options {
+.entry-card :is(.ai-options, .line-add) {
   margin-top: 12px;
 }
 @media (min-width: 900px) {
-  .ai-entrance {
+  .entry-card {
     padding: 22px 24px 20px;
   }
-  .ai-example {
+  .entry-about {
     gap: 16px;
   }
-  .ai-example strong {
+  .entry-about strong {
     font-size: 1.25rem;
   }
-  .ai-example span {
+  .entry-about span {
     font-size: 0.9375rem;
+  }
+  .line-entrance {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    column-gap: 18px;
+  }
+  .line-entrance > .entry-about {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+  .line-entrance > .entry-about > svg {
+    display: none;
+  }
+  .line-entrance > .line-friend {
+    display: contents;
+  }
+  .line-entrance .line-add {
+    grid-area: 2 / 1;
+    max-width: 280px;
+  }
+  .line-entrance .line-qr {
+    grid-area: 1 / 2 / span 2;
+    margin-right: 22px;
   }
 }
 @media (max-width: 560px) {
@@ -604,14 +633,14 @@ textarea {
     font-size: 0.875rem;
     gap: 3px;
   }
-  .ai-entrance {
+  .entry-card {
     padding-inline: 10px;
   }
-  .ai-example {
+  .entry-about {
     grid-template-columns: 48px minmax(0, 1fr);
     gap: 10px;
   }
-  .ai-example strong {
+  .entry-about strong {
     font-size: 1rem;
   }
 }
@@ -941,7 +970,7 @@ textarea {
   .other-page nav:last-of-type li:first-child {
     border: 0;
   }
-  .other-page > .ai-notice {
+  .other-page > .entry-notice {
     margin-bottom: 0;
   }
   .contact-page section:last-child {

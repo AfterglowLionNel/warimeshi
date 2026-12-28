@@ -1,84 +1,87 @@
 import { useRef, useState } from "react"
-import { finishOperation, menuHeaders, operationId } from "@/lib/menu/client"
 import { formatYen } from "@/lib/utils/format"
 import { MAX_ORDER_TOTAL } from "@/lib/utils/money"
+import { requestBody, sendOnce } from "@/lib/utils/send-once"
+import { ORDERS } from "../order-target"
+import type { SentOrder } from "./cart"
 import type { MenuCart } from "./use-menu-cart"
 
-/** 選んだ商品を注文に登録する。結果が分からないまま送り直しても、同じ内容なら二重に登録しない。 */
+/** 選んだ商品を注文に登録する。登録されたか分からないときは、送った内容を残し、同じものだけを送り直せるようにする。 */
 export function useCartSubmit({
   tableId,
-  userId,
   billingVersion,
   cart,
   reloadMenu,
   onSaved,
 }: {
   tableId: string
-  userId: string
   billingVersion: number
   cart: MenuCart
   reloadMenu: () => Promise<void>
   onSaved: () => void | Promise<void>
 }) {
-  const operationKey = `wm-menu-order:${tableId}:${userId}`
-  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState<"new" | "again" | null>(null)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
   const running = useRef(false)
 
+  function createOrder(): SentOrder {
+    const orders = cart.lines.map(({ item, memberIds, qty }) => ({
+      table_id: tableId,
+      menu_item_id: item.id,
+      menu_version: item.version,
+      billing_version: billingVersion,
+      item_name: item.name,
+      unit_price: item.unitPrice,
+      member_id: memberIds[0],
+      ...(memberIds.length > 1 ? { member_ids: memberIds } : {}),
+      quantity: qty,
+    }))
+    return { body: requestBody({ orders }), count: cart.count }
+  }
+
   async function submit() {
-    if (running.current || !cart.lines.length) return
+    const { sent } = cart
+    if (running.current || (!sent && !cart.lines.length)) return
     setError("")
     setMessage("")
-    const tooLarge = cart.lines.find(({ item, qty }) => item.unitPrice * qty > MAX_ORDER_TOTAL)
+    const tooLarge =
+      !sent && cart.lines.find(({ item, qty }) => item.unitPrice * qty > MAX_ORDER_TOTAL)
     if (tooLarge) {
       const limit = formatYen(MAX_ORDER_TOTAL)
       setError(`「${tooLarge.item.name}」の合計が${limit}を超えています。数量を減らしてください。`)
       return
     }
+    const order = sent ?? createOrder()
+    running.current = true
+    setSending(sent ? "again" : "new")
+    cart.setSent(order)
     try {
-      const orders = cart.lines.map(({ item, memberIds, qty }) => ({
-        table_id: tableId,
-        menu_item_id: item.id,
-        menu_version: item.version,
-        billing_version: billingVersion,
-        item_name: item.name,
-        unit_price: item.unitPrice,
-        member_id: memberIds[0],
-        ...(memberIds.length > 1 ? { member_ids: memberIds } : {}),
-        quantity: qty,
-      }))
-      running.current = true
-      setBusy(true)
-      const requestId = await operationId(operationKey, orders)
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        headers: menuHeaders(),
-        body: JSON.stringify({ requestId, orders }),
-        signal: AbortSignal.timeout(15000),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        // 版が合わないときは、最新のメニューを読み直す。次は新しい内容として送る。
-        if (response.status >= 400 && response.status < 500) finishOperation(operationKey)
-        if (response.status === 409) void reloadMenu()
-        throw new Error(result.error || "注文を保存できませんでした。")
+      const result = await sendOnce(ORDERS, order.body, !!sent)
+      if (result.saved) {
+        cart.clear(order)
+        setMessage(`${order.count}品を注文に登録しました。`)
+        await onSaved()
+        return
       }
-      finishOperation(operationKey)
-      cart.clear()
-      setMessage(`${cart.count}品を注文に登録しました。`)
-      await onSaved()
-    } catch (e) {
-      setError(
-        e instanceof Error && e.name === "Error"
-          ? e.message
-          : "保存結果を確認できません。入力は残しています。同じ内容でもう一度登録できます。",
-      )
+      if (result.refused) cart.setSent(undefined)
+      // 版が合わないときは、最新のメニューを読み直す。
+      if (result.status === 409) void reloadMenu()
+      setError(result.error)
     } finally {
       running.current = false
-      setBusy(false)
+      setSending(null)
     }
   }
 
-  return { busy, error, setError, message, setMessage, submit }
+  return {
+    busy: !!sending,
+    // 送り直している間も、結果が分からないときの表示を続ける。
+    uncertain: !!cart.sent && sending !== "new",
+    error,
+    setError,
+    message,
+    setMessage,
+    submit,
+  }
 }

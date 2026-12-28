@@ -388,12 +388,13 @@ export const lineEvents = pgTable(
   event => [index("line_events_created_idx").on(event.createdAt)],
 )
 
-// LINE で選んでいる会計と、グループで画像を受け付ける期限。
+// LINE で選んでいる会計。
 export const lineUserState = pgTable("line_user_state", {
   userId: uuid("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   currentTableId: uuid("current_table_id").references(() => tables.id, { onDelete: "set null" }),
+  // 次の2つは、廃止した写真の受け取りで使っていた列。読み書きしない。
   uploadGroupId: text("upload_group_id"),
   uploadUntil: timestamp("upload_until", { mode: "date", withTimezone: true }),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
@@ -413,7 +414,8 @@ export const lineGroups = pgTable(
   group => [index("line_groups_table_idx").on(group.tableId)],
 )
 
-// LINE で預かった画像。本人の AI アプリだけが受け取り、登録後か期限（24時間）で消す。
+// 廃止した、LINE のトークでの写真の受け取りに使っていた表。中身は消してあり、読み書きしない。
+// 廃止する前の版に戻せるよう、表を落とすマイグレーションはまだ作らない。
 export const lineImages = pgTable(
   "line_images",
   {

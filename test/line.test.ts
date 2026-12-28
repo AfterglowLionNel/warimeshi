@@ -2,9 +2,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import type { PGlite } from "@electric-sql/pglite"
 import { and, eq } from "drizzle-orm"
-import sharp from "sharp"
-import { Client } from "@modelcontextprotocol/client"
-import { InMemoryTransport } from "@modelcontextprotocol/server"
 import * as schema from "@/lib/db/schema"
 import { DEFAULT_BILLING } from "@/lib/utils/billing"
 import { createTestDatabase, type TestDatabase } from "./helpers/pglite"
@@ -14,9 +11,7 @@ import { createTestDatabase, type TestDatabase } from "./helpers/pglite"
 const state = vi.hoisted(() => ({
   db: null as unknown,
   replies: [] as { token: string; messages: Record<string, unknown>[] }[],
-  pushes: [] as { to: string; messages: Record<string, unknown>[] }[],
   pending: [] as Promise<unknown>[],
-  image: null as Buffer | null,
 }))
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -32,11 +27,7 @@ vi.mock("@/lib/line/client", () => ({
   replyMessages: async (token: string, messages: Record<string, unknown>[]) => {
     state.replies.push({ token, messages })
   },
-  pushMessages: async (to: string, messages: Record<string, unknown>[]) => {
-    state.pushes.push({ to, messages })
-  },
   getProfile: async () => ({ displayName: "LINEの人" }),
-  getMessageContent: async () => ({ data: state.image!, contentType: "image/png" }),
   showLoading: async () => {},
 }))
 vi.mock("next/server", async original => ({
@@ -60,9 +51,7 @@ import {
   mergeLineAccountInto,
 } from "@/lib/line/identity"
 import { handleLineEvent, _test, type LineEvent } from "@/lib/line/handlers"
-import { getLineImage, saveLineImage } from "@/lib/line/images"
 import { POST as webhook } from "@/app/api/line/webhook/route"
-import { createWarimeshiServer } from "@/lib/mcp/server"
 
 let pg: PGlite
 let database: TestDatabase
@@ -84,7 +73,6 @@ beforeEach(() => {
   vi.stubEnv("LINE_CHANNEL_SECRET", SECRET)
   vi.stubEnv("LINE_ALLOWED_USER_IDS", "")
   vi.stubEnv("AUTH_SECRET", "test-auth-secret-test-auth-secret")
-  vi.stubEnv("LINE_IMAGES_ENABLED", "1")
 })
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -339,51 +327,13 @@ describe("one-to-one chat", () => {
     expect(log.every(l => l.clientId === "line")).toBe(true)
   })
 
-  it("keeps a sent photo for the sender only, up to 10", async () => {
-    state.image = await sharp({
-      create: { width: 3000, height: 2000, channels: 3, background: "#ffffff" },
-    })
-      .png()
-      .toBuffer()
+  it("answers photos once with where to send them instead, and keeps nothing", async () => {
     const lid = lineId()
-    const me = await createLineUser(lid, "写真の人")
+    await createLineUser(lid, "写真の人")
     await handleLineEvent(userEvent(lid, { message: { id: "img1", type: "image" } }))
-    expect(lastReply()).toContain("写真を預かりました")
-    expect(lastReply()).toContain("預かり中 1/20枚")
-    expect(lastReply()).toContain("chatgpt.com/?q=")
-    expect(lastReply()).toContain("claude.ai/new?q=")
-    expect(lastReply()).toContain("設定のしかた")
-    for (const m of JSON.stringify(state.replies.at(-1)).matchAll(/"uri":"([^"]+)"/g))
-      expect(m[1].length).toBeLessThanOrEqual(1000)
-    const [row] = await database
-      .select()
-      .from(schema.lineImages)
-      .where(eq(schema.lineImages.userId, me.id))
-    expect(Math.max(row.width, row.height)).toBe(1568)
-    const other = await createLineUser(lineId(), "他人")
-    expect(await getLineImage(other.id, row.id)).toBeNull()
-    for (let i = 0; i < 19; i++)
-      expect((await saveLineImage(me.id, null, state.image)).ok).toBe(true)
-    expect(await saveLineImage(me.id, null, state.image)).toEqual({ ok: false, reason: "limit" })
-    expect(await saveLineImage(me.id, null, Buffer.from("not an image"))).toEqual({
-      ok: false,
-      reason: "limit",
-    })
-    vi.stubEnv("LINE_IMAGES_ENABLED", "")
-    await handleLineEvent(userEvent(lid, { message: { id: "img2", type: "image" } }))
-    expect(lastReply()).toContain("準備中")
-  })
+    expect(lastReply()).toContain("このトークでは写真を読み取れません")
+    expect(lastReply()).toContain("/guide/ai")
 
-  it("offers the photo picker and answers once for photos sent together", async () => {
-    state.image = await sharp({
-      create: { width: 50, height: 50, channels: 3, background: "#ffffff" },
-    })
-      .png()
-      .toBuffer()
-    const lid = lineId()
-    await createLineUser(lid, "まとめて")
-    await handleLineEvent(userEvent(lid, postback({ a: "photo" })))
-    expect(lastReply()).toContain("cameraRoll")
     const before = state.replies.length
     for (let index = 1; index <= 3; index++)
       await handleLineEvent(
@@ -392,8 +342,17 @@ describe("one-to-one chat", () => {
         }),
       )
     expect(state.replies.length).toBe(before + 1)
-    expect(lastReply()).toContain("写真を3枚預かりました")
-    expect(lastReply()).toContain(encodeURIComponent("warimeshiのLINEの写真をすべて読んで登録して"))
+    expect(await database.select().from(schema.lineImages)).toHaveLength(0)
+  })
+
+  it("shows the current table when a removed button on an old menu or card is pressed", async () => {
+    const lid = lineId()
+    const me = await createLineUser(lid, "幹事")
+    await seedTable(me.id)
+    for (const data of ["a=photo", "a=gupload"]) {
+      await handleLineEvent(userEvent(lid, { type: "postback", postback: { data } }))
+      expect(lastReply()).toContain("金曜の飲み会")
+    }
   })
 })
 
@@ -440,36 +399,22 @@ describe("group chat", () => {
     expect(lastReply()).toContain("すでに")
   })
 
-  it("keeps only the photo sent by the person who pressed the receipt button", async () => {
-    state.image = await sharp({
-      create: { width: 200, height: 100, channels: 3, background: "#000" },
-    })
-      .png()
-      .toBuffer()
+  it("ignores photos and offers no button that asks for one", async () => {
     const groupId = "C" + randomBytes(16).toString("hex")
-    const ownerLid = lineId(),
-      friendLid = lineId()
+    const ownerLid = lineId()
     const owner = await createLineUser(ownerLid, "幹事")
     const { tableId } = await seedTable(owner.id)
     await handleLineEvent(groupEvent(groupId, ownerLid, postback({ a: "gbind", t: tableId })))
-    await createLineUser(friendLid, "友だち")
+    expect(lastReply()).toContain("精算を見る")
+    expect(lastReply()).not.toContain("レシート")
 
     const before = state.replies.length
-    await handleLineEvent(groupEvent(groupId, friendLid, { message: { id: "p1", type: "image" } }))
+    await handleLineEvent(groupEvent(groupId, ownerLid, { message: { id: "p1", type: "image" } }))
     expect(state.replies.length).toBe(before)
-    await handleLineEvent(groupEvent(groupId, ownerLid, postback({ a: "gupload" })))
-    expect(lastReply()).toContain("5分以内")
-    await handleLineEvent(groupEvent(groupId, ownerLid, { message: { id: "p2", type: "image" } }))
-    expect(lastReply()).toContain("写真を預かりました")
-    const count = state.replies.length
-    await handleLineEvent(groupEvent(groupId, ownerLid, { message: { id: "p3", type: "image" } }))
-    expect(state.replies.length).toBe(count)
-    const images = await database
-      .select()
-      .from(schema.lineImages)
-      .where(eq(schema.lineImages.userId, owner.id))
-    expect(images).toHaveLength(1)
-    expect(images[0].tableId).toBe(tableId)
+    await handleLineEvent(
+      groupEvent(groupId, ownerLid, { type: "postback", postback: { data: "a=gupload" } }),
+    )
+    expect(lastReply()).toContain("金曜の飲み会")
   })
 })
 
@@ -590,60 +535,5 @@ describe("webhook route", () => {
     expect(res.status).toBe(200)
     await Promise.all(state.pending)
     expect(lastReply()).toContain("はじめて使う")
-  })
-})
-
-describe("MCP tools for LINE photos", () => {
-  async function connect(userId: string) {
-    const server = createWarimeshiServer({
-      userId,
-      grantId: randomUUID(),
-      clientId: "test",
-      scopes: ["bills.read", "bills.write"],
-    })
-    const [c, s] = InMemoryTransport.createLinkedPair()
-    await server.connect(s)
-    const client = new Client({ name: "t", version: "1" })
-    await client.connect(c)
-    return client
-  }
-  it("hands each user only their own photos and deletes them when finished", async () => {
-    state.pushes = []
-    const myLine = lineId()
-    const me = await createLineUser(myLine, "本人"),
-      other = await createLineUser(lineId(), "他人")
-    const { tableId } = await seedTable(me.id)
-    const saved = await saveLineImage(
-      me.id,
-      tableId,
-      await sharp({ create: { width: 10, height: 10, channels: 3, background: "#fff" } })
-        .png()
-        .toBuffer(),
-    )
-    if (!saved.ok) throw new Error("save failed")
-    const mine = await connect(me.id)
-    const list = await mine.callTool({ name: "list_line_images", arguments: {} })
-    expect(JSON.stringify(list.structuredContent)).toContain(saved.id)
-    const got = await mine.callTool({ name: "get_line_image", arguments: { imageId: saved.id } })
-    expect((got.content as { type: string }[]).some(c => c.type === "image")).toBe(true)
-    const theirs = await connect(other.id)
-    expect(
-      (await theirs.callTool({ name: "get_line_image", arguments: { imageId: saved.id } })).isError,
-    ).toBe(true)
-    expect(
-      (await theirs.callTool({ name: "finish_line_image", arguments: { imageId: saved.id } }))
-        .structuredContent,
-    ).toMatchObject({ deleted: false })
-    expect(
-      (await mine.callTool({ name: "finish_line_image", arguments: { imageId: saved.id } }))
-        .structuredContent,
-    ).toMatchObject({ deleted: true, notifiedOnLine: true })
-    expect(state.pushes).toHaveLength(1)
-    expect(state.pushes[0].to).toBe(myLine)
-    expect(JSON.stringify(state.pushes[0].messages)).toContain("写真から登録しました")
-    vi.stubEnv("LINE_IMAGES_ENABLED", "")
-    expect((await (await connect(me.id)).listTools()).tools.map(t => t.name)).not.toContain(
-      "get_line_image",
-    )
   })
 })

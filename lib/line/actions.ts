@@ -12,7 +12,6 @@ export const lineActionSchema = z.discriminatedUnion("a", [
   z.object({ a: z.literal("switch") }),
   z.object({ a: z.literal("invite") }),
   z.object({ a: z.literal("more") }),
-  z.object({ a: z.literal("photo") }),
   z.object({ a: z.literal("orders"), t: uuid.optional() }),
   z.object({ a: z.literal("settle"), t: uuid.optional() }),
   z.object({ a: z.literal("select"), t: uuid }),
@@ -22,7 +21,6 @@ export const lineActionSchema = z.discriminatedUnion("a", [
   // グループ
   z.object({ a: z.literal("gbind"), t: uuid }),
   z.object({ a: z.literal("gjoin") }),
-  z.object({ a: z.literal("gupload") }),
   z.object({ a: z.literal("gunbind") }),
 ])
 export type LineAction = z.infer<typeof lineActionSchema>

@@ -92,7 +92,7 @@ export function MemberList({
           })}
         </tbody>
       </table>
-      {extras && <p className="line-note">追加料金と別途加算する消費税は含みません。</p>}
+      {extras && <p className="line-note">お通し・チャージと、別途かかる消費税は含みません。</p>}
     </div>
   )
 }

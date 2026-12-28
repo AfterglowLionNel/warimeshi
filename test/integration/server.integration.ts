@@ -18,8 +18,16 @@ vi.mock("@/lib/auth", () => ({
 }))
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: state.guest }) }) }))
 import { db, queryClient, migrationClient } from "@/lib/db"
-import { users, tables, tableMembers, orders, payments, taxiRecords } from "@/lib/db/schema"
-import { eq, sql } from "drizzle-orm"
+import {
+  menuItems,
+  orders,
+  payments,
+  tableMembers,
+  tables,
+  taxiRecords,
+  users,
+} from "@/lib/db/schema"
+import { eq, isNull, sql } from "drizzle-orm"
 import * as orderRoute from "@/app/api/orders/route"
 import * as editRoute from "@/app/api/orders/[id]/route"
 import * as paymentRoute from "@/app/api/payments/route"
@@ -128,6 +136,91 @@ describe("real PostgreSQL route regressions", () => {
     expect((await orderRoute.POST(request("/api/orders", owner, data))).status).toBe(409)
     expect(await db.select().from(orders)).toHaveLength(1)
   })
+  it("replays an order that was partly deleted and handed to other people", async () => {
+    const [late] = await db
+      .insert(tableMembers)
+      .values({ tableId, displayName: "late", isGuest: true, addedByUserId: owner })
+      .returning()
+    const [first, second, third] = memberIds
+    const line = (item_name: string, people: string[]) => ({
+      table_id: tableId,
+      member_id: people[0],
+      ...(people.length > 1 ? { member_ids: people } : {}),
+      item_name,
+      unit_price: 900,
+      quantity: 1,
+    })
+    const data = {
+      requestId: randomUUID(),
+      orders: [line("edamame", [first]), line("hotpot", [first, second])],
+    }
+    const send = () => orderRoute.POST(request("/api/orders", owner, data))
+    const active = () => db.select().from(orders).where(isNull(orders.deletedAt))
+    const versions = async () =>
+      (await active()).map(row => ({ id: row.id, updatedAt: row.updatedAt }))
+    expect((await send()).status).toBe(200)
+    const [edamame] = (await active()).filter(row => row.itemName === "edamame")
+    expect(
+      (await editRoute.DELETE(request("/", owner, undefined, "DELETE"), ctx(edamame.id))).status,
+    ).toBe(200)
+    const [{ sharedGroupId }] = await active()
+    const reassigned = await orderRoute.PATCH(
+      request(
+        "/api/orders",
+        owner,
+        { tableId, sharedGroupId, expected: await versions(), memberIds: [third, late.id] },
+        "PATCH",
+      ),
+    )
+    expect(reassigned.status).toBe(200)
+    expect(await (await send()).json()).toMatchObject({ replayed: true })
+    expect((await active()).map(row => row.lineTotal)).toEqual([450, 450])
+    const deleted = await orderRoute.DELETE(
+      request(
+        "/api/orders",
+        owner,
+        { tableId, sharedGroupId, expected: await versions() },
+        "DELETE",
+      ),
+    )
+    expect(deleted.status).toBe(200)
+    expect((await send()).status).toBe(409)
+    expect(await active()).toHaveLength(0)
+  })
+  // メニューの画面は、登録の結果が分からなければ、税や価格が変わっていても同じ内容を送り直す。
+  it("replays a saved menu order after the price and the tax settings have changed", async () => {
+    const [beer] = await db
+      .insert(menuItems)
+      .values({ tableId, name: "beer", unitPrice: 550 })
+      .returning()
+    const [{ billingVersion }] = await db.select().from(tables).where(eq(tables.id, tableId))
+    const data = {
+      requestId: randomUUID(),
+      orders: [
+        {
+          table_id: tableId,
+          member_id: memberIds[0],
+          menu_item_id: beer.id,
+          menu_version: beer.version,
+          billing_version: billingVersion,
+          item_name: beer.name,
+          unit_price: beer.unitPrice,
+          quantity: 2,
+        },
+      ],
+    }
+    const send = (body: unknown) => orderRoute.POST(request("/api/orders", owner, body))
+    expect((await send(data)).status).toBe(200)
+
+    await db.update(menuItems).set({ unitPrice: 600, version: beer.version + 1 })
+    await db.update(tables).set({ billingVersion: billingVersion + 1 })
+    const again = await send(data)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ replayed: true, data: [{ lineTotal: 1100 }] })
+    expect((await send({ ...data, requestId: randomUUID() })).status).toBe(409)
+    expect(await db.select().from(orders)).toHaveLength(1)
+  })
+
   it("rejects decimal/overflow and duplicate sharing before persistence", async () => {
     for (const fields of [
       { unit_price: 1.5 },

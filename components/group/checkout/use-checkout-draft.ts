@@ -45,7 +45,21 @@ export function useCheckoutDraft({
     onResult: handleRouletteResult,
   })
 
-  // 読み込んだとき、または確定したときの内容。今の内容と違えば、確定していない変更がある。
+  const paid = readPaidAmounts(members, paidAmounts, totalAmount)
+  const mainPayer = multiPayer
+    ? [...paid.entries].sort((a, b) => b.amount - a.amount)[0]?.memberId
+    : payerId
+  /** 計算と確定に送る割り方。 */
+  const split = {
+    payerId: mainPayer,
+    splitMode,
+    memberWeights: splitMode === "weighted" ? memberWeights : {},
+    exemptMemberId,
+    funAdjustment,
+    ...(multiPayer ? { payers: paid.entries } : {}),
+  }
+
+  // 会計を読み込んだときの内容。今の内容と違えば、確定していない変更がある。読み込みを待つ間は null
   const [baseline, setBaseline] = useState<string | null>(null)
   const draftKey = JSON.stringify({
     payerId,
@@ -68,7 +82,13 @@ export function useCheckoutDraft({
     setFunAdjustment(settings.funAdjustment ?? { type: "none" })
     setBaseline(null)
   }
-  const settlement = useSettlement(tableId, active, paymentRefresh, dirty, applySettings)
+  const settlement = useSettlement(
+    tableId,
+    active,
+    paymentRefresh,
+    dirty ? split : null,
+    applySettings,
+  )
   const settingsLoaded = !!settlement.saved && !settlement.failed && !settlement.loading
   useEffect(() => {
     if (settingsLoaded && baseline === null) setBaseline(draftKey)
@@ -77,10 +97,6 @@ export function useCheckoutDraft({
     if (!members.some(member => member.id === payerId)) setPayerId(currentMemberId)
   }, [members, payerId, currentMemberId])
 
-  const paid = readPaidAmounts(members, paidAmounts, totalAmount)
-  const mainPayer = multiPayer
-    ? [...paid.entries].sort((a, b) => b.amount - a.amount)[0]?.memberId
-    : payerId
   useEffect(() => {
     setFunAdjustment(prev => keepValidAdjustment(prev, { members, exemptMemberId, mainPayer }))
   }, [members, mainPayer, exemptMemberId])
@@ -109,8 +125,10 @@ export function useCheckoutDraft({
       funAdjustment,
       setFunAdjustment,
       roulette,
+      split,
       dirty,
-      markSaved: () => setBaseline(draftKey),
+      /** 確定が済んだら呼ぶ。このあと読み直す会計を、変更があるかを調べる基準にする。 */
+      markSaved: () => setBaseline(null),
     },
   }
 }

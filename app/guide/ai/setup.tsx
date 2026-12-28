@@ -11,7 +11,9 @@ import { Examples, findExample, type ExampleId } from "./examples"
 import { GrantCheck } from "./grant-check"
 import type { Provider } from "@/lib/ai-setup"
 import { ConnectionInstructions } from "./connection-instructions"
-import { ConnectionDemo, CheckDemo, checkText } from "./walkthrough"
+import { CheckDemo } from "./demo/chat"
+import { ConnectionDemo } from "./demo/connection"
+import { checkText } from "./demo/scenes"
 
 const topics = [
   ["order", "AIでできること"],

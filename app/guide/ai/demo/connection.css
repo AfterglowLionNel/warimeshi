@@ -1,0 +1,119 @@
+/* プラグインとコネクタの画面 */
+.demo-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.demo-toolbar > strong {
+  font-size: 1.13rem;
+}
+:is(.demo-plus, .demo-menu, .demo-search) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #dedede;
+  border-radius: 8px;
+  background: #fff;
+}
+.demo-search {
+  margin-top: 17px;
+  color: #666;
+}
+.demo-listing {
+  min-height: 57px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 8px;
+  border-bottom: 1px solid #18181818;
+}
+.demo-listing > svg {
+  color: #676766;
+}
+.demo-listing > span {
+  background: white;
+  border: 1px solid #dadada;
+  border-radius: 8px;
+  padding: 4px 12px;
+  margin-left: auto;
+}
+.demo-menu {
+  position: absolute;
+  right: 20px;
+  top: 60px;
+  max-width: calc(100% - 38px);
+  padding: 12px 15px;
+  box-shadow: 0 4px 18px #0001;
+  transform-origin: top right;
+  animation: demo-open 0.15s ease-out;
+}
+:is(.demo-plus, .demo-menu, .demo-listing > span)[data-hover="true"] {
+  background: #ecebe8;
+}
+
+/* 追加する画面 */
+.demo-overlay {
+  position: absolute;
+  inset: 0;
+  background: #18181826;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  animation: demo-appear 0.18s ease-out;
+}
+.demo-window {
+  width: min(100%, 370px);
+  border-radius: 16px;
+  background: white;
+  border: 1px solid #0001;
+  padding: 18px;
+  box-shadow: 0 6px 25px #0001;
+  animation: demo-open 0.2s ease-out;
+}
+.demo-window-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.demo-agree {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.8rem;
+}
+.demo-agree i {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #313131;
+  border-radius: 4px;
+}
+.demo-agree i:has(svg) {
+  background: #272727;
+  color: white;
+}
+
+@media (max-width: 959px) {
+  .demo-window {
+    padding: 14px;
+  }
+}
+@media (max-width: 420px) {
+  .demo-overlay {
+    padding: 8px;
+  }
+}
+@media (max-width: 359px) {
+  .demo-window {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 580px) {
+  .guide-theater .demo-window {
+    padding-inline: 16px;
+  }
+}

@@ -20,7 +20,7 @@ import {
 } from "lucide-react"
 import { ImageViewer } from "./image-viewer"
 import { PracticePad, sampleMenu } from "./practice-pad"
-import { OrderDemo } from "./walkthrough"
+import { OrderDemo } from "./demo/chat"
 
 const examples = [
   ["receipt", "レシートを読む", ReceiptText],

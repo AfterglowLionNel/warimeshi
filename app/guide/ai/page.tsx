@@ -8,6 +8,10 @@ import { publicPage } from "@/lib/page-metadata"
 import { AiSetup } from "./setup"
 import "../guide.css"
 import "./guide-reader.css"
+import "./demo/player.css"
+import "./demo/parts.css"
+import "./demo/connection.css"
+import "./demo/chat.css"
 import "./examples.css"
 
 export const metadata = publicPage(

@@ -1,0 +1,210 @@
+/* 操作例。アプリの画面をもとに描いた絵で、押すことはできない。 */
+.guide-demo {
+  margin: 0;
+  color: var(--foreground);
+  min-width: 0;
+}
+figure.guide-demo {
+  position: relative;
+  isolation: isolate;
+}
+.guide-demo figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.guide-demo figcaption button {
+  flex-shrink: 0;
+  cursor: zoom-in;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+  font-size: 0.84rem;
+}
+/* 画面のどこを押しても拡大する。 */
+.guide-demo figcaption button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.guide-demo figcaption button:hover {
+  text-decoration: underline;
+}
+.guide-demo :is(.demo-controls, .demo-caption) {
+  position: relative;
+  z-index: 3;
+}
+.demo-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--wm-line-strong);
+  color: #202020;
+  line-height: 1.48;
+  font-size: 0.9rem;
+  user-select: none;
+}
+
+/* 止めている間と、場面を選んだとき */
+.guide-demo[data-running="false"] .demo-frame * {
+  animation-play-state: paused;
+}
+.guide-demo[data-manual="true"] .demo-frame * {
+  animation: none;
+  transition: none;
+}
+.guide-demo[data-manual="true"] :is(.demo-pointer, .demo-caret) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-demo .demo-frame * {
+    transition: none;
+    animation: none;
+  }
+}
+
+.demo-controls {
+  display: flex;
+  align-items: center;
+  margin-inline: -8px;
+  margin-top: 3px;
+}
+.demo-controls > button {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  color: #332d24;
+  border-radius: 8px;
+}
+.demo-controls > button:disabled {
+  color: var(--wm-line-strong);
+}
+.demo-controls > button:enabled:hover {
+  background: var(--wm-surface);
+}
+.demo-seek {
+  display: flex;
+  flex: 1;
+  margin-inline: 5px;
+}
+.demo-seek button {
+  flex: 1;
+  height: 44px;
+  padding: 0 2px;
+}
+.demo-seek span {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--wm-line);
+}
+.demo-seek :is([aria-pressed="true"], button:hover) span {
+  background: var(--primary);
+}
+.demo-seek [data-past="true"] span {
+  background: #d69c7e;
+}
+.demo-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 3.4em;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.demo-caption span {
+  color: var(--muted-ink);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 959px) {
+  .guide-demo {
+    width: 100%;
+    max-width: 500px;
+    margin-inline: auto;
+  }
+  .guide-demo .demo-caption {
+    min-height: 2.5em;
+  }
+}
+/* 説明が2行になる場面でも、下の内容を動かさない。 */
+@media (max-width: 389px) {
+  .guide-demo .demo-caption {
+    min-height: 3.6em;
+  }
+}
+@media (max-width: 359px) {
+  .demo-seek button {
+    min-width: 24px;
+  }
+  .demo-seek {
+    margin-inline: 0;
+  }
+  .demo-frame {
+    font-size: 0.82rem;
+  }
+}
+@media (scripting: none) {
+  .guide-demo {
+    display: none;
+  }
+}
+
+/* 拡大した画面 */
+[data-slot="dialog-overlay"]:has(+ .guide-lightbox) {
+  backdrop-filter: blur(4px);
+}
+.guide-theater .guide-demo {
+  width: 100%;
+  max-width: none;
+  padding: 0 20px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.guide-theater .demo-caption {
+  min-height: 0;
+  padding-bottom: 3px;
+}
+@media (max-width: 389px) {
+  .guide-theater .demo-caption {
+    min-height: 3.6em;
+  }
+}
+.guide-theater .demo-controls {
+  margin-top: 6px;
+}
+@media (min-width: 620px) and (min-height: 690px) {
+  .guide-theater .demo-frame {
+    zoom: 1.18;
+  }
+}
+@media (min-width: 720px) and (min-height: 796px) {
+  .guide-theater .demo-frame {
+    zoom: 1.42;
+  }
+}
+
+@media (max-width: 580px) {
+  .guide-theater .guide-demo {
+    padding: 0 7px 12px;
+  }
+  .guide-theater .demo-controls {
+    margin-inline: 0;
+  }
+  .guide-theater .demo-frame {
+    font-size: 0.98rem;
+  }
+  .guide-theater .demo-caption {
+    padding-inline: 7px;
+  }
+}

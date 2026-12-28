@@ -1,0 +1,313 @@
+/* ブラウザーの画面 */
+.demo-browser {
+  --demo-page: #f4f4f4;
+  background: var(--demo-page);
+}
+.demo-browser[data-page="Claude"] {
+  --demo-page: #f6f4ed;
+  color: #302f2b;
+}
+.demo-browser[data-page="warimeshi"] {
+  --demo-page: var(--background);
+  color: var(--foreground);
+}
+.demo-tabs {
+  display: flex;
+  gap: 3px;
+  height: 34px;
+  padding: 5px 8px 0;
+  background: #dcdde1;
+}
+.demo-tabs > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 10px;
+  border-radius: 8px 8px 0 0;
+  color: #54565b;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.demo-tabs > [data-hover="true"] {
+  background: #ebecef;
+}
+.demo-tabs > [data-current="true"] {
+  background: var(--demo-page);
+  color: inherit;
+}
+.demo-page {
+  position: relative;
+  height: 388px;
+}
+:is(.demo-site, .demo-provider, .demo-chat) {
+  height: 100%;
+  padding: 18px 20px;
+}
+.demo-site {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.demo-site .field-values {
+  margin: 0;
+}
+.demo-site .copy-action {
+  padding-inline: 8px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.demo-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+/* 入力欄とボタン */
+.demo-label {
+  font-size: 0.81rem;
+  margin: 10px 0 4px;
+  font-weight: 600;
+}
+.demo-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #dedede;
+  border-radius: 8px;
+  background: #fff;
+}
+.demo-input[data-focus="true"] {
+  outline: 2px solid #bc451d;
+  outline-offset: 1px;
+}
+.demo-input > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.demo-dropdown {
+  position: relative;
+}
+.demo-options {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 calc(100% + 4px);
+  padding: 4px;
+  border: 1px solid #d5d5d5;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 5px 18px #0002;
+  transform-origin: bottom;
+  animation: demo-open 0.13s ease-out;
+}
+.demo-options > div {
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 0.84rem;
+}
+.demo-submit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 14px 0 0 auto;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: #272727;
+  color: white;
+  font-size: 0.85rem;
+}
+.demo-frame [data-disabled="true"] {
+  background: #dadada;
+  color: #606060;
+}
+
+/* 文字の入力 */
+.demo-placeholder {
+  color: #646464;
+}
+.demo-frame u {
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 3px;
+}
+.demo-frame u[data-converted="true"] {
+  text-decoration: underline 2px;
+}
+.demo-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.25em;
+  margin-right: -1.5px;
+  vertical-align: -0.27em;
+  background: currentColor;
+  animation: demo-blink 1.06s step-end infinite;
+}
+.demo-keys {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 16px;
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  animation: demo-appear 0.12s ease-out;
+}
+/* チャットでは入力欄が下にあるので、上にずらす。 */
+.demo-browser:has(.demo-chat) + .demo-keys {
+  bottom: 46%;
+}
+.demo-keys kbd {
+  min-width: 46px;
+  padding: 7px 12px;
+  text-align: center;
+  color: #2b2b2b;
+  font-weight: 600;
+  background: #fff;
+  border: 1px solid #c4c4c4;
+  border-radius: 8px;
+  box-shadow:
+    0 3px 0 #bdbdbd,
+    0 8px 18px #0003;
+  transition:
+    transform 0.06s,
+    box-shadow 0.06s;
+}
+.demo-keys kbd[data-down="true"] {
+  transform: translateY(3px);
+  background: #f1efeb;
+  box-shadow: 0 2px 8px #0003;
+}
+
+/* カーソル。枠の中心を (0, 0) として、pointer.tsx が動かす。 */
+.demo-pointer {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  transition: opacity 0.14s;
+}
+.demo-pointer[data-hidden="true"] {
+  opacity: 0;
+}
+.demo-pointer svg {
+  position: absolute;
+  display: none;
+  fill: #fff;
+  stroke: #1c1c1e;
+  stroke-width: 1.3px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 1.5px #0005);
+  transition: transform 0.08s ease-out;
+}
+.demo-pointer[data-shape="arrow"] [data-name="arrow"],
+.demo-pointer[data-shape="hand"] [data-name="hand"],
+.demo-pointer[data-shape="text"] [data-name="text"] {
+  display: block;
+}
+.demo-pointer [data-name="text"] {
+  fill: none;
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 0 1px #fff);
+}
+.demo-pointer[data-pressed="true"] svg {
+  transform: scale(0.84);
+}
+.demo-pointer i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  border: 2px solid #b93816;
+  border-radius: 50%;
+  opacity: 0;
+  animation: demo-click 0.5s ease-out;
+}
+
+/* カーソルが重なった所と、押した所 */
+.demo-frame [data-target] {
+  transition:
+    background-color 0.1s,
+    transform 0.08s;
+}
+.demo-options > div[data-hover="true"] {
+  background: #f2eae5;
+}
+:is(.demo-submit, .demo-send)[data-hover="true"]:not([data-disabled="true"]) {
+  background: #474747;
+}
+.demo-site .main-action[data-hover="true"] {
+  background: #922d17;
+}
+.demo-site .outline-action[data-hover="true"] {
+  background: var(--wm-surface);
+  border-color: var(--control);
+}
+.demo-site .action-link[data-hover="true"] {
+  text-decoration: underline;
+}
+.guide-demo[data-pressed="true"]
+  [data-hover="true"]:not(.demo-input, [data-target="message"], .demo-tabs > span) {
+  transform: scale(0.965);
+}
+.guide-demo[data-looking="true"] [data-hover="true"]:not(.demo-orders) {
+  outline: 2px solid #bc451d;
+  outline-offset: 1px;
+}
+
+@keyframes demo-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes demo-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes demo-click {
+  from {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+@keyframes demo-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes demo-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.demo-spin {
+  animation: demo-spin 0.8s linear infinite;
+}
+
+@media (max-width: 959px) {
+  .demo-page {
+    height: 370px;
+  }
+  :is(.demo-site, .demo-provider, .demo-chat) {
+    padding: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .demo-page {
+    height: 426px;
+  }
+  .demo-site .field-values code {
+    font-size: 0.86rem;
+  }
+}

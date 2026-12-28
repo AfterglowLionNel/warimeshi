@@ -1,25 +1,26 @@
 import { CopyAction } from "@/components/layout/controls"
 import { endpoint } from "@/lib/ai-setup"
 
+/** 入力する値。URLは、幅が足りなければドメインのあとで折り返す。 */
+export function ValueText({ value }: { value: string }) {
+  const path = value.indexOf("/", "https://".length)
+  if (path < 0) return <code dir="ltr">{value}</code>
+  return (
+    <code dir="ltr">
+      {value.slice(0, path)}
+      <wbr />
+      {value.slice(path)}
+    </code>
+  )
+}
+
 /** AIアプリの入力欄の名前と、そこに入れる値。すぐ横でコピーできる。 */
 export function FieldValue({ field, value }: { field: string; value: string }) {
-  // URLは、幅が足りなければドメインのあとで折り返す。
-  const path = value.indexOf("/", "https://".length)
   return (
     <div>
       <dt>{field}</dt>
       <dd>
-        <code dir="ltr">
-          {path < 0 ? (
-            value
-          ) : (
-            <>
-              {value.slice(0, path)}
-              <wbr />
-              {value.slice(path)}
-            </>
-          )}
-        </code>
+        <ValueText value={value} />
         <CopyAction
           text={value}
           subject={field}

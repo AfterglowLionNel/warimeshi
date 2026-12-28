@@ -83,7 +83,7 @@ export function SettingsForm({ user, guest }: { user: User; guest: GuestSummary 
                 </button>
               </div>
               <p className="note">
-                これから参加するテーブルで使われます。参加中のテーブルの名前は変わりません。
+                参加者に表示される名前です。変更は、これから参加するテーブルに反映されます。
               </p>
               {error && (
                 <p className="form-error" role="alert">

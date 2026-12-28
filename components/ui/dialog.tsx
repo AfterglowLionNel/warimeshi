@@ -38,6 +38,25 @@ function DialogOverlay({
   )
 }
 
+const TAB_STOPS = "a[href], button, input, select, textarea, [tabindex]"
+
+/**
+ * fieldset ごと使えなくした欄があっても、Tab キーでダイアログの中を一周できるようにする。
+ * Radix はその欄も止まれる場所に数えるので、欄が端にあると、フォーカスが動かなくなる。
+ */
+function wrapFocus(event: React.KeyboardEvent<HTMLElement>) {
+  const dialog = event.currentTarget
+  if (event.key !== "Tab" || !dialog.querySelector("fieldset:disabled")) return
+  const stops = [...dialog.querySelectorAll<HTMLElement>(TAB_STOPS)].filter(
+    stop => stop.tabIndex >= 0 && !stop.matches(":disabled") && stop.getClientRects().length > 0,
+  )
+  const [first, last] = [stops[0], stops.at(-1)]
+  const [edge, next] = event.shiftKey ? [first, last] : [last, first]
+  if (!next || document.activeElement !== edge) return
+  event.preventDefault()
+  next.focus()
+}
+
 function DialogContent({
   className,
   children,
@@ -55,6 +74,7 @@ function DialogContent({
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-1rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-lg border p-6 shadow-lg duration-200 outline-none sm:max-w-lg",
           className,
         )}
+        onKeyDown={wrapFocus}
         {...props}
       >
         {children}

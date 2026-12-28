@@ -51,6 +51,9 @@ export default function CreateTablePage() {
   const heading = useRef<HTMLHeadingElement>(null)
   const [draftLoaded, setDraftLoaded] = useState(false)
   const { send, sent, setSent, uncertain } = useSendOnce(TABLES, DRAFT_KEY)
+  // 送った人。ログイン状態が変わったあとに送り直すと、前の分を確かめられず、もう1つ作ってしまう。
+  const [sender, setSender] = useState<string>()
+  const [senderChanged, setSenderChanged] = useState(false)
   // 作成したか、入力を消したあと。次の画面へ移るまで、下書きを書き戻さず、ボタンも押せないようにする。
   const [finished, setFinished] = useState(false)
   useEffect(() => {
@@ -69,6 +72,7 @@ export default function CreateTablePage() {
         if (typeof saved.copyFrom === "string") setCopyFrom(saved.copyFrom)
         setBilling(billingSettings(saved.billing))
         if (typeof saved.sent === "string") setSent(saved.sent)
+        if (typeof saved.sender === "string") setSender(saved.sender)
       }
     } catch {
       /* optional draft recovery */
@@ -88,7 +92,8 @@ export default function CreateTablePage() {
   }, [setSent])
   useEffect(() => {
     if (!draftLoaded) return
-    const draft = { tableName, eventDate, displayName, usePassword, billing, copyFrom, sent }
+    const inputs = { tableName, eventDate, displayName, usePassword, billing, copyFrom }
+    const draft = { ...inputs, sent, sender }
     try {
       if (finished) sessionStorage.removeItem(DRAFT_KEY)
       else sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
@@ -105,6 +110,7 @@ export default function CreateTablePage() {
     billing,
     copyFrom,
     sent,
+    sender,
   ])
   // 自分が参加している会計のうち、ほかに参加者がいるものを新しい順に出す。取れなくても作成はできる。
   useEffect(() => {
@@ -197,7 +203,15 @@ export default function CreateTablePage() {
 
   async function create(settings?: BillingSettings) {
     try {
-      if (!(await fetchClientUser())) await getOrCreateGuestSession(displayName.trim())
+      const user = await fetchClientUser()
+      if (sent && user?.id !== sender) {
+        setSenderChanged(true)
+        setSaveError(
+          "前の送信のあとにログイン状態が変わったため、再送できません。テーブルの一覧を確認してください。",
+        )
+        return
+      }
+      setSender(user?.id ?? (await getOrCreateGuestSession(displayName.trim())).userId)
     } catch {
       setSaveError(
         sent
@@ -406,7 +420,9 @@ export default function CreateTablePage() {
           <button
             type="submit"
             className="main-action w-full"
-            disabled={busy || !draftLoaded || (!uncertain && !!copyFrom && !billsLoaded)}
+            disabled={
+              busy || senderChanged || !draftLoaded || (!uncertain && !!copyFrom && !billsLoaded)
+            }
           >
             {busy ? (
               "作成中…"

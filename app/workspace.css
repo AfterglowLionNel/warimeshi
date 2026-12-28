@@ -592,8 +592,8 @@ textarea {
   }
   .line-entrance {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-content: start;
+    grid-template-columns: minmax(0, 17.5rem) auto;
+    place-content: start;
     column-gap: 18px;
   }
   .line-entrance > .entry-about {
@@ -608,7 +608,6 @@ textarea {
   }
   .line-entrance .line-add {
     grid-area: 2 / 1;
-    max-width: 280px;
   }
   .line-entrance .line-qr {
     grid-area: 1 / 2 / span 2;

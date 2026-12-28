@@ -1,5 +1,5 @@
 import "server-only"
-import { lineApiBase, lineChannel, lineDataApiBase } from "./config"
+import { lineApiBase, lineChannel } from "./config"
 
 // LINE の Messaging API。アクセストークンはチャネル ID とシークレットから、15分有効のものをその都度発行して使い回す。
 
@@ -25,8 +25,8 @@ async function accessToken() {
   return cached.token
 }
 
-async function call(path: string, init: RequestInit = {}, base = lineApiBase()) {
-  const res = await fetch(`${base}${path}`, {
+async function call(path: string, init: RequestInit = {}) {
+  const res = await fetch(`${lineApiBase()}${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${await accessToken()}`,
@@ -48,27 +48,6 @@ export async function replyMessages(replyToken: string, messages: LineMessage[])
     method: "POST",
     body: JSON.stringify({ replyToken, messages: messages.slice(0, 5) }),
   })
-}
-
-/** こちらから送る（通数に数える。無料プランは月200通）。写真の登録が済んだ知らせだけに使う。 */
-export async function pushMessages(to: string, messages: LineMessage[]) {
-  await call("/v2/bot/message/push", {
-    method: "POST",
-    body: JSON.stringify({ to, messages: messages.slice(0, 5) }),
-  })
-}
-
-/** 送られた画像を受け取る。LINE 側の保存期間は保証されないので、届いたらすぐに取る。 */
-export async function getMessageContent(messageId: string) {
-  const res = await call(
-    `/v2/bot/message/${encodeURIComponent(messageId)}/content`,
-    {},
-    lineDataApiBase(),
-  )
-  return {
-    data: Buffer.from(await res.arrayBuffer()),
-    contentType: res.headers.get("content-type") || "application/octet-stream",
-  }
 }
 
 export async function getProfile(lineUserId: string, groupId?: string) {

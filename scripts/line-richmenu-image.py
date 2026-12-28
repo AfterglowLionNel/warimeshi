@@ -1,7 +1,7 @@
 """python scripts/line-richmenu-image.py <ZenKakuGothicNew-Bold.ttf>
 
 LINE の下部メニュー（リッチメニュー）の画像 assets/line/richmenu.png を作る。
-文字はサイトと同じ Zen Kaku Gothic New（SIL OFL 1.1）。ボタンの並びは lib/line/richmenu.ts の RICH_MENU_AREAS と同じ。
+文字はサイトと同じ Zen Kaku Gothic New（SIL OFL 1.1）。ボタンの並びは scripts/line-richmenu.mjs と同じ。
 """
 from pathlib import Path
 import sys
@@ -9,8 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 root = Path(__file__).resolve().parents[1]
 W, H = 2500, 843
-# 上の段に4つ、下の段に3つ。並びは scripts/line-richmenu.mjs と同じ。
-ROWS_LABELS = [["注文する", "画像から追加", "注文履歴", "精算"], ["招待する", "テーブル変更", "その他"]]
+ROWS_LABELS = [["注文する", "注文履歴", "精算"], ["招待する", "テーブル変更", "その他"]]
 BG, LINE, INK, PRIMARY, ON_PRIMARY = "#FAFAF7", "#E7E5DF", "#1A1A1A", "#B74630", "#FFFFFF"
 
 img = Image.new("RGB", (W, H), BG)

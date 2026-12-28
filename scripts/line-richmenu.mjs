@@ -35,7 +35,7 @@ async function call(base, path, init = {}) {
   return body ? JSON.parse(body) : {}
 }
 
-// 2500×843 を、上の段に4つ、下の段に3つ並べる。並びは画像（scripts/line-richmenu-image.py）と同じ。
+// 2500×843 に、3つずつ2段に並べる。並びは画像（scripts/line-richmenu-image.py）と同じ。
 const W = 2500,
   H = 843
 const postback = (a, label) => ({ type: "postback", label, data: `a=${a}`, displayText: label })
@@ -46,7 +46,6 @@ const rows = [
       label: "注文する",
       uri: `https://liff.line.me/${liffId}?to=${encodeURIComponent("@order")}`,
     },
-    postback("photo", "画像から追加"),
     postback("orders", "注文履歴"),
     postback("settle", "精算"),
   ],

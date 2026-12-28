@@ -4,7 +4,6 @@ import { db } from "@/lib/db"
 import {
   accounts,
   lineGroups,
-  lineImages,
   lineUserState,
   mcpAuditLog,
   menuReadings,
@@ -159,7 +158,6 @@ export async function mergeUserInto(tx: Tx, fromId: string, toId: string) {
     .set({ userId: toId })
     .where(eq(oauthAuthRequests.userId, fromId))
   await tx.update(mcpAuditLog).set({ userId: toId }).where(eq(mcpAuditLog.userId, fromId))
-  await tx.update(lineImages).set({ userId: toId }).where(eq(lineImages.userId, fromId))
   await tx
     .update(lineGroups)
     .set({ linkedByUserId: toId })

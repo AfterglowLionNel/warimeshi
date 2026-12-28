@@ -19,7 +19,7 @@ export const metadata = publicPage(
 const screens = {
   consent: {
     width: 780,
-    height: 1216,
+    height: 1264,
     alt: "サンプルAIの接続確認画面。戻り先、ログイン中のアカウント、許可する操作が並び、最後に許可する・許可しないのボタンがある。",
   },
   settings: {
@@ -31,7 +31,7 @@ const screens = {
 
 function Screen({ name, caption }: { name: keyof typeof screens; caption: string }) {
   const screen = screens[name]
-  const path = name === "settings" ? "/guide/ai-settings.png?v=2" : "/guide/consent.png"
+  const path = name === "settings" ? "/guide/ai-settings.png?v=2" : "/guide/consent.png?v=2"
   return (
     <figure className={"guide-screen shot-" + name}>
       <ImageViewer

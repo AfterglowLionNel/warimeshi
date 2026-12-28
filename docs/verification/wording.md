@@ -32,7 +32,6 @@ APIのエラーの文は、2026年12月28日に64か所を日本語に変えた�
 
 ## 言い切らないこと
 
-- LINEで預かった写真は、24時間たつと読み取れなくなり、順に削除する。「24時間後に削除する」とは書かない。
 - AIアプリの返答の順番や言葉は、アプリによって変わる。会話の例は、例だと分かるように書く。
 - 接続できる条件は、ChatGPTとClaudeのプランや組織の設定によって変わる。手順は、OpenAIとAnthropicのヘルプ（[ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)、[Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)）と照らし合わせた。
 - 距離から計算したタクシー代は、概算と書く。運賃の設定は、変えられる例として示す。

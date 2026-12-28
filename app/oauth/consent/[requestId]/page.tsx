@@ -47,7 +47,6 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
   const scopes = loaded ? (parseScopes(loaded.request.scope) ?? []) : []
   const redirectHost = loaded ? new URL(loaded.request.redirectUri).host : ""
 
-  const photos = process.env.LINE_IMAGES_ENABLED === "1"
   const available = !!loaded && !!scopes.length && !!user && userAllowed(user)
   const help = (
     <Link
@@ -125,10 +124,7 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                       {scope === "bills.read" && (
                         <>
                           <strong>閲覧</strong>
-                          <span>
-                            注文や精算、招待リンク、受け取り先の確認と明細の書き出し
-                            {photos && "、LINEで預けた自分の写真の取得"}
-                          </span>
+                          <span>注文や精算、招待リンク、受け取り先の確認と明細の書き出し</span>
                         </>
                       )}
                       {scope === "bills.write" && (
@@ -136,7 +132,6 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                           <strong>編集</strong>
                           <span>
                             会計・参加者・全員の注文の追加、変更、削除。幹事交代、記録の共有
-                            {photos && "、LINEの写真の削除"}
                           </span>
                         </>
                       )}
@@ -154,12 +149,6 @@ export default async function ConsentPage({ params }: { params: Promise<{ reques
                     <div key={scope} className="mb-3">
                       <h3 className="font-semibold">{scopeTitle(scope)}</h3>
                       <p>{SCOPE_LABELS[scope]}</p>
-                      {photos && scope === "bills.read" && (
-                        <p>LINEで預けた自分の写真も取得できます。</p>
-                      )}
-                      {photos && scope === "bills.write" && (
-                        <p>LINEで預けた写真の削除も含みます。</p>
-                      )}
                     </div>
                   ))}
                 </DetailDialog>

@@ -115,7 +115,7 @@ function samples() {
     noBill: noBillCard(links.web),
     welcome: welcomeCard(),
     link: linkCard("https://warimeshi.com/line/link?t=x"),
-    more: moreCard({ settings: links.web, help: links.web }),
+    more: moreCard({ ai: links.web, help: links.web }),
     groupBind: groupBindCard(
       [{ id: T, name: "金曜の飲み会", eventDate: "2026-12-11", total: 12400, current: false }],
       links.web,

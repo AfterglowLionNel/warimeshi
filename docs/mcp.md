@@ -40,8 +40,6 @@ Claude や ChatGPT から warimeshi の会計を読み書きするための MCP 
 | `share_record` | 会計の記録ページの共有を始める・止める（幹事だけ）。`lib/services/record.ts` の `RECORD_PAGE_READY` を false にすると、記録ページごと止められる | あり |
 | `confirm_settlement` | 精算の確定（幹事だけ） | あり |
 | `mark_paid` | 支払い済み／未払いの切り替え（幹事・払う本人・受け取る人・代理で追加した人） | あり |
-| `list_line_images` / `get_line_image` | LINE の公式アカウントに本人が送った写真の一覧と、1枚の画像（`LINE_IMAGES_ENABLED=1` のときだけ。[LINE 対応](line.md)） | なし |
-| `finish_line_image` | 登録が済んだ LINE の写真を消す | あり |
 
 お通しとテーブルチャージは `coverUnitPrice` と `chargeUnitPrice` で指定します。人数は参加者から求めます。古いクライアントの `coverCount` は受け取っても人数の決定には使いません。設定の更新時に省略した単価は維持し、解除するときは 0 を指定します。
 

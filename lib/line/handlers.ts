@@ -1,7 +1,7 @@
 import "server-only"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { oauthGrants, orders, tableMembers, tables, users } from "@/lib/db/schema"
+import { orders, tableMembers, tables, users } from "@/lib/db/schema"
 import { siteOrigin } from "@/lib/oauth/config"
 import { rateLimit } from "@/lib/security/rate-limit"
 import { deleteTable, getTable, listTables } from "@/lib/services/tables"
@@ -11,13 +11,7 @@ import { joinOrAddMember } from "@/lib/services/members"
 import { mergeSummary } from "@/lib/services/account-merge"
 import { decodeAction, type LineAction } from "./actions"
 import { lineAudit } from "./audit"
-import {
-  getMessageContent,
-  getProfile,
-  replyMessages,
-  showLoading,
-  type LineMessage,
-} from "./client"
+import { getProfile, replyMessages, showLoading, type LineMessage } from "./client"
 import { lineAllowed, liffUrl } from "./config"
 import {
   checkConfirmCode,
@@ -29,12 +23,9 @@ import {
   parseConfirmCode,
   type LineMember,
 } from "./identity"
-import { IMAGE_MAX_PER_USER, saveLineImage } from "./images"
 import {
   billListCard,
   deleteConfirmCard,
-  photoPickMessage,
-  photoReceivedCard,
   groupBindCard,
   introMessage,
   inviteMessages,
@@ -43,6 +34,7 @@ import {
   linkConfirmCard,
   noBillCard,
   ordersCard,
+  photoNote,
   plain,
   settlementCard,
   welcomeCard,
@@ -50,15 +42,12 @@ import {
   type SettlementView,
 } from "./messages"
 import {
-  consumeUploadWindow,
   ensureCurrentTable,
   firstDelivery,
   groupTableId,
   linkGroup,
-  openUploadWindow,
   setCurrentTable,
   unlinkGroup,
-  uploadWindowOpen,
 } from "./state"
 
 // LINE の Webhook で届いた出来事を処理する。返事はすべて返信（通数に数えない）。
@@ -109,10 +98,6 @@ function billLinks(inviteToken: string): BillLinks {
     web: sitePath(page),
     settleWeb: sitePath(`${page}#checkout`),
   }
-}
-
-function imagesEnabled() {
-  return process.env.LINE_IMAGES_ENABLED === "1"
 }
 
 export async function handleLineEvent(event: LineEvent) {
@@ -198,15 +183,11 @@ async function handleUserEvent(event: LineEvent, lineUserId: string, reply: Repl
 
   if (event.type === "follow")
     return reply([introMessage(`${siteOrigin()}/guide`), await homeMessage(member.id)])
-  if (event.type === "message" && event.message?.type === "image")
-    return reply(
-      await receiveImage(
-        member,
-        event.message.id,
-        await ensureCurrentTable(member.id),
-        event.message.imageSet,
-      ),
-    )
+  if (event.type === "message" && event.message?.type === "image") {
+    // まとめて送られた写真は1枚ずつ届くので、最初の1枚にだけ答える。
+    if ((event.message.imageSet?.index ?? 1) > 1) return
+    return reply([photoNote(`${siteOrigin()}/guide/ai`)])
+  }
   if (event.type === "message") {
     await showLoading(lineUserId)
     return reply([await homeMessage(member.id)])
@@ -322,10 +303,8 @@ async function userAction(
         liffUrl(`/liff/invite?t=${tableId}`),
       )
     }
-    case "photo":
-      return [photoPickMessage()]
     case "more":
-      return [moreCard({ settings: `${siteOrigin()}/guide#photo`, help: `${siteOrigin()}/guide` })]
+      return [moreCard({ ai: `${siteOrigin()}/guide/ai`, help: `${siteOrigin()}/guide` })]
     default:
       return [await homeMessage(userId)]
   }
@@ -469,63 +448,6 @@ async function settlementMessage(userId: string, tableId: string, groupMode: boo
   return settlementCard(tableId, row.name, view, billLinks(row.inviteToken))
 }
 
-async function hasAiConnection(userId: string) {
-  const [grant] = await db
-    .select({ id: oauthGrants.id })
-    .from(oauthGrants)
-    .where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt)))
-    .limit(1)
-  return !!grant
-}
-
-async function receiveImage(
-  member: LineMember,
-  messageId: string,
-  tableId: string | null,
-  imageSet?: { id: string; index: number; total: number },
-): Promise<LineMessage[]> {
-  if (!imagesEnabled()) return [plain("写真の受け取りは準備中です。")]
-  const content = await getMessageContent(messageId)
-  const saved = await saveLineImage(member.id, tableId, content.data)
-  await lineAudit(member.id, "image", saved.ok ? "ok" : saved.reason, tableId)
-  // まとめて選んだ写真は1枚ずつ届く。最後の1枚が届いたときだけ返事をする。
-  const last = !imageSet || imageSet.index >= imageSet.total
-  if (!saved.ok) {
-    if (saved.reason === "limit")
-      return last
-        ? [
-            plain(
-              `預かれる写真は${IMAGE_MAX_PER_USER}枚までです。ChatGPT か Claude で登録を済ませると、空きができます。`,
-            ),
-          ]
-        : []
-    return [
-      plain(
-        "受け取れなかった写真があります。写真の形式か大きさを確かめて、もう一度送ってください。",
-      ),
-    ]
-  }
-  if (!last) return []
-  // AI アプリを、頼みの文が入った状態で開く。LINE のボタンの URL は1000文字までなので、文は短くする。
-  const prompt =
-    imageSet && imageSet.total > 1
-      ? "warimeshiのLINEの写真をすべて読んで登録して"
-      : `warimeshiのLINEの写真（${saved.id}）を読んで登録して`
-  return [
-    photoReceivedCard(
-      imageSet?.total ?? 1,
-      saved.count,
-      IMAGE_MAX_PER_USER,
-      {
-        chatgpt: `https://chatgpt.com/?q=${encodeURIComponent(prompt)}`,
-        claude: `https://claude.ai/new?q=${encodeURIComponent(prompt)}`,
-        settings: `${siteOrigin()}/guide#photo`,
-      },
-      await hasAiConnection(member.id),
-    ),
-  ]
-}
-
 // ---------- グループ ----------
 
 function isCall(event: LineEvent) {
@@ -546,23 +468,11 @@ async function handleGroupEvent(
         "warimeshi を追加しました。「わりめし」と送ると、注文と精算のカードを出します。このグループで使うテーブルは幹事が選びます。幹事は先に warimeshi を友だちに追加してください。",
       ),
     ])
-  if (event.type === "message" && event.message?.type === "text" && !isCall(event)) return
-  if (event.type === "message" && event.message?.type !== "text" && event.message?.type !== "image")
-    return
+  // 「わりめし」と呼ばれたときだけ答える。ほかの発言や写真には反応しない。
+  if (event.type === "message" && !isCall(event)) return
   if (event.type !== "message" && event.type !== "postback") return
   if (!lineUserId) return
   let member = await findUserByLine(lineUserId)
-  // 画像は「レシートを登録」を押した人のものだけを受け取る。ほかの写真には反応しない。
-  if (event.type === "message" && event.message?.type === "image") {
-    if (
-      !member ||
-      !(await uploadWindowOpen(member.id, groupId)) ||
-      !(await consumeUploadWindow(member.id, groupId))
-    )
-      return
-    if (!(await guard(lineUserId, member, reply))) return
-    return reply(await receiveImage(member, event.message.id, await groupTableId(groupId)))
-  }
   if (!(await guard(lineUserId, member, reply))) return
   const action =
     event.type === "postback" && event.postback ? decodeAction(event.postback.data) : null
@@ -622,17 +532,6 @@ async function handleGroupEvent(
         ])
       return reply([
         plain(typeof r.data.error === "string" ? r.data.error : "参加できませんでした。"),
-      ])
-    }
-    case "gupload": {
-      if (!imagesEnabled()) return reply([plain("写真の受け取りは準備中です。")])
-      const profile = await getProfile(lineUserId, groupId)
-      member ??= await createLineUser(lineUserId, profile.displayName)
-      await openUploadWindow(member.id, groupId)
-      return reply([
-        plain(
-          `${profile.displayName ?? member.name ?? "あなた"}さん、5分以内にレシートかメニューの写真を1枚、このグループに送ってください。預かった写真は、あなたが ChatGPT か Claude で登録するときに使います。`,
-        ),
       ])
     }
     case "settle": {

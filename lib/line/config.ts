@@ -20,9 +20,6 @@ export function liffId() {
 export function lineApiBase() {
   return process.env.LINE_API_BASE || "https://api.line.me"
 }
-export function lineDataApiBase() {
-  return process.env.LINE_DATA_API_BASE || process.env.LINE_API_BASE || "https://api-data.line.me"
-}
 
 /** 全員に開放するまで、LINE_ALLOWED_USER_IDS（users.id か LINE の利用者 ID）に入れた人だけに応答する。空なら全員。 */
 export function lineAllowed(lineUserId: string, userId: string | null) {

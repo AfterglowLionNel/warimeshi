@@ -131,14 +131,11 @@ export async function joinOrAddMember(
       if (isGuest && requestId) {
         const [added] = await db.select().from(tableMembers).where(eq(tableMembers.id, requestId))
         if (added) {
-          const same =
-            added.tableId === tableId &&
-            added.addedByUserId === userId &&
-            added.displayName === displayName
-          return same
+          // 追加したあとに名前が直されていても、追加は済んでいる。
+          return added.tableId === tableId && added.addedByUserId === userId
             ? NextResponse.json({ success: true, replayed: true, memberId: added.id })
             : NextResponse.json(
-                { error: "追加したあとに内容が変わっています。参加者一覧を確認してください。" },
+                { error: "参加者を追加できませんでした。参加者一覧を確認してください。" },
                 { status: 409 },
               )
         }

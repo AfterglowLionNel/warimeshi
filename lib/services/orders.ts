@@ -2,7 +2,7 @@ import "server-only"
 import { NextResponse } from "next/server"
 import { createHash, randomUUID } from "crypto"
 import { z } from "zod"
-import { eq, and, ne, isNull, isNotNull, desc, inArray } from "drizzle-orm"
+import { eq, and, or, ne, isNull, isNotNull, desc, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { tables, orders, orderRequests, tableMembers, menuItems } from "@/lib/db/schema"
 import { tableWrite } from "@/lib/db/table-write"
@@ -144,17 +144,26 @@ export async function createOrders(
             { status: 409 },
           )
         }
+        // 登録したあとに一部が消されたり、シェアする人が替わったりしていても、残りがあれば登録済みとして返す。
+        // 登録していないと答えると、同じ内容をもう一度登録できてしまい、残りの分が二重になる。
+        const sharedGroups = db
+          .select({ id: orders.sharedGroupId })
+          .from(orders)
+          .where(inArray(orders.id, previous.orderIds))
         const saved = await db
           .select()
           .from(orders)
           .where(
             and(
               eq(orders.tableId, tableId),
-              inArray(orders.id, previous.orderIds),
               isNull(orders.deletedAt),
+              or(
+                inArray(orders.id, previous.orderIds),
+                inArray(orders.sharedGroupId, sharedGroups),
+              ),
             ),
           )
-        if (saved.length !== previous.orderIds.length) {
+        if (!saved.length) {
           return NextResponse.json(
             {
               error:

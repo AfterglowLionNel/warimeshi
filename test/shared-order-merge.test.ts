@@ -218,8 +218,7 @@ describe.each([
     const body = dish([a, a2, b])
     expect((await createOrders(owner, body)).status).toBe(200)
     await merge()
-    // 合算で消えた行があるので、一覧の確認を求める。注文は増えない。
-    expect((await createOrders(owner, body)).status).toBe(409)
+    expect(await (await createOrders(owner, body)).json()).toMatchObject({ replayed: true })
     expect(total(await active())).toBe(1000)
   })
 })

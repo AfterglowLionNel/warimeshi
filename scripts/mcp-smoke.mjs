@@ -228,7 +228,7 @@ try {
   async function notice(user, path = "/") {
     const res = await fetch(origin + path, { headers: { Cookie: user.cookie } })
     assert.equal(res.status, 200)
-    return (await res.text()).includes('class="ai-notice"')
+    return (await res.text()).includes("写真や会話から記録の案内を閉じる")
   }
 
   const prm = await fetch(origin + "/.well-known/oauth-protected-resource/api/mcp")

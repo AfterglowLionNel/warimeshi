@@ -5,6 +5,8 @@ import { ChevronRight, ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/layout/site-header"
 import { CalculatorArt, TableArt, TaxiArt, TicketArt } from "@/components/layout/illustrations"
 import { AiEntrance, TableEntrance } from "@/components/landing/table-entrance"
+import { FeatureStrips } from "@/components/landing/feature-strips"
+import { LineEntrance } from "@/components/landing/line-entrance"
 import { IndexState } from "@/components/landing/index-state"
 import { CurrentTable } from "@/components/landing/current-table"
 import { AiOrderLauncher } from "@/components/group/ai-order-launcher"
@@ -41,9 +43,6 @@ export default async function HomePage() {
   const payment = latest && user ? await getMyLatestPayment(user.id, latest.id) : null
   const start = (
     <div className="home-main home-start">
-      <div className="home-meal">
-        <TableArt />
-      </div>
       <div className="home-intro">
         <h1 className="page-title">飲み会の割り勘</h1>
         <p className="home-text">
@@ -51,8 +50,12 @@ export default async function HomePage() {
           <wbr />
           みんなで確認できます。
         </p>
-        <TableEntrance />
       </div>
+      <div className="home-scene">
+        <FeatureStrips />
+        <TableArt />
+      </div>
+      <TableEntrance />
     </div>
   )
   const jsonLd = {
@@ -146,7 +149,10 @@ export default async function HomePage() {
           start
         )}
         <div className="home-links">
-          <AiEntrance />
+          <div className="home-cards">
+            <AiEntrance />
+            <LineEntrance />
+          </div>
           <nav aria-label="割り勘と記録">
             {tools.map(({ href, title, text, Art }) => (
               <Link href={href} key={href} className="tool-entry">

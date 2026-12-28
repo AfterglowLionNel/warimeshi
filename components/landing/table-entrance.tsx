@@ -1,8 +1,6 @@
-import { createHash } from "node:crypto"
-import { cookies } from "next/headers"
-import { indexIdentity } from "@/lib/services/table-index"
 import { hasActiveAiConnection } from "@/lib/oauth/server"
 import { AiNotice } from "./ai-notice"
+import { noticePreference } from "./notice-preference"
 import { ConnectChoices } from "@/components/guide/ai-connect"
 import Link from "next/link"
 import { ChevronRight, Plus } from "lucide-react"
@@ -22,15 +20,8 @@ export function TableEntrance({ compact = false }: { compact?: boolean }) {
 }
 
 export async function AiEntrance() {
-  const { accountId } = await indexIdentity()
-  const key = accountId
-    ? createHash("sha256")
-        .update("ai-notice:" + accountId)
-        .digest("hex")
-        .slice(0, 16)
-    : "guest"
-  const preference = "wm_hide_ai_" + key
-  if ((await cookies()).get(preference)?.value === "1") return null
+  const { accountId, preference, hidden } = await noticePreference("ai")
+  if (hidden) return null
   let connected = false
   if (accountId) {
     try {
@@ -40,10 +31,10 @@ export async function AiEntrance() {
     } // A nonessential prompt must never block the table list.
   }
   return (
-    <AiNotice key={key} signedIn={!!accountId} preference={preference}>
+    <AiNotice key={preference} signedIn={!!accountId} preference={preference}>
       {!connected && (
-        <div className="ai-entrance">
-          <Link className="ai-example" href="/guide/ai">
+        <div className="entry-card">
+          <Link className="entry-about" href="/guide/ai">
             <PhotoArt />
             <div>
               <strong>

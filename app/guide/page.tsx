@@ -5,6 +5,8 @@ import { GroupInstructions } from "@/components/guide/group-instructions"
 import { TaxiInstructions } from "@/components/guide/taxi-instructions"
 import { CalcInstructions } from "@/components/guide/calc-instructions"
 import { SoloInstructions } from "@/components/guide/solo-instructions"
+import { LineFriend } from "@/components/line/line-friend"
+import { lineAccountId } from "@/lib/line-friend"
 import { publicPage } from "@/lib/page-metadata"
 import { HelpReader } from "./help-reader"
 import "./guide.css"
@@ -148,18 +150,11 @@ export default function GuidePage() {
               <div className="line-help">
                 <div>
                   <h3>友だちに追加する</h3>
-                  <p>
-                    warimeshi（@724rxwqu）を友だちに追加し、トークのカードで「はじめて使う」を押します。
+                  <p className="mb-3">
+                    warimeshi（{lineAccountId}
+                    ）を友だちに追加し、トークのカードで「はじめて使う」を押します。
                   </p>
-                  <a
-                    className="action-link"
-                    href="https://line.me/R/ti/p/%40724rxwqu"
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    友だちに追加する
-                    <ArrowRight size={16} />
-                  </a>
+                  <LineFriend />
                   <h3 className="mt-4">いつものテーブルを表示する</h3>
                   <ol className="guide-steps">
                     <li>「テーブル変更」から「テーブルを表示」を選び、サイトでログインします。</li>

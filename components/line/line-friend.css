@@ -1,0 +1,37 @@
+.line-friend {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.line-add {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 8px 20px;
+  border-radius: 8px;
+  background: #087d38;
+  color: #fff;
+  font-weight: 700;
+}
+.line-add:hover {
+  background: #06652e;
+}
+.line-qr {
+  display: none;
+  justify-items: center;
+  gap: 5px;
+  font-size: 0.8125rem;
+  color: var(--muted-ink);
+}
+@media (min-width: 900px) {
+  .line-add {
+    flex: none;
+  }
+}
+@media (min-width: 1121px) {
+  .line-qr {
+    display: grid;
+  }
+}

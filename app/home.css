@@ -3,9 +3,50 @@
   text-align: center;
   min-width: 0;
 }
-.home-meal {
-  width: min(216px, 59%);
-  margin: 0 auto 6px;
+.home-scene {
+  margin-bottom: 14px;
+}
+.home-scene > svg {
+  position: relative;
+  width: min(236px, 64%);
+  margin: -30px auto 0;
+}
+/* 食卓の後ろの壁に、できることを書いた短冊を並べる。 */
+.feature-strips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+  padding-inline: 4px;
+  border-top: 2px solid #362b20;
+}
+.feature-strips a {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 182px;
+  padding-top: 13px;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  /* Yu Gothic UI は、縦書きの「ー」が太字でも細い線になる。 */
+  font-family:
+    var(--font-inter), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  background: #fff9e8;
+  border: 1.5px solid #362b20;
+  border-top: 0;
+}
+.feature-strips span > span {
+  text-combine-upright: all;
+}
+.feature-strips a:hover {
+  color: var(--primary);
+}
+.home-cards {
+  display: grid;
+  gap: 12px;
 }
 .home-text {
   margin: 4px 0 16px;
@@ -19,7 +60,7 @@
   margin-top: 6px;
 }
 .home .last-table,
-.home .ai-entrance {
+.home .entry-card {
   text-align: left;
 }
 .last-table {
@@ -79,6 +120,10 @@
   margin-left: auto;
 }
 @media (max-width: 359px) {
+  .feature-strips {
+    gap: 3px;
+    padding-inline: 0;
+  }
   .home-links nav,
   .home .entry-actions {
     grid-template-columns: 1fr;
@@ -114,14 +159,35 @@
     flex: 1 0 auto;
     max-height: 520px;
   }
-  .home-intro {
-    text-align: left;
-    grid-area: 1 / 1;
+  .home-main.home-start {
+    padding-block: clamp(14px, 2.2svh, 24px);
+    row-gap: 28px;
   }
-  .home-meal {
-    grid-area: 1 / 2;
-    width: min(100%, 66svh, 564px);
-    margin: 0 auto;
+  .home-intro {
+    grid-area: 1 / 1;
+    align-self: end;
+    text-align: left;
+  }
+  .home-start > .entry-actions {
+    grid-area: 2 / 1;
+    align-self: start;
+  }
+  .home-scene {
+    grid-area: 1 / 2 / span 2;
+    margin: 0;
+  }
+  .home-scene > svg {
+    width: min(62%, 38svh);
+    margin-top: -34px;
+  }
+  .feature-strips {
+    gap: 12px;
+    padding-inline: 8px;
+  }
+  .feature-strips a {
+    height: clamp(154px, 21svh, 196px);
+    padding-top: clamp(12px, 1.8svh, 16px);
+    font-size: clamp(1rem, 2.2svh, 1.1875rem);
   }
   .home .page-title {
     font-size: clamp(2.45rem, 3.6vw, 3.55rem);
@@ -129,7 +195,7 @@
   }
   .home-text {
     font-size: clamp(1rem, 1.3vw, 1.2rem);
-    margin: 15px 0 32px;
+    margin: 15px 0 0;
   }
   .home .entry-actions {
     gap: 14px;
@@ -154,39 +220,35 @@
   .home-links {
     margin-top: 0;
   }
-  .home .ai-entrance {
+  .home-cards {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding: clamp(18px, 3svh, 36px) 54px clamp(18px, 3svh, 36px) clamp(24px, 2.3vw, 42px);
+    gap: 20px;
   }
-  .home .ai-example {
-    grid-template-columns: clamp(100px, 9vw, 144px) 1fr;
-    gap: 22px;
+  .home-cards > .entry-notice {
+    flex: 1;
   }
-  .home .ai-example strong {
-    font-size: clamp(1.25rem, 1.6vw, 1.5rem);
+  .home-cards > .entry-notice:first-child:not(:last-child) {
+    flex: 1.5;
   }
-  .home .ai-example span {
-    display: inline-block;
-    font-size: 1rem;
+  .home .entry-card {
+    --art: clamp(100px, 9vw, 132px);
+    height: 100%;
+    padding: 18px 24px;
   }
-  .home .ai-example span:last-child::before {
-    content: "→";
-    margin-inline: 8px 16px;
-    color: var(--muted-ink);
+  .home .entry-about strong {
+    font-size: 1.3rem;
+  }
+  .home .entry-about:has(+ .ai-options) {
+    grid-template-columns: var(--art) 1fr;
+    gap: 20px;
   }
   .home .ai-options {
-    margin: 0;
-    flex: 0 0 clamp(314px, 29vw, 412px);
-  }
-  .home .ai-example strong {
-    padding: 0;
+    max-width: calc(var(--art) + 440px);
+    padding-left: calc(var(--art) + 20px);
   }
   .home-links nav {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-block: clamp(26px, 5svh, 70px);
+    margin-block: clamp(22px, 3.6svh, 60px);
   }
   .home-links .tool-entry {
     grid-column: auto;
@@ -230,12 +292,6 @@
   }
 }
 @media (min-width: 900px) and (max-width: 1120px) {
-  .home .ai-example span {
-    display: block;
-  }
-  .home .ai-example span:last-child::before {
-    content: none;
-  }
   .home-links .tool-entry svg:last-child {
     display: none;
   }
@@ -247,14 +303,11 @@
   .home-main {
     padding-block: 24px;
   }
-  .home-meal {
-    width: min(86%, 61svh);
-  }
   .home-links nav {
-    margin-block: 19px;
+    margin-block: clamp(14px, 2.3svh, 19px);
   }
-  .home .ai-entrance {
-    padding-block: 16px;
+  .home .entry-card {
+    padding-block: 12px;
   }
   .site-body:has(> .home) .site-footer {
     padding-block: 8px 12px;

@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { X } from "lucide-react"
+import { CloseNotice, useNotice } from "./use-notice"
 
 export function AiNotice({
   preference,
@@ -13,7 +13,7 @@ export function AiNotice({
   signedIn: boolean
   children: ReactNode
 }) {
-  const [closed, setClosed] = useState(false)
+  const { closed, close } = useNotice(preference)
   const started = useRef(false)
   const router = useRouter()
 
@@ -38,28 +38,13 @@ export function AiNotice({
   if (closed || !children) return null
   return (
     <div
-      className="ai-notice"
+      className="entry-notice"
       onClickCapture={e => {
         if (e.target instanceof Element && e.target.closest(".ai-options")) started.current = true
       }}
     >
       {children}
-      <button
-        type="button"
-        aria-label="写真や会話から記録の案内を閉じる"
-        onClick={() => {
-          setClosed(true)
-          try {
-            const secure = location.protocol === "https:" ? "; Secure" : ""
-            document.cookie = preference + "=1; Path=/; SameSite=Lax; Max-Age=31536000" + secure
-            router.refresh()
-          } catch {
-            /* The current view can still be dismissed without storage. */
-          }
-        }}
-      >
-        <X size={17} aria-hidden />
-      </button>
+      <CloseNotice label="写真や会話から記録の案内を閉じる" onClose={close} />
     </div>
   )
 }
